@@ -405,27 +405,31 @@ public sealed class McpManager : IAsyncDisposable
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
-        await this.DisposeClientsAsync();
+        await this.DisposeClientsAsync().ConfigureAwait(false);
         this.tools.Clear();
     }
 
     private async Task DisposeClientsAsync()
     {
-        foreach (var client in this.clients)
+        var snapshot = this.clients.ToArray();
+        this.clients.Clear();
+
+        foreach (var client in snapshot)
         {
             try
             {
-                await client.DisposeAsync();
+                await client.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
             }
             catch
             {
-                // Игнорируем ошибки закрытия дочерних MCP-процессов при выходе.
+                // Игнорируем ошибки и таймаут закрытия дочерних MCP-процессов при выходе.
             }
         }
 
-        this.clients.Clear();
+        var builtInSnapshot = this.builtInDisposables.ToArray();
+        this.builtInDisposables.Clear();
 
-        foreach (var resource in this.builtInDisposables)
+        foreach (var resource in builtInSnapshot)
         {
             try
             {
@@ -436,8 +440,6 @@ public sealed class McpManager : IAsyncDisposable
                 // Игнорируем ошибки освобождения встроенных MCP-провайдеров при выходе.
             }
         }
-
-        this.builtInDisposables.Clear();
     }
 
     private static string? DetermineTransport(McpServerSettings cfg)
@@ -475,6 +477,88 @@ public sealed class McpManager : IAsyncDisposable
         return new string(chars);
     }
 
+    /// <summary>Загружает словарь MCP-серверов из указанного JSON-файла (<c>mcpServers</c>).</summary>
+    internal static Dictionary<string, McpServerSettings> LoadFromFile(string filePath)
+    {
+        var result = new Dictionary<string, McpServerSettings>(StringComparer.OrdinalIgnoreCase);
+        MergeJsonFile(result, filePath);
+        return result;
+    }
+
+    /// <summary>Разбирает JSON-объект настроек одного MCP-сервера.</summary>
+    internal static McpServerSettings ParseServerElement(JsonElement element)
+    {
+        var cfg = new McpServerSettings();
+        foreach (var field in element.EnumerateObject())
+        {
+            if (field.Name.Equals("command", StringComparison.OrdinalIgnoreCase) && field.Value.ValueKind == JsonValueKind.String)
+            {
+                cfg.Command = field.Value.GetString();
+            }
+            else if (field.Name.Equals("args", StringComparison.OrdinalIgnoreCase) && field.Value.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in field.Value.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.String && item.GetString() is { } s)
+                    {
+                        cfg.Args.Add(s);
+                    }
+                }
+            }
+            else if (field.Name.Equals("env", StringComparison.OrdinalIgnoreCase) && field.Value.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var envItem in field.Value.EnumerateObject())
+                {
+                    cfg.Env[envItem.Name] = envItem.Value.ValueKind == JsonValueKind.String
+                        ? envItem.Value.GetString()
+                        : envItem.Value.ToString();
+                }
+            }
+            else if ((field.Name.Equals("cwd", StringComparison.OrdinalIgnoreCase)
+                      || field.Name.Equals("workingDirectory", StringComparison.OrdinalIgnoreCase))
+                     && field.Value.ValueKind == JsonValueKind.String)
+            {
+                cfg.WorkingDirectory = field.Value.GetString();
+            }
+            else if ((field.Name.Equals("url", StringComparison.OrdinalIgnoreCase)
+                      || field.Name.Equals("serverUrl", StringComparison.OrdinalIgnoreCase))
+                     && field.Value.ValueKind == JsonValueKind.String)
+            {
+                cfg.Url = field.Value.GetString();
+            }
+            else if (field.Name.Equals("headers", StringComparison.OrdinalIgnoreCase) && field.Value.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var h in field.Value.EnumerateObject())
+                {
+                    if (h.Value.ValueKind == JsonValueKind.String && h.Value.GetString() is { } hv)
+                    {
+                        cfg.Headers[h.Name] = hv;
+                    }
+                }
+            }
+            else if ((field.Name.Equals("transport", StringComparison.OrdinalIgnoreCase)
+                      || field.Name.Equals("type", StringComparison.OrdinalIgnoreCase))
+                     && field.Value.ValueKind == JsonValueKind.String)
+            {
+                cfg.Transport = field.Value.GetString();
+            }
+            else if (field.Name.Equals("disabled", StringComparison.OrdinalIgnoreCase) && field.Value.ValueKind == JsonValueKind.True)
+            {
+                cfg.Enabled = false;
+            }
+            else if (field.Name.Equals("enabled", StringComparison.OrdinalIgnoreCase) && field.Value.ValueKind == JsonValueKind.False)
+            {
+                cfg.Enabled = false;
+            }
+            else if (field.Name.Equals("timeoutSeconds", StringComparison.OrdinalIgnoreCase) && field.Value.TryGetInt32(out var timeout))
+            {
+                cfg.TimeoutSeconds = timeout;
+            }
+        }
+
+        return cfg;
+    }
+
     private static void MergeJsonFile(Dictionary<string, McpServerSettings> target, string filePath)
     {
         if (!File.Exists(filePath))
@@ -509,75 +593,7 @@ public sealed class McpManager : IAsyncDisposable
                     continue;
                 }
 
-                var cfg = new McpServerSettings();
-                foreach (var field in prop.Value.EnumerateObject())
-                {
-                    if (field.Name.Equals("command", StringComparison.OrdinalIgnoreCase) && field.Value.ValueKind == JsonValueKind.String)
-                    {
-                        cfg.Command = field.Value.GetString();
-                    }
-                    else if (field.Name.Equals("args", StringComparison.OrdinalIgnoreCase) && field.Value.ValueKind == JsonValueKind.Array)
-                    {
-                        foreach (var item in field.Value.EnumerateArray())
-                        {
-                            if (item.ValueKind == JsonValueKind.String && item.GetString() is { } s)
-                            {
-                                cfg.Args.Add(s);
-                            }
-                        }
-                    }
-                    else if (field.Name.Equals("env", StringComparison.OrdinalIgnoreCase) && field.Value.ValueKind == JsonValueKind.Object)
-                    {
-                        foreach (var envItem in field.Value.EnumerateObject())
-                        {
-                            cfg.Env[envItem.Name] = envItem.Value.ValueKind == JsonValueKind.String
-                                ? envItem.Value.GetString()
-                                : envItem.Value.ToString();
-                        }
-                    }
-                    else if ((field.Name.Equals("cwd", StringComparison.OrdinalIgnoreCase)
-                              || field.Name.Equals("workingDirectory", StringComparison.OrdinalIgnoreCase))
-                             && field.Value.ValueKind == JsonValueKind.String)
-                    {
-                        cfg.WorkingDirectory = field.Value.GetString();
-                    }
-                    else if ((field.Name.Equals("url", StringComparison.OrdinalIgnoreCase)
-                              || field.Name.Equals("serverUrl", StringComparison.OrdinalIgnoreCase))
-                             && field.Value.ValueKind == JsonValueKind.String)
-                    {
-                        cfg.Url = field.Value.GetString();
-                    }
-                    else if (field.Name.Equals("headers", StringComparison.OrdinalIgnoreCase) && field.Value.ValueKind == JsonValueKind.Object)
-                    {
-                        foreach (var h in field.Value.EnumerateObject())
-                        {
-                            if (h.Value.ValueKind == JsonValueKind.String && h.Value.GetString() is { } hv)
-                            {
-                                cfg.Headers[h.Name] = hv;
-                            }
-                        }
-                    }
-                    else if ((field.Name.Equals("transport", StringComparison.OrdinalIgnoreCase)
-                              || field.Name.Equals("type", StringComparison.OrdinalIgnoreCase))
-                             && field.Value.ValueKind == JsonValueKind.String)
-                    {
-                        cfg.Transport = field.Value.GetString();
-                    }
-                    else if (field.Name.Equals("disabled", StringComparison.OrdinalIgnoreCase) && field.Value.ValueKind == JsonValueKind.True)
-                    {
-                        cfg.Enabled = false;
-                    }
-                    else if (field.Name.Equals("enabled", StringComparison.OrdinalIgnoreCase) && field.Value.ValueKind == JsonValueKind.False)
-                    {
-                        cfg.Enabled = false;
-                    }
-                    else if (field.Name.Equals("timeoutSeconds", StringComparison.OrdinalIgnoreCase) && field.Value.TryGetInt32(out var timeout))
-                    {
-                        cfg.TimeoutSeconds = timeout;
-                    }
-                }
-
-                target[prop.Name] = cfg;
+                target[prop.Name] = ParseServerElement(prop.Value);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)

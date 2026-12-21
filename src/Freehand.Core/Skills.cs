@@ -493,9 +493,11 @@ public sealed class SkillRegistry
 
     /// <summary>
     /// Формирует компактную секцию системного промпта со списком навыков (progressive disclosure).
+    /// Когда навыков больше <paramref name="maxInlineSkills"/>, выводится ультра-компактный индекс,
+    /// чтобы десятки скиллов не раздували системный промпт на тысячи токенов.
     /// Возвращает <see langword="null"/>, если навыков нет.
     /// </summary>
-    public string? BuildSystemPromptSection()
+    public string? BuildSystemPromptSection(int maxInlineSkills = 12)
     {
         var current = this.Skills;
         if (current.Count == 0)
@@ -504,6 +506,20 @@ public sealed class SkillRegistry
         }
 
         var sb = new StringBuilder();
+        if (current.Count > maxInlineSkills)
+        {
+            sb.AppendLine($"Available indexed skills ({current.Count} total; use `search_skills` to filter and `load_skill` with exact name to load instructions):");
+            foreach (var group in current
+                .GroupBy(s => string.IsNullOrWhiteSpace(s.Category) ? "general" : s.Category!, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                sb.Append("- [").Append(group.Key).Append("]: ")
+                    .AppendLine(string.Join(", ", group.Select(s => s.Name)));
+            }
+
+            return sb.ToString().TrimEnd();
+        }
+
         sb.AppendLine("Available indexed skills (use `search_skills` to filter or `load_skill` with the exact name to load full replay instructions):");
         foreach (var skill in current)
         {
@@ -616,7 +632,7 @@ public sealed class SkillRegistry
 
             var sb = new StringBuilder();
             sb.Append("Found ").Append(matches.Count).AppendLine(" skill(s):");
-            foreach (var s in matches)
+            foreach (var s in matches.Take(15))
             {
                 sb.Append("- ").Append(s.Name);
                 if (!string.IsNullOrWhiteSpace(s.Category))
@@ -624,7 +640,13 @@ public sealed class SkillRegistry
                     sb.Append(" [").Append(s.Category).Append(']');
                 }
 
-                sb.Append(": ").Append(s.Description);
+                var desc = s.Description.ReplaceLineEndings(" ").Trim();
+                if (desc.Length > 200)
+                {
+                    desc = desc[..200] + "…";
+                }
+
+                sb.Append(": ").Append(desc);
                 if (s.Tags is { Count: > 0 })
                 {
                     sb.Append(" | tags: ").Append(string.Join(", ", s.Tags));

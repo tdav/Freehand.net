@@ -1365,9 +1365,25 @@ public sealed partial class OpenCodeConsole
         }
         catch (Exception ex)
         {
-            this.journal.Error(ex);
-            var cause = ex is AggregateException { InnerException: { } inner } ? inner : ex;
-            this.WriteTranscript($"{Red}Ошибка: {cause.Message}{Reset}");
+            var sessionDir = this.session is FreehandSession fs ? fs.Directory : null;
+            var report = this.journal.RecordError(
+                ex,
+                new ErrorContext(
+                    Operation: "OpenCodeConsole.RunTask",
+                    AppName: "freehand-agents",
+                    Mode: this.settings.Harness.Enabled ? "Harness" : "Freehand",
+                    Provider: $"{this.currentSelection.Name} ({this.currentSelection.Provider.Name})",
+                    Model: this.currentSelection.Connection.Model,
+                    BaseUrl: this.currentSelection.Connection.BaseUrl?.ToString(),
+                    SessionId: sessionDir is not null ? Path.GetFileName(sessionDir) : "HarnessAgent",
+                    SessionDirectory: sessionDir,
+                    WorkingDirectory: this.workingDirectory,
+                    Usage: this.lastUsage));
+            this.WriteTranscript($"{Red}Ошибка: {report.Summary}{Reset}");
+            if (!string.IsNullOrWhiteSpace(report.ErrorLogPath))
+            {
+                this.WriteTranscript($"{Dim}Подробный отчёт [{report.ErrorId}] записан в: {report.ErrorLogPath}{Reset}");
+            }
         }
         finally
         {

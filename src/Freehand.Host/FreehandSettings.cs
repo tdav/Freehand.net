@@ -3,12 +3,10 @@ using Freehand.Agents;
 using Freehand.Anthropic;
 using Freehand.Core;
 using Freehand.OpenAI;
-using Freehand.Valkey;
 using Microsoft.Agents.AI;
 using Microsoft.Agents.AI.Hyperlight;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Configuration.Json;
 using ModelContextProtocol.Client;
 
 namespace Freehand.Agents.Host;
@@ -24,6 +22,9 @@ public sealed class ModelSettings
 
     /// <summary>Окно контекста в токенах — для строки счётчика.</summary>
     public int? ContextLimit { get; set; }
+
+    /// <summary>Опциональный безопасный потолок prefill-токенов (например, для локального oMLX под ограничением RAM).</summary>
+    public int? PrefillTokenLimit { get; set; }
 
     /// <summary>Лимит токенов ответа.</summary>
     public int? OutputLimit { get; set; }
@@ -260,6 +261,74 @@ public sealed class MemorySettings
     }
 }
 
+/// <summary>Настройки координатора агентов, управления контекстом и динамического каталога инструментов (<c>Freehand:Coordinator</c>).</summary>
+public sealed class CoordinatorSettings
+{
+    /// <summary>Включить ли координатор потоков LLM и защиту бюджета контекста (по умолчанию <see langword="true"/>).</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Максимум одновременных запросов к локальному серверу (oMLX/Ollama/llama.cpp).</summary>
+    public int MaxConcurrentLocalRequests { get; set; } = 1;
+
+    /// <summary>Максимум одновременных запросов к облачному провайдеру (OpenAI/Anthropic).</summary>
+    public int MaxConcurrentCloudRequests { get; set; } = 3;
+
+    /// <summary>Максимум автоматических повторов при <c>prefill_memory_exceeded</c> / <c>context_length_exceeded</c>.</summary>
+    public int MaxOverflowRetries { get; set; } = 2;
+
+    /// <summary>Разрешить ли основному агенту делегировать подзадачи изолированным субагентам (<c>delegate_task</c>).</summary>
+    public bool EnableSubagents { get; set; } = true;
+
+    /// <summary>Максимальное число ходов изолированного субагента.</summary>
+    public int MaxSubagentTurns { get; set; } = 12;
+
+    /// <summary>Порог количества MCP-инструментов для прямой передачи без отложенного каталога.</summary>
+    public int DirectExposeMaxTools { get; set; } = 8;
+
+    /// <summary>Порог суммарной оценки токенов схем MCP для прямой передачи без отложенного каталога.</summary>
+    public int DirectExposeMaxToolTokens { get; set; } = 3_000;
+
+    /// <summary>Максимум одновременно активированных внешних MCP-инструментов в on-demand режиме.</summary>
+    public int MaxActiveExternalTools { get; set; } = 8;
+
+    /// <summary>Мягкий порог контекста для прунинга старых выводов инструментов (доля от эффективного лимита).</summary>
+    public double SoftContextThreshold { get; set; } = 0.65;
+
+    /// <summary>Жёсткий порог контекста для автоматической компактификации истории (доля от эффективного лимита).</summary>
+    public double HardContextThreshold { get; set; } = 0.80;
+
+    /// <summary>Сколько последних ходов сохранять без прунинга и сжатия.</summary>
+    public int KeepRecentTurns { get; set; } = 4;
+
+    /// <summary>Максимум скиллов, чьи описания вшиваются целиком в системный промпт; при превышении включается компактный индекс.</summary>
+    public int MaxInlineSkills { get; set; } = 12;
+
+    /// <summary>Преобразует настройки в <see cref="AgentCoordinatorOptions"/>.</summary>
+    public AgentCoordinatorOptions ToCoordinatorOptions() => new()
+    {
+        Enabled = this.Enabled,
+        MaxConcurrentLocalRequests = Math.Max(1, this.MaxConcurrentLocalRequests),
+        MaxConcurrentCloudRequests = Math.Max(1, this.MaxConcurrentCloudRequests),
+        MaxOverflowRetries = Math.Clamp(this.MaxOverflowRetries, 0, 5),
+        EnableSubagents = this.EnableSubagents,
+        MaxSubagentTurns = Math.Clamp(this.MaxSubagentTurns, 1, 20),
+        Budget = new ContextBudgetOptions
+        {
+            SoftThresholdRatio = Math.Clamp(this.SoftContextThreshold, 0.30, 0.90),
+            HardThresholdRatio = Math.Clamp(this.HardContextThreshold, 0.45, 0.95),
+            KeepRecentTurns = Math.Clamp(this.KeepRecentTurns, 1, 12),
+        },
+    };
+
+    /// <summary>Преобразует настройки в <see cref="DynamicToolCatalogOptions"/>.</summary>
+    public DynamicToolCatalogOptions ToToolCatalogOptions() => new()
+    {
+        DirectExposeMaxTools = Math.Max(0, this.DirectExposeMaxTools),
+        DirectExposeMaxTokens = Math.Max(0, this.DirectExposeMaxToolTokens),
+        MaxActiveExternalTools = Math.Clamp(this.MaxActiveExternalTools, 1, 24),
+    };
+}
+
 /// <summary>Настройки локального голосового ввода (MyASR / GigaAM) в разделе <c>Freehand:Voice</c>.</summary>
 public sealed class VoiceSettings
 {
@@ -289,8 +358,18 @@ public sealed class VoiceSettings
 public sealed record ModelSelection(
     string Name, IChatClientProvider Provider, ChatProviderSettings Connection,
     int? ContextLimit, int? OutputLimit, bool ModelListed, ModelPricing? Pricing = null,
-    ReasoningOptions? Reasoning = null)
+    ReasoningOptions? Reasoning = null, int? PrefillLimit = null)
 {
+    /// <summary>Формирует профиль endpoint для координатора потоков LLM и менеджера бюджета контекста.</summary>
+    public LlmEndpointProfile ToEndpointProfile() => new(
+        ProviderName: this.Name,
+        ProviderType: this.Provider.Name,
+        ModelId: this.Connection.Model,
+        BaseUrl: this.Connection.BaseUrl,
+        ContextLimit: this.ContextLimit,
+        OutputLimit: this.OutputLimit,
+        PrefillTokenLimit: this.PrefillLimit);
+
     /// <summary>Настройки ядра с лимитами, ценами, рассуждениями, дополнительными инструментами и системным промптом.</summary>
     public AgentOptions CreateAgentOptions(
         string sessionDirectory,
@@ -299,7 +378,9 @@ public sealed record ModelSelection(
         IReadOnlyList<AIFunction>? additionalTools = null,
         string? additionalSystemPrompt = null,
         ReasoningOptions? reasoningOverride = null,
-        MemorySettings? memory = null) => new()
+        MemorySettings? memory = null,
+        Func<IReadOnlyList<AIFunction>>? dynamicToolsProvider = null,
+        Func<string, AIFunction?>? fallbackToolResolver = null) => new()
     {
         SessionDirectory = sessionDirectory,
         GlobalMemoryPath = memory is { Enabled: true } ? memory.GlobalPath : null,
@@ -315,6 +396,8 @@ public sealed record ModelSelection(
             Reasoning = reasoningOverride ?? this.Reasoning,
         },
         AdditionalTools = additionalTools,
+        DynamicToolsProvider = dynamicToolsProvider,
+        FallbackToolResolver = fallbackToolResolver,
         AdditionalSystemPrompt = additionalSystemPrompt,
     };
 
@@ -410,8 +493,8 @@ public sealed class FreehandSettings
     /// <summary>Хуки AGENT-HOOKS-0.1 (<c>Freehand:Hooks</c>).</summary>
     public HooksSettings Hooks { get; set; } = new();
 
-    /// <summary>Хранилище Valkey для памяти, скиллов, ключей модели и истории <c>--harness</c> (<c>Freehand:Valkey</c>).</summary>
-    public ValkeyOptions Valkey { get; set; } = new();
+    /// <summary>Координатор агентов, потоки к LLM и защита бюджета контекста (<c>Freehand:Coordinator</c>).</summary>
+    public CoordinatorSettings Coordinator { get; set; } = new();
 
     /// <summary>
     /// Читает настройки. Источники по возрастанию приоритета: <c>appsettings.json</c>, <c>appsettings.Local.json</c>,
@@ -428,20 +511,6 @@ public sealed class FreehandSettings
         {
             var name = (string)entry.Key;
             var value = entry.Value as string;
-            if (name.Equals(ValkeyOptions.ConnectionVariable, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(value))
-            {
-                // FREEHAND_VALKEY — та же переменная, что у программы freehand: адрес сервера и включение хранилища.
-                overrides["Freehand:Valkey:Connection"] = value;
-                overrides["Freehand:Valkey:Enabled"] = "true";
-                continue;
-            }
-
-            if (name.Equals(ValkeyOptions.PasswordVariable, StringComparison.OrdinalIgnoreCase)
-                || name.Equals(ValkeyOptions.ProjectVariable, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;   // пароль Valkey задаётся ниже (только эта переменная или appsettings.Local.json); папку проекта читает kv
-            }
-
             if (name.StartsWith("FREEHAND_", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(value))
             {
                 // FREEHAND_APIKEY и прежнее FREEHAND_API_KEY — один ключ настройки; с «__» — путь внутри раздела,
@@ -465,16 +534,6 @@ public sealed class FreehandSettings
             .Build();
         var settings = new FreehandSettings();
         configuration.GetSection("Freehand").Bind(settings);
-
-        // Пароль Valkey — только из FREEHAND_VALKEY_PASSWORD или appsettings.Local.json (он не попадает в git):
-        // значение из appsettings.json, других переменных и аргументов не используется.
-        var localPassword = configuration.Providers.OfType<JsonConfigurationProvider>()
-            .Where(p => string.Equals(p.Source.Path, "appsettings.Local.json", StringComparison.OrdinalIgnoreCase))
-            .Select(p => p.TryGet("Freehand:Valkey:Password", out var v) ? v : null)
-            .FirstOrDefault(v => !string.IsNullOrEmpty(v));
-        settings.Valkey.Password = environment[ValkeyOptions.PasswordVariable] is string { Length: > 0 } valkeyPassword
-            ? valkeyPassword
-            : localPassword ?? string.Empty;
 
         if (settings.Providers.TryGetValue(settings.Provider, out var selected))
         {
@@ -667,6 +726,6 @@ public sealed class FreehandSettings
             : model?.ReasoningEffort);
 
         return new ModelSelection(
-            name, provider, new ChatProviderSettings(apiKey, id, endpoint), contextLimit, outputLimit, model is not null, pricing, reasoning);
+            name, provider, new ChatProviderSettings(apiKey, id, endpoint), contextLimit, outputLimit, model is not null, pricing, reasoning, model?.PrefillTokenLimit);
     }
 }

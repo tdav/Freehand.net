@@ -1,0 +1,103 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Freehand.Agents.Avalonia.ViewModels"
+             x:Class="Freehand.Agents.Avalonia.Views.ModelsView"
+             x:DataType="vm:ModelsViewModel">
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="4" RowSpacing="4" Background="{DynamicResource Swiss.Workspace}">
+
+    <!-- Активная модель и настройки рассуждений -->
+    <Border Grid.Row="0" Classes="pane" Padding="12">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="16">
+        <StackPanel Spacing="4">
+          <TextBlock Text="Активная модель" Classes="caption" />
+          <TextBlock Text="{Binding CurrentModelSummary}" Classes="dialog-tab" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+          <TextBlock Text="Рассуждения (Thinking)" Classes="caption" />
+          <ComboBox ItemsSource="{Binding ReasoningLevels}"
+                    SelectedItem="{Binding SelectedReasoningLevel, Mode=TwoWay}"
+                    Width="136" />
+        </StackPanel>
+
+        <CheckBox Grid.Column="2"
+                  Content="Показывать рассуждения"
+                  IsChecked="{Binding ShowThinking, Mode=TwoWay}"
+                  VerticalAlignment="Bottom"
+                  Margin="0,0,0,4" />
+      </Grid>
+    </Border>
+
+    <!-- Поиск -->
+    <Border Grid.Row="1" Classes="pane" Padding="12,8">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <TextBox PlaceholderText="Поиск по провайдеру или модели…"
+                 Text="{Binding FilterText, Mode=TwoWay}" />
+        <Button Grid.Column="1" Content="Обновить" Command="{Binding RefreshCommand}" />
+      </Grid>
+    </Border>
+
+    <!-- Каталог моделей (surface с полосой шапки) -->
+    <Border Grid.Row="2" Classes="pane">
+      <Grid RowDefinitions="Auto,*">
+        <Border Classes="raised-bar">
+          <Grid ColumnDefinitions="*,110,110,100,108">
+            <TextBlock Text="Модель и провайдер" Classes="caption" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="Контекст" Classes="caption" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="2" Text="Выход" Classes="caption" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="3" Text="Доступ" Classes="caption" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="4" Text="Действие" Classes="caption" VerticalAlignment="Center" />
+          </Grid>
+        </Border>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding FilteredModels}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ModelChoiceItem">
+                <Border BorderBrush="{DynamicResource Swiss.Line}"
+                        BorderThickness="0,0,0,1"
+                        Padding="12,8"
+                        Background="{DynamicResource Swiss.Surface}">
+                  <Grid ColumnDefinitions="*,110,110,100,108" ColumnSpacing="8">
+                    <StackPanel Spacing="2">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="●" Foreground="{DynamicResource Swiss.Success}" IsVisible="{Binding IsCurrent}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Choice.ModelDisplayName}" Classes="item" FontWeight="SemiBold" />
+                        <Border Classes="keycap" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Choice.ProviderName}" />
+                        </Border>
+                      </StackPanel>
+                      <TextBlock Classes="data">
+                        <Run Text="{Binding Choice.ModelId}" />
+                        <Run Text=" · " />
+                        <Run Text="{Binding Choice.ProviderType}" />
+                      </TextBlock>
+                    </StackPanel>
+
+                    <TextBlock Grid.Column="1" Text="{Binding ContextBadge}" Classes="code" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Text="{Binding OutputBadge}" Classes="code" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="3" Text="{Binding CredentialsLabel}" Classes="data" VerticalAlignment="Center" />
+                    <Button Grid.Column="4"
+                            Classes="primary"
+                            Content="Выбрать"
+                            IsEnabled="{Binding !IsCurrent}"
+                            Command="{Binding $parent[UserControl].((vm:ModelsViewModel)DataContext).SelectModelCommand}"
+                            CommandParameter="{Binding}"
+                            VerticalAlignment="Center" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="3"
+            Classes="pane"
+            Padding="12,6"
+            IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+      <TextBlock Text="{Binding StatusMessage}" Classes="data" Foreground="{DynamicResource Swiss.Ink}" />
+    </Border>
+  </Grid>
+</UserControl>

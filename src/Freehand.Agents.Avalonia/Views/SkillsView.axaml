@@ -1,0 +1,222 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Freehand.Agents.Avalonia.ViewModels"
+             x:Class="Freehand.Agents.Avalonia.Views.SkillsView"
+             x:DataType="vm:SkillsViewModel">
+  <Grid RowDefinitions="Auto,Auto,*" Margin="4" RowSpacing="4" Background="{DynamicResource Swiss.Workspace}">
+
+    <!-- Верхняя панель поиска и кнопка установщика скиллов -->
+    <Border Grid.Row="0" Classes="pane" Padding="12,8">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <TextBox PlaceholderText="Поиск скиллов по имени, категории, тегам или описанию…"
+                 Text="{Binding FilterText, Mode=TwoWay}" />
+        <Button Grid.Column="1"
+                x:Name="ToggleSkillInstallerButton"
+                Classes="primary"
+                Command="{Binding ToggleInstallerCommand}"
+                ToolTip.Tip="Найти и установить скиллы из GitHub-репозитория или локальной папки">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Viewbox Width="14" Height="14" VerticalAlignment="Center">
+              <Canvas Width="24" Height="24">
+                <Path Data="M12,3 V15 M7,10 L12,15 L17,10 M4,19 H20"
+                      Fill="Transparent"
+                      Stroke="{DynamicResource Swiss.OnAccent}"
+                      StrokeThickness="1.9"
+                      StrokeLineCap="Square"
+                      StrokeJoin="Miter" />
+              </Canvas>
+            </Viewbox>
+            <TextBlock Text="Установить скиллы…" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Column="2" Content="Обновить" Command="{Binding RefreshCommand}" />
+      </Grid>
+    </Border>
+
+    <!-- Панель установщика скиллов из GitHub или локальной папки -->
+    <Border Grid.Row="1"
+            x:Name="SkillInstallerPanel"
+            Classes="pane"
+            IsVisible="{Binding IsInstallerOpen}">
+      <StackPanel>
+        <Border Classes="raised-bar">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="Установщик скиллов (GitHub-репозиторий или локальная папка)"
+                       Classes="caption"
+                       Foreground="{DynamicResource Swiss.Ink}"
+                       VerticalAlignment="Center" />
+            <Button Grid.Column="1"
+                    Classes="flat"
+                    MinHeight="24"
+                    Padding="8,2"
+                    Content="Свернуть"
+                    Command="{Binding ToggleInstallerCommand}" />
+          </Grid>
+        </Border>
+
+        <StackPanel Margin="12" Spacing="8">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <TextBox x:Name="SkillSourceTextBox"
+                     PlaceholderText="GitHub (https://github.com/owner/repo или owner/repo) или путь к локальной папке…"
+                     Text="{Binding InstallSourceInput, Mode=TwoWay}" />
+            <Button Grid.Column="1"
+                    Content="Выбрать папку…"
+                    Command="{Binding BrowseSkillSourceFolderCommand}" />
+            <Button Grid.Column="2"
+                    x:Name="DiscoverSkillsButton"
+                    Classes="primary"
+                    Content="Найти скиллы"
+                    Command="{Binding DiscoverSkillsCommand}" />
+          </Grid>
+
+          <Grid ColumnDefinitions="Auto,280,Auto,*" ColumnSpacing="10">
+            <TextBlock Text="Куда установить:" Classes="data" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1"
+                      ItemsSource="{Binding InstallTargetOptions}"
+                      SelectedIndex="{Binding SelectedInstallTargetIndex, Mode=TwoWay}"
+                      HorizontalAlignment="Stretch" />
+            <CheckBox Grid.Column="2"
+                      Content="Перезаписывать существующие"
+                      IsChecked="{Binding OverwriteExistingSkills, Mode=TwoWay}"
+                      VerticalAlignment="Center" />
+            <TextBlock Grid.Column="3"
+                       Text="{Binding TargetDirectoryHint}"
+                       Classes="data"
+                       VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" />
+          </Grid>
+
+          <ProgressBar IsIndeterminate="True"
+                       Height="4"
+                       IsVisible="{Binding IsBusyInstaller}" />
+
+          <!-- Список найденных скиллов с выбором -->
+          <Border Classes="pane"
+                  IsVisible="{Binding HasDiscoveredSkills}"
+                  MaxHeight="220">
+            <Grid RowDefinitions="Auto,*">
+              <Border Grid.Row="0" Classes="raised-bar" Padding="10,4">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                  <TextBlock Text="Найденные скиллы" Classes="caption" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Classes="flat" MinHeight="22" Padding="6,1" Content="Все" Command="{Binding SelectAllDiscoveredCommand}" />
+                  <Button Grid.Column="2" Classes="flat" MinHeight="22" Padding="6,1" Content="Снять" Command="{Binding DeselectAllDiscoveredCommand}" />
+                  <Button Grid.Column="3"
+                          x:Name="InstallSelectedSkillsButton"
+                          Classes="primary"
+                          MinHeight="24"
+                          Padding="10,2"
+                          Content="{Binding InstallSelectedButtonText}"
+                          Command="{Binding InstallSelectedSkillsCommand}" />
+                </Grid>
+              </Border>
+              <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding DiscoveredSkills}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:InstallSkillCandidateItem">
+                      <Border Padding="8,5"
+                              BorderBrush="{DynamicResource Swiss.Line}"
+                              BorderThickness="0,0,0,1">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                          <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Center" />
+                          <StackPanel Grid.Column="1" Spacing="1">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                              <TextBlock Text="{Binding Name}" Classes="item" FontWeight="SemiBold" Foreground="{DynamicResource Swiss.Link}" />
+                              <TextBlock Text="{Binding RelativePath}" Classes="code" FontSize="11" Foreground="{DynamicResource Swiss.InkMuted}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding Description}" Classes="data" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                          </StackPanel>
+                          <Border Grid.Column="2" Classes="pill" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding CategoryBadge}" Classes="data" />
+                          </Border>
+                          <Border Grid.Column="3" Classes="keycap" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding StatusBadge}" />
+                          </Border>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </Grid>
+          </Border>
+
+          <TextBlock Text="{Binding InstallerStatusText}"
+                     Classes="data"
+                     Foreground="{DynamicResource Swiss.Ink}"
+                     TextWrapping="Wrap"
+                     IsVisible="{Binding InstallerStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- Основной список установленных скиллов и просмотр SKILL.md -->
+    <Grid Grid.Row="2" ColumnDefinitions="312,*" ColumnSpacing="4">
+      <Border Classes="pane">
+        <Grid RowDefinitions="Auto,*">
+          <Border Classes="raised-bar">
+            <TextBlock Text="Индексированные скиллы" Classes="caption" VerticalAlignment="Center" />
+          </Border>
+          <ListBox Grid.Row="1"
+                   ItemsSource="{Binding Skills}"
+                   SelectedItem="{Binding SelectedSkill, Mode=TwoWay}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:SkillViewItem">
+                <StackPanel Spacing="2" Margin="2,4">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                    <TextBlock Text="{Binding Name, StringFormat='/{0}'}"
+                               Classes="item"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource Swiss.Link}" />
+                    <Border Grid.Column="1" Classes="pill" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding CategoryBadge}" Classes="data" />
+                    </Border>
+                  </Grid>
+                  <TextBlock Text="{Binding Description}"
+                             Classes="data"
+                             TextTrimming="CharacterEllipsis"
+                             MaxLines="2" />
+                  <TextBlock Text="{Binding ChainText}"
+                             Classes="data"
+                             Foreground="{DynamicResource Swiss.Syntax}"
+                             IsVisible="{Binding ChainText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Grid>
+      </Border>
+
+      <Border Grid.Column="1" Classes="pane">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <Border Classes="raised-bar" Padding="12,6">
+            <StackPanel Spacing="2">
+              <TextBlock Text="{Binding SelectedSkill.Name, FallbackValue='Выберите скилл'}" Classes="dialog-tab" />
+              <TextBlock Text="{Binding SelectedSkill.Definition.FilePath}" Classes="data" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </Border>
+
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="12">
+            <SelectableTextBlock Text="{Binding SelectedSkillBody}"
+                                 Classes="code"
+                                 TextWrapping="Wrap" />
+          </ScrollViewer>
+
+          <Border Grid.Row="2"
+                  Background="{DynamicResource Swiss.Bar}"
+                  BorderBrush="{DynamicResource Swiss.Line}"
+                  BorderThickness="0,1,0,0"
+                  Padding="12,8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox PlaceholderText="Текст задачи для выбранного скилла (опционально)…"
+                       Text="{Binding SkillTaskInput, Mode=TwoWay}" />
+              <Button Grid.Column="1"
+                      Classes="primary"
+                      Content="Запустить в чате"
+                      Command="{Binding RunSkillInChatCommand}" />
+            </Grid>
+          </Border>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

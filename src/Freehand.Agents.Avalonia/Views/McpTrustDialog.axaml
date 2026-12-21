@@ -1,0 +1,42 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Freehand.Agents.Avalonia.Views.McpTrustDialog"
+        Title="Доверие к MCP-серверу проекта"
+        Width="640"
+        Height="480"
+        MinWidth="520"
+        MinHeight="360"
+        WindowStartupLocation="CenterOwner"
+        CanResize="True"
+        Background="{DynamicResource Swiss.Workspace}"
+        Foreground="{DynamicResource Swiss.Ink}">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="16" RowSpacing="12">
+    <StackPanel Spacing="4">
+      <TextBlock Text="MCP-сервер из проекта запрашивает разрешение на запуск"
+                 Classes="dialog-tab"
+                 Foreground="{DynamicResource Swiss.Warning}" />
+      <TextBlock Text="Сервер запускается с правами текущего пользователя. Разрешайте, только если доверяете этому репозиторию."
+                 Classes="data"
+                 TextWrapping="Wrap" />
+    </StackPanel>
+
+    <Border Grid.Row="1" Classes="pane">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <TextBox x:Name="DetailsBox"
+                 IsReadOnly="True"
+                 AcceptsReturn="True"
+                 TextWrapping="Wrap"
+                 BorderThickness="0"
+                 Background="{DynamicResource Swiss.Field}"
+                 FontFamily="{DynamicResource Swiss.FontFamily.Mono}"
+                 FontSize="{DynamicResource Swiss.FontSize.Code}" />
+      </ScrollViewer>
+    </Border>
+
+    <!-- По правилам Swiss Blue в диалоге рискованного действия безопасная кнопка остаётся по умолчанию -->
+    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button IsDefault="True" IsCancel="True" Content="Отклонить" Click="OnRejectClick" />
+      <Button Classes="primary" Content="Разрешить и запомнить" Click="OnApproveClick" />
+    </StackPanel>
+  </Grid>
+</Window>

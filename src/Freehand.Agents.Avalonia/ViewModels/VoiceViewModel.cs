@@ -1,0 +1,232 @@
+using System.Collections.ObjectModel;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Freehand.Agents.Host;
+using Freehand.Voice.Audio;
+using Freehand.Voice.Models;
+
+namespace Freehand.Agents.Avalonia.ViewModels;
+
+/// <summary>Устройство записи (микрофон) в списке раздела «Голос».</summary>
+public sealed record MicDeviceViewItem(string Id, string FriendlyName, bool IsCurrent);
+
+/// <summary>ASR-модель GigaAM в каталоге раздела «Голос».</summary>
+public sealed record VoiceModelViewItem(
+    ModelDescriptor Descriptor,
+    string Id,
+    string DisplayName,
+    bool IsCurrent,
+    bool IsInstalled,
+    string StatusLabel,
+    string ActionLabel);
+
+/// <summary>ViewModel раздела «Голос (ASR)»: микрофоны, модели GigaAM, загрузка и настройки словаря.</summary>
+public sealed class VoiceViewModel : ObservableObject
+{
+    private readonly Action<Action> dispatch;
+    private FreehandRuntime? runtime;
+    private bool isAvailable;
+    private string modelsRoot = string.Empty;
+    private string currentModelId = "—";
+    private string currentMicName = "—";
+    private bool termsEnabled = true;
+    private bool isDownloading;
+    private int downloadProgressPercent;
+    private string statusMessage = string.Empty;
+
+    /// <summary>Создаёт ViewModel голосового ввода.</summary>
+    public VoiceViewModel(Action<Action>? dispatchOverride = null)
+    {
+        this.dispatch = dispatchOverride ?? (action => Dispatcher.UIThread.Post(action));
+        this.RefreshCommand = new RelayCommand(this.Refresh);
+        this.SelectMicrophoneCommand = new RelayCommand<MicDeviceViewItem>(this.SelectMicrophone);
+        this.SelectModelCommand = new AsyncRelayCommand<VoiceModelViewItem>(this.SelectModelAsync, _ => !this.IsDownloading && this.IsAvailable);
+    }
+
+    /// <summary>Событие изменения настроек голосового ввода.</summary>
+    public event Action? VoiceChanged;
+
+    /// <summary>Доступные микрофоны.</summary>
+    public ObservableCollection<MicDeviceViewItem> Microphones { get; } = [];
+
+    /// <summary>Каталог ASR-моделей.</summary>
+    public ObservableCollection<VoiceModelViewItem> Models { get; } = [];
+
+    /// <summary>Доступен ли голосовой ввод на текущей платформе.</summary>
+    public bool IsAvailable
+    {
+        get => this.isAvailable;
+        private set
+        {
+            if (this.SetProperty(ref this.isAvailable, value))
+            {
+                this.SelectModelCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    /// <summary>Каталог хранения ASR-моделей.</summary>
+    public string ModelsRoot
+    {
+        get => this.modelsRoot;
+        private set => this.SetProperty(ref this.modelsRoot, value);
+    }
+
+    /// <summary>Идентификатор активной ASR-модели.</summary>
+    public string CurrentModelId
+    {
+        get => this.currentModelId;
+        private set => this.SetProperty(ref this.currentModelId, value);
+    }
+
+    /// <summary>Название активного микрофона.</summary>
+    public string CurrentMicName
+    {
+        get => this.currentMicName;
+        private set => this.SetProperty(ref this.currentMicName, value);
+    }
+
+    /// <summary>Включён ли словарь терминов.</summary>
+    public bool TermsEnabled
+    {
+        get => this.termsEnabled;
+        private set => this.SetProperty(ref this.termsEnabled, value);
+    }
+
+    /// <summary>Идёт ли загрузка ASR-модели.</summary>
+    public bool IsDownloading
+    {
+        get => this.isDownloading;
+        private set
+        {
+            if (this.SetProperty(ref this.isDownloading, value))
+            {
+                this.SelectModelCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    /// <summary>Прогресс скачивания (0..100).</summary>
+    public int DownloadProgressPercent
+    {
+        get => this.downloadProgressPercent;
+        private set => this.SetProperty(ref this.downloadProgressPercent, value);
+    }
+
+    /// <summary>Статус операций голосового модуля.</summary>
+    public string StatusMessage
+    {
+        get => this.statusMessage;
+        private set => this.SetProperty(ref this.statusMessage, value);
+    }
+
+    /// <summary>Обновить список устройств и моделей.</summary>
+    public IRelayCommand RefreshCommand { get; }
+
+    /// <summary>Выбрать микрофон.</summary>
+    public IRelayCommand<MicDeviceViewItem> SelectMicrophoneCommand { get; }
+
+    /// <summary>Выбрать (и при необходимости скачать) ASR-модель.</summary>
+    public IAsyncRelayCommand<VoiceModelViewItem> SelectModelCommand { get; }
+
+    /// <summary>Привязывает runtime.</summary>
+    public void AttachRuntime(FreehandRuntime nextRuntime)
+    {
+        this.runtime = nextRuntime;
+        this.Refresh();
+    }
+
+    /// <summary>Перечитывает список микрофонов и моделей GigaAM.</summary>
+    public void Refresh()
+    {
+        this.Microphones.Clear();
+        this.Models.Clear();
+
+        if (this.runtime?.Voice is not { } voice)
+        {
+            this.IsAvailable = false;
+            this.ModelsRoot = "Недоступно";
+            this.CurrentModelId = "Отключено";
+            this.CurrentMicName = "—";
+            this.StatusMessage = "Голосовой ввод отключён в настройках (Freehand:Voice:Enabled) или не поддерживается ОС.";
+            return;
+        }
+
+        this.IsAvailable = true;
+        this.ModelsRoot = voice.ModelsRoot;
+        this.CurrentModelId = voice.CurrentModel.Id;
+        this.CurrentMicName = voice.CurrentMic?.FriendlyName ?? "(не найден)";
+        this.TermsEnabled = this.runtime.Settings.Voice.TermsEnabled;
+
+        foreach (var device in voice.EnumerateMicrophones())
+        {
+            this.Microphones.Add(new MicDeviceViewItem(device.Id, device.FriendlyName, voice.CurrentMic?.Id == device.Id));
+        }
+
+        foreach (var model in ModelCatalog.All)
+        {
+            var isCurrent = model.Id == voice.CurrentModel.Id;
+            var isInstalled = voice.IsModelInstalled(model);
+            var statusLabel = isCurrent
+                ? (isInstalled ? "Активна • установлена" : "Активна • не скачана")
+                : (isInstalled ? "Установлена" : "Требует загрузки");
+            var actionLabel = isCurrent ? "Активна" : (isInstalled ? "Выбрать" : "Скачать и выбрать");
+            this.Models.Add(new VoiceModelViewItem(model, model.Id, model.DisplayName, isCurrent, isInstalled, statusLabel, actionLabel));
+        }
+    }
+
+    private void SelectMicrophone(MicDeviceViewItem? item)
+    {
+        if (this.runtime?.Voice is not { } voice || item is null)
+        {
+            return;
+        }
+
+        var selected = voice.SelectMicrophone(item.Id);
+        if (selected is not null)
+        {
+            this.StatusMessage = $"✓ Выбран микрофон: {selected.FriendlyName}";
+            this.Refresh();
+            this.VoiceChanged?.Invoke();
+        }
+    }
+
+    private async Task SelectModelAsync(VoiceModelViewItem? item)
+    {
+        if (this.runtime?.Voice is not { } voice || item is null || this.IsDownloading)
+        {
+            return;
+        }
+
+        this.IsDownloading = true;
+        this.DownloadProgressPercent = 0;
+        this.StatusMessage = item.IsInstalled
+            ? $"Переключение на {item.Id}…"
+            : $"Скачивание {item.Id} в {voice.ModelsRoot}…";
+        try
+        {
+            var progress = new Progress<DownloadProgress>(p =>
+            {
+                var pct = p.TotalBytes > 0 ? Math.Min(100, (int)(p.BytesDownloaded * 100 / p.TotalBytes)) : 0;
+                this.dispatch(() =>
+                {
+                    this.DownloadProgressPercent = pct;
+                    this.StatusMessage = $"Загрузка {item.Id} ({p.FileIndex + 1}/{p.FileCount}): {pct}%";
+                });
+            });
+            await voice.SwitchModelAsync(item.Descriptor, progress, CancellationToken.None);
+            this.StatusMessage = $"✓ Активная ASR-модель: {item.Id}";
+            this.Refresh();
+            this.VoiceChanged?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            this.StatusMessage = $"Ошибка переключения ASR-модели: {ex.Message}";
+        }
+        finally
+        {
+            this.IsDownloading = false;
+        }
+    }
+}

@@ -157,7 +157,19 @@ public sealed class Conversation(
         }
         catch (Exception ex)
         {
-            journal.Error(ex);
+            var sessionDir = session is FreehandSession fs ? fs.Directory : null;
+            var report = journal.RecordError(
+                ex,
+                new ErrorContext(
+                    Operation: "Conversation.RunTask",
+                    AppName: "freehand-agents",
+                    SessionId: sessionDir is not null ? Path.GetFileName(sessionDir) : "HarnessAgent",
+                    SessionDirectory: sessionDir));
+            if (!string.IsNullOrWhiteSpace(report.ErrorLogPath))
+            {
+                Console.Error.WriteLine($"freehand-agents: подробный отчёт [{report.ErrorId}] записан в {report.ErrorLogPath}");
+            }
+
             exitCode = 1;
         }
         finally

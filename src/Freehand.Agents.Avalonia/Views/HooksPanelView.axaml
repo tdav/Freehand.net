@@ -1,0 +1,212 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Freehand.Agents.Avalonia.ViewModels"
+             x:Class="Freehand.Agents.Avalonia.Views.HooksPanelView"
+             x:DataType="vm:HooksPanelViewModel"
+             HorizontalAlignment="Stretch"
+             VerticalAlignment="Stretch">
+  <Border Classes="pane"
+          BorderThickness="1,0,0,0"
+          HorizontalAlignment="Stretch"
+          VerticalAlignment="Stretch">
+    <Grid RowDefinitions="Auto,Auto,*">
+
+      <!-- Заголовок правой панели хуков -->
+      <Border Grid.Row="0" Classes="raised-bar">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+          <Viewbox Width="15" Height="15" VerticalAlignment="Center">
+            <Canvas Width="24" Height="24">
+              <Path Data="M17,5 A3,3 0 1,0 17,11 A3,3 0 1,0 17,5 M17,11 V15 A5,5 0 0,1 7,15 V13 L5,15 M7,13 L9,15"
+                    Fill="Transparent"
+                    Stroke="{DynamicResource Swiss.Link}"
+                    StrokeThickness="1.8"
+                    StrokeLineCap="Square"
+                    StrokeJoin="Miter" />
+            </Canvas>
+          </Viewbox>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <TextBlock Text="Хуки" Classes="caption" Foreground="{DynamicResource Swiss.Ink}" VerticalAlignment="Center" />
+            <Border Classes="pill" Padding="6,1" VerticalAlignment="Center">
+              <TextBlock Text="{Binding TotalCount}" Classes="data" Foreground="{DynamicResource Swiss.Link}" FontWeight="SemiBold" />
+            </Border>
+          </StackPanel>
+          <Button Grid.Column="2"
+                  Classes="flat"
+                  MinHeight="24"
+                  Padding="8,2"
+                  Content="Очистить"
+                  Command="{Binding ClearCommand}"
+                  ToolTip.Tip="Очистить список событий хуков" />
+        </Grid>
+      </Border>
+
+      <!-- Фильтр по категории -->
+      <Border Grid.Row="1"
+              Background="{DynamicResource Swiss.Bar}"
+              BorderBrush="{DynamicResource Swiss.Line}"
+              BorderThickness="0,0,0,1"
+              Padding="8,6">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+          <TextBlock Text="Фильтр:" Classes="data" VerticalAlignment="Center" />
+          <ComboBox Grid.Column="1"
+                    ItemsSource="{Binding Categories}"
+                    SelectedItem="{Binding SelectedCategory, Mode=TwoWay}"
+                    HorizontalAlignment="Stretch"
+                    MinHeight="26" />
+        </Grid>
+      </Border>
+
+      <!-- Список хуков (верх) + вертикальный сплиттер + Детализация выбранного хука (низ) на всю доступную область -->
+      <Grid x:Name="HooksSplitGrid" Grid.Row="2">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="*" MinHeight="120" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="0" MinHeight="0" />
+        </Grid.RowDefinitions>
+
+        <!-- Список сработавших хуков -->
+        <Grid Grid.Row="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+          <ListBox x:Name="HooksListBox"
+                   ItemsSource="{Binding FilteredHooks}"
+                   SelectedItem="{Binding SelectedHook, Mode=TwoWay}"
+                   Background="{DynamicResource Swiss.Surface}"
+                   BorderThickness="0"
+                   HorizontalAlignment="Stretch"
+                   VerticalAlignment="Stretch">
+            <ListBox.Styles>
+              <Style Selector="ListBoxItem">
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="Padding" Value="0" />
+              </Style>
+            </ListBox.Styles>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:HookEventViewItem">
+                <Border Padding="10,6"
+                        BorderBrush="{DynamicResource Swiss.Line}"
+                        BorderThickness="0,0,0,1"
+                        HorizontalAlignment="Stretch">
+                  <StackPanel Spacing="3">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                      <Border Classes="pill" Padding="5,1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Point}"
+                                   Classes="code"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Swiss.Link}" />
+                      </Border>
+                      <TextBlock Grid.Column="1"
+                                 Text="{Binding Verdict}"
+                                 Classes="data"
+                                 FontSize="11"
+                                 VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2"
+                                 Text="{Binding TimeText}"
+                                 Classes="code"
+                                 FontSize="11"
+                                 Foreground="{DynamicResource Swiss.InkMuted}"
+                                 VerticalAlignment="Center" />
+                    </Grid>
+                    <TextBlock Text="{Binding Summary}"
+                               Classes="data"
+                               Foreground="{DynamicResource Swiss.Ink}"
+                               TextTrimming="CharacterEllipsis"
+                               MaxLines="2"
+                               TextWrapping="Wrap" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <StackPanel VerticalAlignment="Center"
+                      HorizontalAlignment="Center"
+                      Margin="16"
+                      Spacing="6"
+                      IsVisible="{Binding IsEmpty}">
+            <TextBlock Text="Хуки пока не срабатывали"
+                       Classes="caption"
+                       HorizontalAlignment="Center" />
+            <TextBlock Text="События AGENT-HOOKS-0.1 появятся здесь во время работы агента. Нажмите на любой хук, чтобы открыть подробности и JSON."
+                       Classes="data"
+                       TextWrapping="Wrap"
+                       TextAlignment="Center" />
+          </StackPanel>
+        </Grid>
+
+        <!-- Разделитель и панель деталей выбранного хука -->
+        <GridSplitter Grid.Row="1"
+                      Height="4"
+                      ResizeDirection="Rows"
+                      Background="{DynamicResource Swiss.Line}"
+                      IsVisible="{Binding HasSelectedHook}" />
+
+        <Border Grid.Row="2"
+                Background="{DynamicResource Swiss.SurfaceRaised}"
+                IsVisible="{Binding HasSelectedHook}"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch"
+                Padding="10,8">
+          <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="6">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+              <TextBlock Text="Детали хука"
+                         Classes="caption"
+                         Foreground="{DynamicResource Swiss.Ink}"
+                         VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1"
+                         Text="{Binding CopyStatus}"
+                         Classes="data"
+                         Foreground="{DynamicResource Swiss.Success}"
+                         VerticalAlignment="Center"
+                         IsVisible="{Binding CopyStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <Button Grid.Column="2"
+                      MinHeight="24"
+                      Padding="8,2"
+                      FontSize="12"
+                      Content="Копировать JSON"
+                      Click="OnCopyJsonClicked" />
+            </Grid>
+
+            <Grid Grid.Row="1"
+                  ColumnDefinitions="Auto,*"
+                  RowDefinitions="Auto,Auto,Auto,Auto"
+                  ColumnSpacing="8"
+                  RowSpacing="2">
+              <TextBlock Grid.Row="0" Grid.Column="0" Text="Точка:" Classes="data" />
+              <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SelectedHook.Point}" Classes="code" Foreground="{DynamicResource Swiss.Link}" FontWeight="SemiBold" />
+
+              <TextBlock Grid.Row="1" Grid.Column="0" Text="Время:" Classes="data" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SelectedHook.TimeText}" Classes="code" Foreground="{DynamicResource Swiss.Ink}" />
+
+              <TextBlock Grid.Row="2" Grid.Column="0" Text="Вердикт:" Classes="data" />
+              <TextBlock Grid.Row="2" Grid.Column="1" Classes="data" Foreground="{DynamicResource Swiss.Ink}">
+                <Run Text="{Binding SelectedHook.Verdict}" />
+                <Run Text=" · " />
+                <Run Text="{Binding SelectedHook.ModeText}" />
+              </TextBlock>
+
+              <TextBlock Grid.Row="3" Grid.Column="0" Text="Сессия:" Classes="data" />
+              <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SelectedHook.SessionIdText}" Classes="code" Foreground="{DynamicResource Swiss.Ink}" TextTrimming="CharacterEllipsis" />
+            </Grid>
+
+            <TextBlock Grid.Row="2"
+                       Text="{Binding SelectedHook.Summary}"
+                       Classes="data"
+                       Foreground="{DynamicResource Swiss.Ink}"
+                       TextWrapping="Wrap" />
+
+            <TextBox Grid.Row="3"
+                     x:Name="HookPayloadBox"
+                     Text="{Binding SelectedHook.PayloadJson, Mode=OneWay}"
+                     IsReadOnly="True"
+                     AcceptsReturn="True"
+                     TextWrapping="Wrap"
+                     HorizontalAlignment="Stretch"
+                     VerticalAlignment="Stretch"
+                     FontFamily="{DynamicResource Swiss.FontFamily.Mono}"
+                     FontSize="{DynamicResource Swiss.FontSize.Code}" />
+          </Grid>
+        </Border>
+      </Grid>
+    </Grid>
+  </Border>
+</UserControl>

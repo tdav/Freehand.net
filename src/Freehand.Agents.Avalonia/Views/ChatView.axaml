@@ -1,0 +1,309 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Freehand.Agents.Avalonia.ViewModels"
+             xmlns:models="using:Freehand.Agents.Avalonia.Models"
+             xmlns:controls="using:Freehand.Agents.Avalonia.Controls"
+             x:Class="Freehand.Agents.Avalonia.Views.ChatView"
+             x:DataType="vm:ChatViewModel">
+
+  <Grid RowDefinitions="*,Auto,Auto,Auto" Background="{DynamicResource Swiss.Workspace}">
+
+    <!-- Рабочая поверхность ленты диалога (surface, прямые края) -->
+    <Border Grid.Row="0" Classes="pane" Margin="4,4,4,0">
+      <ScrollViewer x:Name="MessagesScroll"
+                    Padding="12"
+                    VerticalScrollBarVisibility="Auto">
+        <ItemsControl ItemsSource="{Binding Messages}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="models:ChatMessageItem">
+              <StackPanel Margin="0,0,0,8">
+
+                <!-- Сообщение пользователя (cursor + левая полоса 3 DIP focus) -->
+                <Border IsVisible="{Binding IsUser}"
+                        Background="{DynamicResource Swiss.Cursor}"
+                        BorderBrush="{DynamicResource Swiss.Focus}"
+                        BorderThickness="3,1,1,1"
+                        CornerRadius="{DynamicResource Swiss.Radius.RadiusControl}"
+                        Padding="12,8"
+                        HorizontalAlignment="Right"
+                        MaxWidth="760">
+                  <StackPanel Spacing="4">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                      <TextBlock Text="{Binding Title}" Classes="caption" Foreground="{DynamicResource Swiss.Link}" />
+                      <TextBlock Grid.Column="1" Text="{Binding Timestamp}" Classes="data" />
+                    </Grid>
+                    <controls:LocalPathTextBlock SourceText="{Binding Body}"
+                                                 FontSize="{DynamicResource Swiss.FontSize.DialogText}"
+                                                 LineHeight="{DynamicResource Swiss.LineHeight.DialogText}"
+                                                 Foreground="{DynamicResource Swiss.Ink}" />
+                  </StackPanel>
+                </Border>
+
+                <!-- Ответ ассистента (surface + line) -->
+                <Border IsVisible="{Binding IsAssistant}"
+                        Background="{DynamicResource Swiss.Surface}"
+                        BorderBrush="{DynamicResource Swiss.Line}"
+                        BorderThickness="1"
+                        CornerRadius="{DynamicResource Swiss.Radius.RadiusControl}"
+                        Padding="12,8"
+                        HorizontalAlignment="Stretch">
+                  <StackPanel Spacing="6">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="{Binding Title}" Classes="caption" Foreground="{DynamicResource Swiss.Success}" />
+                      <TextBlock Grid.Column="1" Text="{Binding Timestamp}" Classes="data" />
+                    </Grid>
+                    <controls:MarkdownMessageView Markdown="{Binding Body}" />
+                  </StackPanel>
+                </Border>
+
+                <!-- Блок рассуждений (marked-bg + marked) -->
+                <Border IsVisible="{Binding IsThinking}"
+                        Background="{DynamicResource Swiss.MarkedBg}"
+                        BorderBrush="{DynamicResource Swiss.Line}"
+                        BorderThickness="3,1,1,1"
+                        CornerRadius="{DynamicResource Swiss.Radius.RadiusControl}"
+                        Padding="10,4">
+                  <Expander IsExpanded="{Binding IsExpanded, Mode=TwoWay}"
+                            HorizontalAlignment="Stretch"
+                            Padding="0">
+                    <Expander.Header>
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{Binding Title}" Classes="caption" Foreground="{DynamicResource Swiss.Marked}" />
+                        <TextBlock Grid.Column="1" Text="{Binding Timestamp}" Classes="data" />
+                      </Grid>
+                    </Expander.Header>
+                    <SelectableTextBlock Text="{Binding Body}"
+                                         TextWrapping="Wrap"
+                                         Classes="code"
+                                         Foreground="{DynamicResource Swiss.InkMuted}"
+                                         Margin="0,6,0,4" />
+                  </Expander>
+                </Border>
+
+                <!-- Команда оболочки (field + code/warning) -->
+                <Border IsVisible="{Binding IsCommand}"
+                        Background="{DynamicResource Swiss.Field}"
+                        BorderBrush="{DynamicResource Swiss.Line}"
+                        BorderThickness="3,1,1,1"
+                        CornerRadius="{DynamicResource Swiss.Radius.RadiusControl}"
+                        Padding="10,8">
+                  <StackPanel Spacing="4">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <SelectableTextBlock Text="{Binding Title}"
+                                           Classes="code"
+                                           Foreground="{DynamicResource Swiss.Warning}"
+                                           TextWrapping="Wrap" />
+                      <Border Grid.Column="1" Classes="pill" IsVisible="{Binding HasMeta}">
+                        <TextBlock Text="{Binding Meta}" Classes="data" />
+                      </Border>
+                    </Grid>
+                    <TextBlock Text="{Binding Body}" Classes="data" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Border>
+
+                <!-- Инструмент (field + syntax/code) -->
+                <Border IsVisible="{Binding IsTool}"
+                        Background="{DynamicResource Swiss.Field}"
+                        BorderBrush="{DynamicResource Swiss.Line}"
+                        BorderThickness="1"
+                        CornerRadius="{DynamicResource Swiss.Radius.RadiusControl}"
+                        Padding="10,6">
+                  <StackPanel Spacing="4">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <TextBlock Text="{Binding Title}" Classes="code" Foreground="{DynamicResource Swiss.Code}" />
+                      <Border Grid.Column="1" Classes="pill" IsVisible="{Binding HasMeta}">
+                        <TextBlock Text="{Binding Meta}" Classes="data" />
+                      </Border>
+                    </Grid>
+                    <SelectableTextBlock Text="{Binding Body}"
+                                         Classes="code"
+                                         Foreground="{DynamicResource Swiss.InkMuted}"
+                                         TextWrapping="Wrap"
+                                         IsVisible="{Binding Body, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  </StackPanel>
+                </Border>
+
+                <!-- Событие хука (surface-raised + hidden) -->
+                <Border IsVisible="{Binding IsHook}"
+                        Padding="8,4"
+                        CornerRadius="{DynamicResource Swiss.Radius.RadiusControl}"
+                        Background="{DynamicResource Swiss.SurfaceRaised}"
+                        BorderBrush="{DynamicResource Swiss.Line}"
+                        BorderThickness="1">
+                  <TextBlock Text="{Binding Body}" Classes="code" Foreground="{DynamicResource Swiss.Hidden}" TextWrapping="Wrap" />
+                </Border>
+
+                <!-- Системное сообщение (bar + line) -->
+                <Border IsVisible="{Binding IsSystem}"
+                        Background="{DynamicResource Swiss.Bar}"
+                        BorderBrush="{DynamicResource Swiss.Line}"
+                        BorderThickness="1"
+                        CornerRadius="{DynamicResource Swiss.Radius.RadiusControl}"
+                        Padding="10,8">
+                  <StackPanel Spacing="4">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="{Binding Title}" Classes="caption" Foreground="{DynamicResource Swiss.Ink}" />
+                      <TextBlock Grid.Column="1" Text="{Binding Timestamp}" Classes="data" />
+                    </Grid>
+                    <controls:LocalPathTextBlock SourceText="{Binding Body}"
+                                                 Classes="code"
+                                                 Foreground="{DynamicResource Swiss.InkMuted}" />
+                  </StackPanel>
+                </Border>
+
+                <!-- Ошибка (surface + danger) -->
+                <Border IsVisible="{Binding IsErrorKind}"
+                        Background="{DynamicResource Swiss.Surface}"
+                        BorderBrush="{DynamicResource Swiss.Danger}"
+                        BorderThickness="3,1,1,1"
+                        CornerRadius="{DynamicResource Swiss.Radius.RadiusControl}"
+                        Padding="10,8">
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="{Binding Title}" Classes="caption" Foreground="{DynamicResource Swiss.Danger}" />
+                    <controls:LocalPathTextBlock SourceText="{Binding Body}"
+                                                 Foreground="{DynamicResource Swiss.Ink}" />
+                  </StackPanel>
+                </Border>
+
+                <!-- Интерактивное подтверждение инструмента (warning + безопасная кнопка) -->
+                <Border IsVisible="{Binding IsToolApproval}"
+                        Background="{DynamicResource Swiss.Surface}"
+                        BorderBrush="{DynamicResource Swiss.Warning}"
+                        BorderThickness="3,1,1,1"
+                        CornerRadius="{DynamicResource Swiss.Radius.RadiusControl}"
+                        Padding="12,10">
+                  <StackPanel Spacing="8">
+                    <TextBlock Text="{Binding Title}" Classes="caption" Foreground="{DynamicResource Swiss.Warning}" />
+                    <SelectableTextBlock Text="{Binding Body}" Classes="code" TextWrapping="Wrap" Foreground="{DynamicResource Swiss.InkMuted}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsApprovalPending}">
+                      <Button Classes="primary" Content="Разрешить" Command="{Binding ApproveCommand}" />
+                      <Button Classes="danger" Content="Отклонить" Command="{Binding RejectCommand}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding ApprovalDecisionText}"
+                               Classes="caption"
+                               IsVisible="{Binding ApprovalDecisionText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  </StackPanel>
+                </Border>
+
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </Border>
+
+    <!-- Панель состояния голосового ввода / скачивания ASR (без лишних кнопок — управление единой кнопкой Старт/Стоп) -->
+    <Border Grid.Row="1"
+            Background="{DynamicResource Swiss.Bar}"
+            BorderBrush="{DynamicResource Swiss.Focus}"
+            BorderThickness="1"
+            Margin="4,4,4,0"
+            Padding="12,8"
+            IsVisible="{Binding IsVoiceOverlayVisible}">
+      <StackPanel Spacing="4" VerticalAlignment="Center">
+        <TextBlock Text="{Binding VoiceStatusText}" Classes="caption" Foreground="{DynamicResource Swiss.Link}" />
+        <ProgressBar Minimum="0"
+                     Maximum="100"
+                     Height="6"
+                     Value="{Binding VoiceLevelPercent}"
+                     IsVisible="{Binding IsRecordingVoice}" />
+        <ProgressBar Minimum="0"
+                     Maximum="100"
+                     Height="6"
+                     Value="{Binding VoiceDownloadPercent}"
+                     IsVisible="{Binding IsDownloadingVoiceModel}" />
+      </StackPanel>
+    </Border>
+
+    <!-- Подсказки slash-команд -->
+    <Border Grid.Row="2"
+            Background="{DynamicResource Swiss.SurfaceRaised}"
+            BorderBrush="{DynamicResource Swiss.Line}"
+            BorderThickness="1,1,1,0"
+            Margin="4,4,4,0"
+            Padding="12,6"
+            IsVisible="{Binding HasSlashSuggestions}">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBlock Text="Команды" Classes="caption" VerticalAlignment="Center" />
+        <Border Classes="keycap" VerticalAlignment="Center"><TextBlock Text="Tab" /></Border>
+        <ItemsControl ItemsSource="{Binding SlashSuggestions}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <Button MinHeight="26"
+                      Padding="8,2"
+                      Margin="0,0,6,0"
+                      Content="{Binding}"
+                      Command="{Binding $parent[UserControl].((vm:ChatViewModel)DataContext).ApplySuggestionCommand}"
+                      CommandParameter="{Binding}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+
+    <!-- Командная строка ввода (bar + field + primary/danger) -->
+    <Border Grid.Row="3"
+            Background="{DynamicResource Swiss.Bar}"
+            BorderBrush="{DynamicResource Swiss.Line}"
+            BorderThickness="1"
+            Margin="4"
+            Padding="12,8">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+        <Button Grid.Column="0"
+                x:Name="VoiceToggleButton"
+                Classes="voice-mic"
+                Classes.recording="{Binding IsRecordingVoice}"
+                Classes.stopping="{Binding IsStoppingVoice}"
+                Width="34"
+                Height="34"
+                Padding="0"
+                ToolTip.Tip="{Binding VoiceButtonTooltip}"
+                AutomationProperties.Name="{Binding VoiceButtonLabel}"
+                Command="{Binding ToggleVoiceCommand}"
+                VerticalAlignment="Bottom">
+          <Viewbox Width="18" Height="18" IsHitTestVisible="False">
+            <Canvas Width="24" Height="24" IsHitTestVisible="False">
+              <Path x:Name="VoiceMicIcon"
+                    Classes="mic-glyph"
+                    IsHitTestVisible="False"
+                    Fill="Transparent"
+                    StrokeThickness="1.8"
+                    StrokeLineCap="Square"
+                    StrokeJoin="Miter"
+                    Data="M9,6 A3,3 0 0,1 15,6 V10 A3,3 0 0,1 9,10 Z M6,10 V11 A6,6 0 0,0 18,11 V10 M12,17 V21 M8,21 H16" />
+            </Canvas>
+          </Viewbox>
+        </Button>
+
+        <TextBox Grid.Column="1"
+                 x:Name="PromptInputBox"
+                 Text="{Binding InputText, Mode=TwoWay}"
+                 CaretIndex="{Binding CaretIndex, Mode=TwoWay}"
+                 AcceptsReturn="True"
+                 TextWrapping="Wrap"
+                 MaxHeight="140"
+                 PlaceholderText="Введите задачу или /команду (Enter — отправить, Shift+Enter — новая строка, ↑/↓ — история)…"
+                 KeyDown="OnPromptKeyDown" />
+
+        <Button Grid.Column="2"
+                Classes="danger"
+                Content="Стоп"
+                Command="{Binding CancelTaskCommand}"
+                IsVisible="{Binding IsBusy}"
+                VerticalAlignment="Bottom" />
+
+        <Button Grid.Column="3"
+                Classes="primary"
+                Content="Отправить"
+                Command="{Binding SendCommand}"
+                IsVisible="{Binding !IsBusy}"
+                VerticalAlignment="Bottom" />
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

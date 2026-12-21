@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>freehand-desktop</AssemblyName>
+    <RootNamespace>Freehand.Agents.Avalonia</RootNamespace>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Meziantou.Framework.Graphviz" />
+    <PackageReference Include="Meziantou.Framework.Imaging.VectorGraphics" />
+    <PackageReference Include="Meziantou.Framework.Markdown" />
+    <PackageReference Include="Meziantou.Framework.Mermaid" />
+    <PackageReference Include="Meziantou.Framework.SyntaxHighlighting" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Freehand.Host\Freehand.Host.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\design.json" LogicalName="Freehand.Agents.Avalonia.design.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\Freehand.Agents.Host\appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Локальный файл с ключом (в git не попадает): копируется к программе, но не в публикацию. -->
+    <None Include="..\Freehand.Agents.Host\appsettings.Local.json" Condition="Exists('..\Freehand.Agents.Host\appsettings.Local.json')" Link="appsettings.Local.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+</Project>

@@ -24,7 +24,10 @@ public sealed class VoiceInputSession : IDisposable
     private DeviceInfo? currentMic;
     private bool disposed;
 
-    public VoiceInputSession(VoiceInputOptions options, IMicCapture? micOverride = null)
+    public VoiceInputSession(
+        VoiceInputOptions options,
+        IMicCapture? micOverride = null,
+        Func<ModelDescriptor, IAsrEngine>? engineFactoryOverride = null)
     {
         var myAsrConfig = MyAsrUserConfig.Load();
         this.ModelsRoot = ModelRoot.Resolve(options.ModelsDirectory);
@@ -51,7 +54,7 @@ public sealed class VoiceInputSession : IDisposable
 
         this.asr = new AsrService(
             this.mic,
-            descriptor => GigaAmRnnTEngine.Create(new ModelPaths(this.ModelsRoot, descriptor)),
+            engineFactoryOverride ?? (descriptor => GigaAmRnnTEngine.Create(new ModelPaths(this.ModelsRoot, descriptor))),
             selectedModel,
             this.terms is not null ? this.terms.Apply : null);
 

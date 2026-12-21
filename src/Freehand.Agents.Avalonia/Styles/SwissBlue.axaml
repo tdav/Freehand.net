@@ -1,0 +1,520 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <!-- Базовая типографика и цвета поверхностей Swiss Blue -->
+  <Style Selector="Window">
+    <Setter Property="FontFamily" Value="{DynamicResource Swiss.FontFamily.Ui}" />
+    <Setter Property="FontSize" Value="{DynamicResource Swiss.FontSize.DialogText}" />
+    <Setter Property="Background" Value="{DynamicResource Swiss.Workspace}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Ink}" />
+  </Style>
+
+  <Style Selector="UserControl">
+    <Setter Property="FontFamily" Value="{DynamicResource Swiss.FontFamily.Ui}" />
+    <Setter Property="FontSize" Value="{DynamicResource Swiss.FontSize.DialogText}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Ink}" />
+  </Style>
+
+  <!-- Типографическая шкала из design.json -->
+  <Style Selector="TextBlock.dialog-tab">
+    <Setter Property="FontSize" Value="{DynamicResource Swiss.FontSize.DialogTab}" />
+    <Setter Property="LineHeight" Value="{DynamicResource Swiss.LineHeight.DialogTab}" />
+    <Setter Property="FontWeight" Value="{DynamicResource Swiss.FontWeight.DialogTab}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Ink}" />
+  </Style>
+
+  <Style Selector="TextBlock.dialog-text">
+    <Setter Property="FontSize" Value="{DynamicResource Swiss.FontSize.DialogText}" />
+    <Setter Property="LineHeight" Value="{DynamicResource Swiss.LineHeight.DialogText}" />
+    <Setter Property="FontWeight" Value="{DynamicResource Swiss.FontWeight.DialogText}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Ink}" />
+  </Style>
+
+  <Style Selector="TextBlock.item">
+    <Setter Property="FontSize" Value="{DynamicResource Swiss.FontSize.Item}" />
+    <Setter Property="LineHeight" Value="{DynamicResource Swiss.LineHeight.Item}" />
+    <Setter Property="FontWeight" Value="{DynamicResource Swiss.FontWeight.Item}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Ink}" />
+  </Style>
+
+  <Style Selector="TextBlock.data">
+    <Setter Property="FontSize" Value="{DynamicResource Swiss.FontSize.Data}" />
+    <Setter Property="LineHeight" Value="{DynamicResource Swiss.LineHeight.Data}" />
+    <Setter Property="FontWeight" Value="{DynamicResource Swiss.FontWeight.Data}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.InkMuted}" />
+  </Style>
+
+  <Style Selector="TextBlock.caption">
+    <Setter Property="FontSize" Value="{DynamicResource Swiss.FontSize.Caption}" />
+    <Setter Property="LineHeight" Value="{DynamicResource Swiss.LineHeight.Caption}" />
+    <Setter Property="FontWeight" Value="{DynamicResource Swiss.FontWeight.Caption}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.InkMuted}" />
+  </Style>
+
+  <Style Selector="TextBlock.code">
+    <Setter Property="FontFamily" Value="{DynamicResource Swiss.FontFamily.Mono}" />
+    <Setter Property="FontSize" Value="{DynamicResource Swiss.FontSize.Code}" />
+    <Setter Property="LineHeight" Value="{DynamicResource Swiss.LineHeight.Code}" />
+    <Setter Property="FontWeight" Value="{DynamicResource Swiss.FontWeight.Code}" />
+  </Style>
+
+  <Style Selector="SelectableTextBlock.code">
+    <Setter Property="FontFamily" Value="{DynamicResource Swiss.FontFamily.Mono}" />
+    <Setter Property="FontSize" Value="{DynamicResource Swiss.FontSize.Code}" />
+    <Setter Property="LineHeight" Value="{DynamicResource Swiss.LineHeight.Code}" />
+    <Setter Property="FontWeight" Value="{DynamicResource Swiss.FontWeight.Code}" />
+  </Style>
+
+  <!-- Поверхности, панели и плашки -->
+  <Style Selector="Border.pane">
+    <Setter Property="Background" Value="{DynamicResource Swiss.Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="0" />
+  </Style>
+
+  <Style Selector="Border.card">
+    <Setter Property="Background" Value="{DynamicResource Swiss.Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource Swiss.Radius.RadiusWindow}" />
+    <Setter Property="Padding" Value="12" />
+  </Style>
+
+  <Style Selector="Border.raised-bar">
+    <Setter Property="Background" Value="{DynamicResource Swiss.SurfaceRaised}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Line}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="MinHeight" Value="{DynamicResource Swiss.Layout.HeaderHeight}" />
+    <Setter Property="Padding" Value="12,4" />
+  </Style>
+
+  <Style Selector="Border.path-strip">
+    <Setter Property="Background" Value="{DynamicResource Swiss.Path}" />
+    <Setter Property="MinHeight" Value="{DynamicResource Swiss.Layout.PathHeight}" />
+    <Setter Property="Padding" Value="12,4" />
+  </Style>
+
+  <Style Selector="Border.status-strip">
+    <Setter Property="Background" Value="{DynamicResource Swiss.Bar}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Line}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="MinHeight" Value="{DynamicResource Swiss.Layout.StatusHeight}" />
+    <Setter Property="Padding" Value="12,4" />
+  </Style>
+
+  <Style Selector="Border.popup-surface">
+    <Setter Property="Background" Value="{DynamicResource Swiss.Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Edge}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource Swiss.Radius.RadiusWindow}" />
+    <Setter Property="BoxShadow" Value="{DynamicResource Swiss.PopupShadow}" />
+    <Setter Property="Padding" Value="16" />
+  </Style>
+
+  <Style Selector="Border.pill">
+    <Setter Property="Background" Value="{DynamicResource Swiss.SurfaceRaised}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource Swiss.Radius.RadiusControl}" />
+    <Setter Property="Padding" Value="8,2" />
+  </Style>
+
+  <Style Selector="Border.keycap">
+    <Setter Property="Background" Value="{DynamicResource Swiss.Keycap}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource Swiss.Radius.RadiusControl}" />
+    <Setter Property="Padding" Value="6,1" />
+  </Style>
+
+  <Style Selector="Border.keycap > TextBlock">
+    <Setter Property="FontSize" Value="{DynamicResource Swiss.FontSize.Data}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Link}" />
+  </Style>
+
+  <!-- Обычная кнопка (shape: raised, button / ink / line, hover bar-hover, pressed bar-pressed) -->
+  <Style Selector="Button">
+    <Setter Property="Background" Value="{DynamicResource Swiss.Button}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Ink}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Line}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource Swiss.Radius.RadiusButton}" />
+    <Setter Property="MinHeight" Value="{DynamicResource Swiss.Size.ControlHeight}" />
+    <Setter Property="Padding" Value="12,4" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="FontSize" Value="{DynamicResource Swiss.FontSize.DialogText}" />
+  </Style>
+
+  <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Swiss.BarHover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Edge}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Ink}" />
+  </Style>
+
+  <Style Selector="Button:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Swiss.BarPressed}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Focus}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Ink}" />
+  </Style>
+
+  <Style Selector="Button:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Focus}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
+  <Style Selector="Button:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Swiss.SurfaceRaised}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.InkDisabled}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Line}" />
+  </Style>
+
+  <!-- Основная кнопка (primary / IsDefault: accent + on-accent, hover focus + on-focus) -->
+  <Style Selector="Button.primary, Button[IsDefault=True]">
+    <Setter Property="Background" Value="{DynamicResource Swiss.Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.OnAccent}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Accent}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button[IsDefault=True]:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Swiss.Focus}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.OnFocus}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Focus}" />
+  </Style>
+
+  <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter, Button[IsDefault=True]:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Swiss.Path}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.OnPath}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Path}" />
+  </Style>
+
+  <Style Selector="Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter, Button[IsDefault=True]:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Swiss.SurfaceRaised}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.InkDisabled}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Line}" />
+  </Style>
+
+  <!-- Опасная кнопка (danger выделяет подпись и контур) -->
+  <Style Selector="Button.danger">
+    <Setter Property="Background" Value="{DynamicResource Swiss.Button}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Danger}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Danger}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Swiss.BarHover}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Danger}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Danger}" />
+  </Style>
+
+  <Style Selector="Button.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Swiss.BarPressed}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Danger}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Danger}" />
+  </Style>
+
+  <!-- Плоская кнопка (flat для навигации и панелей) -->
+  <Style Selector="Button.flat">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="8,4" />
+  </Style>
+
+  <Style Selector="Button.flat:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Swiss.BarHover}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+
+  <Style Selector="Button.flat:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Swiss.BarPressed}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+
+  <!-- Кнопка на синей полосе пути (path / on-path) -->
+  <Style Selector="Button.on-path">
+    <Setter Property="Background" Value="#1EFFFFFF" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.OnPath}" />
+    <Setter Property="BorderBrush" Value="#3DFFFFFF" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="Padding" Value="8,2" />
+  </Style>
+
+  <Style Selector="Button.on-path /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#1EFFFFFF" />
+    <Setter Property="BorderBrush" Value="#3DFFFFFF" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.OnPath}" />
+  </Style>
+
+  <Style Selector="Button.on-path:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#33FFFFFF" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.OnPath}" />
+    <Setter Property="BorderBrush" Value="#66FFFFFF" />
+  </Style>
+
+  <Style Selector="Button.on-path:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#4DFFFFFF" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.OnPath}" />
+  </Style>
+
+  <!-- Пункт навигации Drawer Menu (полоса 3 DIP + фон cursor, как fileRow в Swiss Blue) -->
+  <Style Selector="Button.drawer-item">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="{DynamicResource Swiss.RowFocusThickness}" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="MinHeight" Value="{DynamicResource Swiss.Size.FkeyHeight}" />
+    <Setter Property="Padding" Value="12,6" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Ink}" />
+  </Style>
+
+  <Style Selector="Button.drawer-item:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Swiss.BarHover}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Ink}" />
+  </Style>
+
+  <Style Selector="Button.drawer-item:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Swiss.BarPressed}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Ink}" />
+  </Style>
+
+  <Style Selector="Button.drawer-item.active">
+    <Setter Property="Background" Value="{DynamicResource Swiss.Cursor}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Focus}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Ink}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <Style Selector="Button.drawer-item.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Swiss.Cursor}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Focus}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Ink}" />
+  </Style>
+
+  <!-- Дочерняя сессия чата в Drawer Menu под пунктом «Чат» -->
+  <Style Selector="Button.drawer-subitem">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="2,0,0,0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="Padding" Value="28,4,10,4" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.InkMuted}" />
+  </Style>
+
+  <Style Selector="Button.drawer-subitem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Swiss.BarHover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Edge}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Ink}" />
+  </Style>
+
+  <Style Selector="Button.drawer-subitem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Swiss.BarPressed}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Ink}" />
+  </Style>
+
+  <Style Selector="Button.drawer-subitem.active">
+    <Setter Property="Background" Value="{DynamicResource Swiss.Cursor}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Focus}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Ink}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <Style Selector="Button.drawer-subitem.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Swiss.Cursor}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Focus}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Ink}" />
+  </Style>
+
+  <!-- Поля ввода (field, edge, focus 2 DIP, padding 8x4, radius 5) -->
+  <Style Selector="TextBox">
+    <Setter Property="Background" Value="{DynamicResource Swiss.Field}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Ink}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Edge}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource Swiss.Radius.RadiusField}" />
+    <Setter Property="MinHeight" Value="{DynamicResource Swiss.Size.FieldHeight}" />
+    <Setter Property="Padding" Value="{DynamicResource Swiss.InputPadding}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="SelectionBrush" Value="{DynamicResource Swiss.Focus}" />
+    <Setter Property="SelectionForegroundBrush" Value="{DynamicResource Swiss.OnFocus}" />
+    <Setter Property="FontSize" Value="{DynamicResource Swiss.FontSize.DialogText}" />
+  </Style>
+
+  <Style Selector="TextBox[AcceptsReturn=True]">
+    <Setter Property="VerticalContentAlignment" Value="Top" />
+  </Style>
+
+  <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Link}" />
+  </Style>
+
+  <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Focus}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource Swiss.FocusThickness}" />
+  </Style>
+
+  <Style Selector="TextBox.error /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Danger}" />
+  </Style>
+
+  <Style Selector="ComboBox">
+    <Setter Property="Background" Value="{DynamicResource Swiss.Field}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Ink}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Edge}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource Swiss.Radius.RadiusField}" />
+    <Setter Property="MinHeight" Value="{DynamicResource Swiss.Size.ControlHeight}" />
+    <Setter Property="Padding" Value="8,4" />
+  </Style>
+
+  <!-- Вкладки с подчёркиванием (tabs: underline, active link, inactive ink-muted) -->
+  <Style Selector="TabItem">
+    <Setter Property="MinHeight" Value="{DynamicResource Swiss.Layout.TabHeight}" />
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.InkMuted}" />
+    <Setter Property="Padding" Value="12,6" />
+  </Style>
+
+  <Style Selector="TabItem:pointerover">
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Ink}" />
+  </Style>
+
+  <Style Selector="TabItem:selected">
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Link}" />
+  </Style>
+
+  <Style Selector="TabItem:selected /template/ Border#PART_SelectedPipe">
+    <Setter Property="Background" Value="{DynamicResource Swiss.Link}" />
+    <Setter Property="Height" Value="2" />
+  </Style>
+
+  <!-- Строки списков (fileRow: height 26, cursor, focusWidth 3) -->
+  <Style Selector="ListBox">
+    <Setter Property="Background" Value="{DynamicResource Swiss.Surface}" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+
+  <Style Selector="ListBoxItem">
+    <Setter Property="MinHeight" Value="{DynamicResource Swiss.Size.RowHeight}" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="BorderThickness" Value="{DynamicResource Swiss.RowFocusThickness}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="CornerRadius" Value="0" />
+  </Style>
+
+  <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Swiss.BarHover}" />
+  </Style>
+
+  <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Swiss.Cursor}" />
+  </Style>
+
+  <Style Selector="ListBoxItem:selected">
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Focus}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <!-- Индикатор прогресса / заполнения (meter: accent на track) -->
+  <Style Selector="ProgressBar">
+    <Setter Property="Background" Value="{DynamicResource Swiss.Track}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Accent}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource Swiss.Radius.RadiusControl}" />
+    <Setter Property="MinHeight" Value="6" />
+  </Style>
+
+  <Style Selector="ProgressBar.warning">
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Warning}" />
+  </Style>
+
+  <Style Selector="ProgressBar.danger">
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Danger}" />
+  </Style>
+
+  <!-- Подсказки (tooltip: surface-raised, ink, edge, 8x4) -->
+  <Style Selector="ToolTip">
+    <Setter Property="Background" Value="{DynamicResource Swiss.SurfaceRaised}" />
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Ink}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Edge}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="{DynamicResource Swiss.TooltipPadding}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource Swiss.Radius.RadiusControl}" />
+  </Style>
+
+  <!-- Чекбоксы и переключатели (gap 8) -->
+  <Style Selector="CheckBox">
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Ink}" />
+    <Setter Property="Padding" Value="8,0,0,0" />
+    <Setter Property="MinHeight" Value="26" />
+  </Style>
+
+  <!-- Тонкий скроллбар Swiss Blue (thumb edge, hover link) -->
+  <Style Selector="ScrollBar /template/ Thumb">
+    <Setter Property="Background" Value="{DynamicResource Swiss.Edge}" />
+  </Style>
+
+  <Style Selector="ScrollBar /template/ Thumb:pointerover">
+    <Setter Property="Background" Value="{DynamicResource Swiss.Link}" />
+  </Style>
+
+  <!-- Компактная контурная кнопка микрофона: в покое обычный цвет, при записи — красный и пульсация каждую секунду -->
+  <Style Selector="Button.voice-mic">
+    <Setter Property="Foreground" Value="{DynamicResource Swiss.Ink}" />
+  </Style>
+
+  <Style Selector="Button.voice-mic Path.mic-glyph">
+    <Setter Property="Stroke" Value="{DynamicResource Swiss.Ink}" />
+    <Setter Property="Opacity" Value="1.0" />
+  </Style>
+
+  <Style Selector="Button.voice-mic.recording">
+    <Setter Property="BorderBrush" Value="#DC2626" />
+    <Setter Property="Foreground" Value="#DC2626" />
+  </Style>
+
+  <Style Selector="Button.voice-mic.recording:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Swiss.BarHover}" />
+    <Setter Property="BorderBrush" Value="#DC2626" />
+    <Setter Property="Foreground" Value="#DC2626" />
+  </Style>
+
+  <Style Selector="Button.voice-mic.recording:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Swiss.BarPressed}" />
+    <Setter Property="BorderBrush" Value="#DC2626" />
+    <Setter Property="Foreground" Value="#DC2626" />
+  </Style>
+
+  <Style Selector="Button.voice-mic.recording Path.mic-glyph">
+    <Setter Property="Stroke" Value="#DC2626" />
+    <Style.Animations>
+      <Animation Duration="0:0:1" IterationCount="INFINITE" Easing="SineEaseInOut">
+        <KeyFrame Cue="0%">
+          <Setter Property="Opacity" Value="1.0" />
+        </KeyFrame>
+        <KeyFrame Cue="50%">
+          <Setter Property="Opacity" Value="0.25" />
+        </KeyFrame>
+        <KeyFrame Cue="100%">
+          <Setter Property="Opacity" Value="1.0" />
+        </KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+
+  <Style Selector="Button.voice-mic.stopping Path.mic-glyph">
+    <Setter Property="Stroke" Value="{DynamicResource Swiss.InkMuted}" />
+    <Setter Property="Opacity" Value="0.7" />
+  </Style>
+</Styles>

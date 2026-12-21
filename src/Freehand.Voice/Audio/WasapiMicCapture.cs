@@ -497,7 +497,7 @@ public sealed unsafe class WasapiMicCapture : ILiveMicCapture
         if (this.stopEvent != 0)
         {
             SetEvent(this.stopEvent);
-            this.captureThread?.Join();
+            this.captureThread?.Join(TimeSpan.FromSeconds(3));
             this.captureThread = null;
             CloseHandle(this.stopEvent);
             this.stopEvent = 0;

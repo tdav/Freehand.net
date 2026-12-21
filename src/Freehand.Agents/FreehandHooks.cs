@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AgentHooks;
+using Freehand.Core;
 using Microsoft.Extensions.AI;
 
 namespace Freehand.Agents;
@@ -137,19 +138,44 @@ public sealed class HookRun
         this.EmitAsync(InterceptionPoint.Input, () => this.builder.Input(JsonValue.Create(text)), ct);
 
     /// <summary>
-    /// <c>pre_model_call</c> — запрос к модели до отправки. В режиме наблюдения хук получает только роли сообщений:
-    /// полный текст длинного разговора на каждом ходе — лишняя работа для хука, который его не применит.
+    /// <c>pre_model_call</c> — запрос к модели до отправки. В режиме наблюдения хук получает роли сообщений
+    /// и список передаваемых инструментов с оценкой их размера в токенах.
     /// </summary>
-    public ValueTask PreModelCallAsync(string modelId, IEnumerable<ChatMessage> messages, string requestId, CancellationToken ct) =>
+    public ValueTask PreModelCallAsync(
+        string modelId,
+        IEnumerable<ChatMessage> messages,
+        string requestId,
+        CancellationToken ct,
+        ChatOptions? options = null) =>
         this.EmitAsync(
             InterceptionPoint.PreModelCall,
-            () => this.builder.PreModelCall(
-                modelId,
-                new JsonArray([.. messages.Select(m => (JsonNode)(this.Enforce
+            () =>
+            {
+                var list = messages as IReadOnlyCollection<ChatMessage> ?? [.. messages];
+                var breakdown = PromptProfiler.Analyze(list, options, modelId: modelId);
+                JsonArray? toolsArray = null;
+                if (options?.Tools is { Count: > 0 } tools)
+                {
+                    toolsArray = new JsonArray();
+                    foreach (var tool in tools)
+                    {
+                        var (_, estTokens) = PromptProfiler.EstimateToolSize(tool);
+                        toolsArray.Add(new JsonObject
+                        {
+                            ["name"] = tool.Name,
+                            ["estimated_tokens"] = estTokens,
+                        });
+                    }
+                }
+
+                var msgArray = new JsonArray([.. list.Select(m => (JsonNode)(this.Enforce
                     ? new JsonObject { ["role"] = m.Role.Value, ["content"] = m.Text }
-                    : new JsonObject { ["role"] = m.Role.Value }))]),
-                null,
-                requestId),
+                    : new JsonObject { ["role"] = m.Role.Value, ["estimated_tokens"] = PromptProfiler.EstimateTokens(m.Text) }))]);
+
+                var ctx = this.builder.PreModelCall(modelId, msgArray, toolsArray, requestId);
+                ctx.Json["prompt_breakdown"] = breakdown.ToJsonObject();
+                return ctx;
+            },
             ct);
 
     /// <summary><c>post_model_call</c> — ответ модели до того, как агент его примет.</summary>
@@ -256,7 +282,7 @@ internal sealed class HookedChatClient(IChatClient inner, Func<HookRun?> run) : 
         var list = messages as IReadOnlyCollection<ChatMessage> ?? [.. messages];
         var model = options?.ModelId ?? this.GetService<ChatClientMetadata>()?.DefaultModelId ?? "unknown";
         var requestId = Guid.NewGuid().ToString("N");
-        await hooks.PreModelCallAsync(model, list, requestId, cancellationToken);
+        await hooks.PreModelCallAsync(model, list, requestId, cancellationToken, options);
         var response = await base.GetResponseAsync(list, options, cancellationToken);
         await hooks.PostModelCallAsync(model, response, requestId, cancellationToken);
         return response;
@@ -278,7 +304,7 @@ internal sealed class HookedChatClient(IChatClient inner, Func<HookRun?> run) : 
         var list = messages as IReadOnlyCollection<ChatMessage> ?? [.. messages];
         var model = options?.ModelId ?? this.GetService<ChatClientMetadata>()?.DefaultModelId ?? "unknown";
         var requestId = Guid.NewGuid().ToString("N");
-        await hooks.PreModelCallAsync(model, list, requestId, cancellationToken);
+        await hooks.PreModelCallAsync(model, list, requestId, cancellationToken, options);
         var updates = new List<ChatResponseUpdate>();
         await foreach (var update in base.GetStreamingResponseAsync(list, options, cancellationToken))
         {

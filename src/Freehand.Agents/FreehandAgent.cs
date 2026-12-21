@@ -125,6 +125,55 @@ public sealed class FreehandAgent : AIAgent
     public void SetReasoning(ReasoningOptions? reasoning, FreehandSession? session = null) =>
         session?.Core?.SetReasoning(reasoning);
 
+    /// <summary>Обновляет активный список инструментов ядра текущей сессии (при динамической активации/выгрузке MCP).</summary>
+    public IReadOnlyList<AITool>? RefreshSessionTools(FreehandSession? session) =>
+        session?.Core?.RefreshTools();
+
+    /// <summary>Синхронизирует сжатый координатором контекст обратно в ядро и <c>context.json</c> сессии.</summary>
+    public void ReplaceSessionMessages(FreehandSession? session, IReadOnlyList<ChatMessage> messages) =>
+        session?.Core?.ReplaceMessages(messages);
+
+    /// <summary>Выполняет принудительную компактификацию контекста текущей сессии через <see cref="ContextBudgetManager"/>.</summary>
+    public ContextPreparationResult? CompactSession(
+        FreehandSession? session,
+        ContextBudgetManager budgetManager,
+        string? targetProviderType = null)
+    {
+        if (session is null)
+        {
+            return null;
+        }
+
+        if (session.Core is not null)
+        {
+            return session.Core.CompactContext(budgetManager, targetProviderType);
+        }
+
+        var contextPath = Path.Combine(session.Directory, "context.json");
+        if (!File.Exists(contextPath))
+        {
+            return null;
+        }
+
+        var coreOptions = this.configure(session.Directory);
+        var tempCore = new Agent(this.client, coreOptions);
+        return tempCore.CompactContext(budgetManager, targetProviderType);
+    }
+
+    /// <summary>
+    /// Обновляет фабрику настроек ядра (например, после добавления или переподключения MCP-серверов).
+    /// Если сессия не выполняется, сбрасывает кэш ядра, чтобы следующий ход подхватил новые инструменты с сохранением <c>context.json</c>.
+    /// </summary>
+    public void UpdateConfiguration(Func<string, AgentOptions> newConfigure, FreehandSession? session = null)
+    {
+        this.configure = newConfigure;
+        if (session is not null && Volatile.Read(ref session.Running) == 0)
+        {
+            session.Core = null;
+            session.ToolNames = [];
+        }
+    }
+
     /// <inheritdoc/>
     protected override ValueTask<AgentSession> CreateSessionCoreAsync(CancellationToken cancellationToken = default) =>
         new(this.OpenSession(Path.Combine(

@@ -47,6 +47,21 @@ public sealed class AgentOptions
     /// <summary>Дополнительные инструменты (например, MCP-инструменты и загрузка скиллов).</summary>
     public IReadOnlyList<AIFunction>? AdditionalTools { get; init; }
 
+    /// <summary>
+    /// Динамический поставщик дополнительных инструментов: вызывается перед каждым ходом (и при повторе),
+    /// чтобы активация/выгрузка MCP-инструментов через <see cref="DynamicToolCatalog"/> применялась сразу.
+    /// </summary>
+    public Func<IReadOnlyList<AIFunction>>? DynamicToolsProvider { get; init; }
+
+    /// <summary>
+    /// Резервный поиск инструмента по имени, если модель вызвала инструмент из каталога,
+    /// который в данный момент не входит в активный список.
+    /// </summary>
+    public Func<string, AIFunction?>? FallbackToolResolver { get; init; }
+
+    /// <summary>Максимальное число ходов в одном вызове <see cref="Agent.RunAsync"/> (<see langword="null"/> — без ограничения).</summary>
+    public int? MaxTurns { get; init; }
+
     /// <summary>Дополнение к системному промпту (например, каталог доступных скиллов).</summary>
     public string? AdditionalSystemPrompt { get; init; }
 
@@ -151,6 +166,7 @@ public sealed class Agent
     private readonly AgentOptions options;
     private readonly string systemPrompt;
     private readonly ChatOptions chatOptions;
+    private readonly AITool shellTool;
     private readonly Dictionary<string, AIFunction> additionalTools = new(StringComparer.Ordinal);
     private readonly Stopwatch clock = new();
     private int? contextWindow;
@@ -262,20 +278,9 @@ public sealed class Agent
             + $"For a job that should keep running, start it detached and log to a file: {detach}  then read LOG later.",
             schema);
 
+        this.shellTool = tool;
         this.chatOptions = options.ChatOptions?.Clone() ?? new ChatOptions();
-        var tools = new List<AITool> { tool };
-        if (options.AdditionalTools is { Count: > 0 })
-        {
-            foreach (var extra in options.AdditionalTools)
-            {
-                if (extra.Name != this.Shell.Name && this.additionalTools.TryAdd(extra.Name, extra))
-                {
-                    tools.Add(extra);
-                }
-            }
-        }
-
-        this.chatOptions.Tools = tools;
+        this.RefreshTools();
     }
 
     /// <summary>Событие хода: текст модели, команда, её вывод, строка счётчика.</summary>
@@ -319,6 +324,84 @@ public sealed class Agent
 
     /// <summary>Включает или отключает режим рассуждений (thinking / reasoning) для следующих запросов.</summary>
     public void SetReasoning(ReasoningOptions? reasoning) => this.chatOptions.Reasoning = reasoning;
+
+    /// <summary>
+    /// Пересобирает активный список инструментов (<see cref="ChatOptions.Tools"/>) из
+    /// <see cref="AgentOptions.DynamicToolsProvider"/> (или статических <see cref="AgentOptions.AdditionalTools"/>).
+    /// </summary>
+    public IReadOnlyList<AITool> RefreshTools()
+    {
+        var source = this.options.DynamicToolsProvider?.Invoke() ?? this.options.AdditionalTools;
+        this.additionalTools.Clear();
+        var tools = new List<AITool> { this.shellTool };
+        if (source is { Count: > 0 })
+        {
+            foreach (var extra in source)
+            {
+                if (extra.Name != this.Shell.Name && this.additionalTools.TryAdd(extra.Name, extra))
+                {
+                    tools.Add(extra);
+                }
+            }
+        }
+
+        this.chatOptions.Tools = tools;
+        return tools;
+    }
+
+    /// <summary>
+    /// Заменяет историю диалога (например, после компактификации координатором), сохраняет <c>context.json</c>
+    /// и уведомляет подписчиков событием <see cref="ContextEditedEvent"/>.
+    /// </summary>
+    public void ReplaceMessages(IReadOnlyList<ChatMessage> nextMessages)
+    {
+        var before = this.messages.Count;
+        this.messages = [.. nextMessages];
+        var json = new JsonObject { ["items"] = JsonSerializer.SerializeToNode(this.messages, JsonOptions) }
+            .ToJsonString(JsonOptions);
+        var raw = new UTF8Encoding(false).GetBytes(json);
+        File.WriteAllBytes(this.ContextPath, raw);
+        this.savedHash = Convert.ToHexString(SHA256.HashData(raw));
+        this.savedCount = this.messages.Count;
+        this.Event?.Invoke(new ContextEditedEvent(before, this.messages.Count));
+    }
+
+    /// <summary>Выполняет принудительную компактификацию текущего контекста через <see cref="ContextBudgetManager"/>.</summary>
+    public ContextPreparationResult CompactContext(ContextBudgetManager budgetManager, string? targetProviderType = null)
+    {
+        if (this.messages.Count == 0 && File.Exists(this.ContextPath))
+        {
+            try
+            {
+                var raw = File.ReadAllBytes(this.ContextPath);
+                var root = JsonNode.Parse(raw);
+                var items = root is JsonArray ? root : root?["items"];
+                if (items?.Deserialize<List<ChatMessage>>(JsonOptions) is { Count: > 0 } loaded)
+                {
+                    this.messages = loaded;
+                    this.savedHash = Convert.ToHexString(SHA256.HashData(raw));
+                    this.savedCount = loaded.Count;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException or InvalidOperationException)
+            {
+                // Нечитаемый context.json не роняет ручную компактификацию.
+            }
+        }
+
+        var prep = budgetManager.PrepareMessages(
+            this.messages,
+            targetProviderType,
+            nonMessageTokens: 0,
+            effectiveContextLimit: null,
+            forceCompact: true);
+        if (prep.Modified)
+        {
+            this.ReplaceMessages(prep.Messages);
+        }
+
+        return prep;
+    }
 
     /// <summary>
     /// Выполняет задачу: дописывает её в разговор и крутит ходы, пока модель не ответит без вызова средства.
@@ -481,12 +564,19 @@ public sealed class Agent
         this.messages.Add(new ChatMessage(ChatRole.User, task));
         Save();   // файл с самого начала совпадает с тем, что видит модель: её правка в первом ходе не потеряет задачу
         var pending = new List<FunctionCallContent>();
+        var turnsInRun = 0;
         try
         {
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (this.options.DynamicToolsProvider is not null)
+                {
+                    this.RefreshTools();
+                }
+
                 this.turn++;
+                turnsInRun++;
                 var response = await this.client.GetResponseAsync(
                     [new ChatMessage(ChatRole.System, this.systemPrompt), .. this.messages],
                     this.chatOptions,
@@ -572,7 +662,12 @@ public sealed class Agent
                 while (pending.Count > 0)
                 {
                     var call = pending[0];
-                    if (call.Name != this.Shell.Name && this.additionalTools.TryGetValue(call.Name, out var extraTool))
+                    AIFunction? extraTool = null;
+                    var hasExtraTool = call.Name != this.Shell.Name
+                        && (this.additionalTools.TryGetValue(call.Name, out extraTool)
+                            || (this.options.FallbackToolResolver?.Invoke(call.Name) is { } resolved
+                                && (extraTool = resolved) is not null));
+                    if (hasExtraTool && extraTool is not null)
                     {
                         var argsSummary = call.Arguments is { Count: > 0 }
                             ? JsonSerializer.Serialize(call.Arguments, JsonOptions).ReplaceLineEndings(" ")
@@ -716,6 +811,13 @@ public sealed class Agent
                 if (!hasCalls && response.FinishReason != ChatFinishReason.Length)
                 {
                     return reply;
+                }
+
+                if (this.options.MaxTurns is { } maxTurns && turnsInRun >= maxTurns)
+                {
+                    return string.IsNullOrWhiteSpace(reply)
+                        ? $"[reached max turns limit: {maxTurns}]"
+                        : reply;
                 }
             }
         }

@@ -4,7 +4,6 @@ using System.Text.Json;
 using Freehand.Agents;
 using Freehand.Agents.Host;
 using Freehand.Core;
-using Freehand.Valkey;
 using Freehand.Voice;
 using Microsoft.Agents.AI;
 using Microsoft.Agents.AI.Hyperlight;
@@ -18,19 +17,6 @@ using Serilog.Events;
 
 internal class Program
 {
-    /// <summary>Имя оболочки модели для записи команды kv; оболочки нет — bash (о ней сообщит создание агента).</summary>
-    private static string ShellName()
-    {
-        try
-        {
-            return Shell.Detect().Name;
-        }
-        catch (InvalidOperationException)
-        {
-            return "bash";
-        }
-    }
-
     private static async Task<int> Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
@@ -44,28 +30,6 @@ internal class Program
             Console.InputEncoding = Encoding.Unicode;
         }
 
-        // freehand-agents kv ... — отдельный запуск без модели, MCP и вопросов о доверии: только настройки и Valkey.
-        if (args.Length > 0 && args[0] == "kv")
-        {
-            FreehandSettings kvSettings;
-            try
-            {
-                kvSettings = FreehandSettings.Load(AppContext.BaseDirectory, new Dictionary<string, string?>(), Environment.GetEnvironmentVariables()).Settings;
-            }
-            catch (Exception ex)
-            {
-                Console.Error.WriteLine($"freehand-agents: {ex.Message}");
-                return 2;
-            }
-
-            // Проект — тот, в котором запущена сессия агента (переменная задаётся ею), иначе текущая папка.
-            var kvProject = Environment.GetEnvironmentVariable(ValkeyOptions.ProjectVariable) is { Length: > 0 } fromSession
-                ? fromSession
-                : Environment.CurrentDirectory;
-            return await ValkeySession.RunKvAsync(
-                args[1..], kvSettings.Valkey, kvProject, ValkeySession.SelfCommand(ShellName()), Console.In, Console.Out, Console.Error);
-        }
-
         const string Help = """
     freehand-agents — Freehand как агент Microsoft Agent Framework (AIAgent).
 
@@ -73,8 +37,6 @@ internal class Program
       freehand-agents -p "задача" [параметры]   одна задача: активность — в stderr, итог — в stdout
       freehand-agents [параметры]               диалог: задача — строка ввода, разговор общий;
                                                 Ctrl+C прерывает задачу, exit или Ctrl+Z/Ctrl+D — выход
-      freehand-agents kv <команда> ...           хранилище ключей Valkey без модели: get, set, del, list
-                                                (справка — freehand-agents kv --help)
 
     Параметры:
       -p, --prompt <текст>      задача без диалога
@@ -223,13 +185,8 @@ internal class Program
         // Каталог журнала в appsettings.json задан как %FREEHAND_HOME%/logs, чтобы не писать в рабочий каталог модели.
         var home = FreehandPaths.Home();
         Environment.SetEnvironmentVariable("FREEHAND_HOME", home);
-
-        // В журнале — текст модели и команды, а в них могут оказаться секреты: на Unix каталог доступен только владельцу.
-        if (!OperatingSystem.IsWindows())
-        {
-            Directory.CreateDirectory(
-                Path.Combine(home, "logs"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
+        FreehandLogging.EnsureLogsDirectory(home);
+        FreehandLogging.InstallGlobalExceptionHandlers("freehand-agents");
 
         var arguments = new Dictionary<string, string?>();
         if (providerName is not null)
@@ -297,31 +254,30 @@ internal class Program
         FreehandSettings settings;
         ModelSelection selection;
         Serilog.Core.Logger logger;
+        Serilog.Core.Logger errorLogger;
+        var errorLogPath = FreehandLogging.GetCurrentErrorLogPath(home);
         try
         {
             var (loadedSettings, configuration) = FreehandSettings.Load(
                 AppContext.BaseDirectory, arguments, Environment.GetEnvironmentVariables());
             settings = loadedSettings;
             selection = settings.Resolve();
-            logger = useTui
-                ? new LoggerConfiguration()
-                    .MinimumLevel.Information()
-                    .WriteTo.File(
-                        Path.Combine(home, "logs", "freehand-.log"),
-                        rollingInterval: RollingInterval.Day,
-                        outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {Message:lj}{NewLine}")
-                    .CreateLogger()
-                : new LoggerConfiguration().ReadFrom.Configuration(configuration).CreateLogger();
+            logger = FreehandLogging.CreateMainLogger(home, configuration, fileOnly: useTui);
+            errorLogger = FreehandLogging.CreateErrorLogger(home);
         }
         catch (Exception ex)
         {
+            var report = FreehandLogging.RecordStandaloneError(ex, "StartupSettings", "freehand-agents", home);
             // Ошибка настроек (значения, формат JSON, раздел Serilog) — понятное сообщение без трассировки стека.
-            Console.Error.WriteLine($"freehand-agents: {ex.Message}{(ex.InnerException is { } inner ? " " + inner.Message : "")}. Справка: freehand-agents --help");
+            Console.Error.WriteLine(
+                $"freehand-agents: {ex.Message}{(ex.InnerException is { } inner ? " " + inner.Message : "")}. "
+                + $"Подробности [{report.ErrorId}]: {report.ErrorLogPath}. Справка: freehand-agents --help");
             return 2;
         }
 
-        // Dispose при любом выходе сбрасывает журнал на диск.
+        // Dispose при любом выходе сбрасывает журналы на диск.
         using var log = logger;
+        using var errLog = errorLogger;
 
         // Без -p и без ввода (запуск без консоли) диалогу нечего читать.
         if (prompt is null && Console.IsInputRedirected && Console.In.Peek() == -1)
@@ -335,38 +291,14 @@ internal class Program
         settings.Memory.Enabled &= !noMemory;
         settings.Memory.ResolvePaths(home, workingDirectory);
 
-        var journal = new Journal(log, selection.Connection.ApiKey);
-        journal.AddSecret(settings.Valkey.Password);
-
-        // Valkey — до поиска скиллов: первая синхронизация может принести скиллы и память с сервера.
-        // Подкоманда kv из оболочки модели узнаёт проект по этой переменной, даже если модель сменила папку.
-        Environment.SetEnvironmentVariable(ValkeyOptions.ProjectVariable, workingDirectory);
+        var journal = new Journal(log, selection.Connection.ApiKey, errLog, errorLogPath);
         var memoryInUse = settings.Memory.Enabled && !settings.Harness.Enabled;   // в --harness MEMORY.md не используется
-        await using var valkey = await ValkeySession.StartAsync(
-            settings.Valkey,
-            home,
-            workingDirectory,
-            memoryInUse ? settings.Memory.GlobalPath : null,
-            memoryInUse ? settings.Memory.ProjectPath : null,
-            ShellName(),
-            message => journal.Write(LogEventLevel.Warning, $"freehand-agents: {message}"));
-        Func<Task>? afterTask = valkey is null ? null : () => valkey.AfterTurnAsync();
+        Func<Task>? afterTask = null;
 
         // Скиллы (SKILL.md + индекс index.json) и MCP-серверы
         var skills = SkillRegistry.Discover(workingDirectory, home, settings.SkillDirectories);
         var skillPrompt = skills.BuildSystemPromptSection();
         var skillTools = skills.CreateTools();
-        if (valkey is { SkillsPulled: true })
-        {
-            // Скиллы пришли с сервера: индекс index.json — производный, пересобирается по найденным SKILL.md.
-            foreach (var root in new[] { skills.ProjectSkillsRoot, skills.GlobalSkillsRoot })
-            {
-                if (root is not null && Directory.Exists(root))
-                {
-                    skills.WriteIndex(root);
-                }
-            }
-        }
 
         foreach (var provider in settings.McpProviders.Values)
         {
@@ -421,7 +353,10 @@ internal class Program
             }
             catch (Exception ex)
             {
-                Console.Error.WriteLine($"freehand-agents: ошибка инициализации Hyperlight: {ex.Message}");
+                var report = journal.RecordError(
+                    ex,
+                    new ErrorContext("InitializeHyperlight", AppName: "freehand-agents", WorkingDirectory: workingDirectory));
+                Console.Error.WriteLine($"freehand-agents: ошибка инициализации Hyperlight: {ex.Message} [{report.ErrorId}: {report.ErrorLogPath}]");
                 return 2;
             }
         }
@@ -429,14 +364,6 @@ internal class Program
         using var standaloneHyperlightScope = standaloneHyperlight;
 
         var combinedSystemPrompt = skillPrompt;
-        if (valkey is not null && !settings.Harness.Enabled)
-        {
-            // Абзац о Valkey — для модели с оболочкой: kv вызывается командой; в --harness оболочки нет.
-            combinedSystemPrompt = string.IsNullOrWhiteSpace(combinedSystemPrompt)
-                ? valkey.PromptSection
-                : combinedSystemPrompt.TrimEnd() + "\n\n" + valkey.PromptSection;
-        }
-
         if (standaloneHyperlight is not null)
         {
             var codeActPrompt = standaloneHyperlight.BuildInstructions(
@@ -481,7 +408,7 @@ internal class Program
                     skillPrompt,
                     autoApproveOverride: prompt is not null && settings.Harness.AutoApproveAllTools ? true : null,
                     mcpSkillClients: mcp.Clients,
-                    chatHistoryProvider: settings.Valkey.HarnessChatHistory ? valkey?.Connection.CreateChatHistoryProvider() : null,
+                    chatHistoryProvider: null,
                     hooks: hooks));
             agent = harnessAgent;
         }
@@ -507,7 +434,10 @@ internal class Program
         }
         catch (Exception ex)
         {
-            journal.Write(LogEventLevel.Error, $"freehand-agents: не удалось прочитать сессию {sessionFile}: {ex.Message}");
+            var report = journal.RecordError(
+                ex,
+                new ErrorContext("DeserializeSession", AppName: "freehand-agents", WorkingDirectory: workingDirectory));
+            journal.Write(LogEventLevel.Error, $"freehand-agents: не удалось прочитать сессию {sessionFile}: {ex.Message} [{report.ErrorId}]");
             return 2;
         }
 
@@ -521,17 +451,6 @@ internal class Program
             + $"MCP {mcp.ConnectedCount}/{mcp.Statuses.Count} ({mcp.Tools.Count} инстр.), скиллы {skills.Skills.Count}, "
             + $"сессия {sessionInfo}, хуки {(hooks is null ? "выключены" : hooks.Enforce ? "применяются (заглушки)" : "наблюдение (заглушки)")}");
         journal.Write(LogEventLevel.Information, $"freehand-agents: проект — {workingDirectory}");
-        if (valkey is not null)
-        {
-            journal.Write(LogEventLevel.Information,
-                $"freehand-agents: Valkey {ValkeyConnection.DescribeEndpoint(settings.Valkey)} — память и скиллы синхронизируются, "
-                + $"ключи проекта {valkey.Connection.Keys.Scope(project: true)}"
-                + (settings.Harness.Enabled && settings.Valkey.HarnessChatHistory ? ", история --harness — в Valkey" : string.Empty));
-        }
-        else if (settings.Valkey.Enabled && settings.Harness.Enabled && settings.Valkey.HarnessChatHistory)
-        {
-            journal.Write(LogEventLevel.Warning, "freehand-agents: Valkey недоступен — история --harness хранится только в памяти сессии");
-        }
 
         // Пути и размеры файлов памяти — без содержимого: в нём могут быть сведения, которым не место в журнале.
         string MemoryInfo(string? path) => path is null ? "нет" : File.Exists(path) ? $"{path} ({new FileInfo(path).Length} байт)" : $"{path} (нет файла)";
@@ -569,6 +488,10 @@ internal class Program
                 catch (Exception ex)
                 {
                     journal.Write(LogEventLevel.Warning, $"freehand-agents: голосовой ввод недоступен: {ex.Message}");
+                    journal.RecordError(
+                        ex,
+                        new ErrorContext("InitializeVoice", AppName: "freehand-agents", WorkingDirectory: workingDirectory),
+                        writeToMainLog: false);
                 }
             }
 

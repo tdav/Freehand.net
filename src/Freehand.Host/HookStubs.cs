@@ -9,6 +9,18 @@ using Serilog.Events;
 
 namespace Freehand.Agents.Host;
 
+/// <summary>Структурированная запись сработавшего хука AGENT-HOOKS-0.1 для списка и панели детализации.</summary>
+public sealed record HookEventRecord(
+    long Sequence,
+    DateTime Timestamp,
+    string Point,
+    string Verdict,
+    bool Enforce,
+    string? SessionId,
+    string Summary,
+    string PayloadJson,
+    string FormattedLine);
+
 /// <summary>
 /// Заглушки хуков AGENT-HOOKS-0.1 (<c>Microsoft.Agents.AI.AgentHooks</c>) — по одной на каждую из восьми точек.
 /// Каждая только сообщает, что сработала: строка <c>⚑ hook &lt;точка&gt; [время] сведения</c> уходит в журнал (stderr и файл;
@@ -23,17 +35,34 @@ namespace Freehand.Agents.Host;
 /// <param name="journal">Журнал: через него идёт вывод и маскируются ключи API.</param>
 /// <param name="show">Дополнительный показ строки (лента полноэкранного режима); <see langword="null"/> — только журнал.</param>
 /// <param name="enforce">Применять вердикты; по умолчанию — режим наблюдения.</param>
-public sealed partial class HookStubs(Journal journal, Action<string>? show = null, bool enforce = false)
+/// <param name="onRecord">Структурированный приёмник событий хуков для инспектора/панели детализации.</param>
+public sealed partial class HookStubs(
+    Journal journal,
+    Action<string>? show = null,
+    bool enforce = false,
+    Action<HookEventRecord>? onRecord = null)
 {
+    private static long sequenceCounter;
+
     // Кириллица в аргументах — как есть, а не \uXXXX: строка для человека, не для HTML.
     private static readonly JsonSerializerOptions Readable = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    private static readonly JsonSerializerOptions PrettyReadable = new()
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 
     /// <summary>
     /// Хуки по настройкам <c>Freehand:Hooks</c>: выключены (<c>Enabled = false</c> или <c>--no-hooks</c>) — <see langword="null"/>.
     /// В режиме наблюдения ядро пакета сначала проверяется: если оно не работает на этой платформе, — одно предупреждение
     /// и <see langword="null"/>, программа работает без хуков.
     /// </summary>
-    public static async Task<FreehandHooks?> CreateAsync(FreehandSettings settings, Journal journal, Action<string>? show = null)
+    public static async Task<FreehandHooks?> CreateAsync(
+        FreehandSettings settings,
+        Journal journal,
+        Action<string>? show = null,
+        Action<HookEventRecord>? onRecord = null)
     {
         if (!settings.Hooks.Enabled)
         {
@@ -46,8 +75,12 @@ public sealed partial class HookStubs(Journal journal, Action<string>? show = nu
             return null;
         }
 
-        return new HookStubs(journal, show, settings.Hooks.Enforce).Hooks;
+        return new HookStubs(journal, show, settings.Hooks.Enforce, onRecord).Hooks;
     }
+
+    /// <summary>Маскирует ключи API и секреты в тексте или JSON-представлении хука.</summary>
+    public static string MaskText(Journal journal, string text) =>
+        Secrets().Replace(journal.Mask(text), "$1***");
 
     /// <summary>Все восемь заглушек, каждая — на свою точку.</summary>
     public FreehandHooks Hooks => new(
@@ -65,9 +98,19 @@ public sealed partial class HookStubs(Journal journal, Action<string>? show = nu
     line =>
     {
         // Строка о неприменённом вердикте или сбое подсистемы хуков; ключи вырезаются так же, как в блоке заглушки.
-        var masked = Secrets().Replace(journal.Mask(line), "$1***");
+        var masked = MaskText(journal, line);
         journal.Write(LogEventLevel.Warning, masked);
         show?.Invoke(masked);
+        onRecord?.Invoke(new HookEventRecord(
+            Sequence: Interlocked.Increment(ref sequenceCounter),
+            Timestamp: DateTime.Now,
+            Point: "warning",
+            Verdict: "warning",
+            Enforce: enforce,
+            SessionId: null,
+            Summary: masked,
+            PayloadJson: JsonSerializer.Serialize(new { warning = masked }, PrettyReadable),
+            FormattedLine: masked));
     });
 
     /// <summary>
@@ -114,7 +157,26 @@ public sealed partial class HookStubs(Journal journal, Action<string>? show = nu
     {
         try
         {
-            this.Print(context, $"модель {context.Json["model"]?["id"]}, сообщений: {context.Json["messages"]?.AsArray().Count}");
+            var modelId = context.Json["model"]?["id"]?.GetValue<string>();
+            var msgCount = context.Json["messages"]?.AsArray().Count;
+            var breakdown = context.Json["prompt_breakdown"];
+            if (breakdown is JsonObject pb)
+            {
+                var est = pb["estimated_total_tokens"]?.GetValue<int>() ?? 0;
+                var sys = pb["system_prompt"]?["estimated_tokens"]?.GetValue<int>() ?? 0;
+                var toolsTok = pb["tools"]?["estimated_tokens"]?.GetValue<int>() ?? 0;
+                var toolsCnt = pb["tools"]?["count"]?.GetValue<int>() ?? 0;
+                var msgsTok = pb["messages"]?["estimated_tokens"]?.GetValue<int>() ?? 0;
+                this.Print(
+                    context,
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"модель {modelId}, сообщ.: {msgCount}, инстр.: {toolsCnt}, ≈{est:N0} ток. (sys={sys:N0}, tools={toolsTok:N0}, msgs={msgsTok:N0})"));
+            }
+            else
+            {
+                this.Print(context, $"модель {modelId}, сообщений: {msgCount}");
+            }
         }
         catch (Exception)
         {
@@ -230,16 +292,35 @@ public sealed partial class HookStubs(Journal journal, Action<string>? show = nu
     /// <summary>Строка-блок заглушки: ключи вырезаны, сведения — не длиннее 200 символов и в одну строку.</summary>
     private void Print(AgentContext context, string detail)
     {
-        var text = Secrets().Replace(journal.Mask(detail), "$1***").ReplaceLineEndings(" ↵ ");
+        var now = DateTime.Now;
+        var point = context.InterceptionPoint.ToWireName();
+        var maskedDetail = MaskText(journal, detail);
+        var text = maskedDetail.ReplaceLineEndings(" ↵ ");
         if (text.Length > 200)
         {
             text = text[..200] + "…";
         }
 
         var line = string.Create(
-            CultureInfo.InvariantCulture, $"⚑ hook {context.InterceptionPoint.ToWireName()} [{DateTime.Now:HH:mm:ss.fff}] {text}");
+            CultureInfo.InvariantCulture, $"⚑ hook {point} [{now:HH:mm:ss.fff}] {text}");
         journal.Write(LogEventLevel.Information, line);
         show?.Invoke(line);
+
+        if (onRecord is not null)
+        {
+            var payloadJson = MaskText(journal, context.Json.ToJsonString(PrettyReadable));
+            var sessionId = context.Json["session"]?["id"]?.GetValue<string>();
+            onRecord.Invoke(new HookEventRecord(
+                Sequence: Interlocked.Increment(ref sequenceCounter),
+                Timestamp: now,
+                Point: point,
+                Verdict: "allow",
+                Enforce: enforce,
+                SessionId: sessionId,
+                Summary: text,
+                PayloadJson: payloadJson,
+                FormattedLine: line));
+        }
     }
 
     // Значения после имён вида api_key, token, secret, password (в том числе FREEHAND_APIKEY=…, --api-key …, Bearer …)

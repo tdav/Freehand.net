@@ -20,6 +20,22 @@ public sealed record McpTrustResult(
 /// <param name="Sha256">SHA-256 полной конфигурации сервера.</param>
 public sealed record McpTrustEntry(string WorkingDirectory, string Server, string Sha256);
 
+/// <summary>Структурированный запрос доверия к проектному MCP-серверу для консольного или графического диалога.</summary>
+public sealed record McpTrustPrompt(
+    string ServerName,
+    string SourceFile,
+    bool IsChanged,
+    bool DisablesServer,
+    string? CommandDisplay,
+    bool CommandNotFound,
+    string? WorkingDirectory,
+    string? Url,
+    IReadOnlyList<KeyValuePair<string, string>> KeptEnvironment,
+    IReadOnlyList<KeyValuePair<string, string>> DroppedEnvironment,
+    IReadOnlyList<KeyValuePair<string, string>> Headers,
+    bool ReplacesGlobalServer,
+    string FormattedQuestion);
+
 /// <summary>
 /// Доверие к MCP-серверам из <c>.mcp.json</c> и <c>mcp.json</c> рабочего каталога. Рабочий каталог может быть чужим
 /// репозиторием, а stdio-сервер — это произвольная команда, поэтому такой сервер запускается только после согласия.
@@ -46,6 +62,22 @@ public static class McpTrust
         string freehandHome,
         bool trustProject,
         Func<string, bool>? ask,
+        Action<LogEventLevel, string> log) =>
+        ResolveAsync(
+            fromSettings,
+            workingDirectory,
+            freehandHome,
+            trustProject,
+            ask is null ? null : prompt => Task.FromResult(ask(prompt.FormattedQuestion)),
+            log).GetAwaiter().GetResult();
+
+    /// <summary>Асинхронная проверка доверия к MCP-серверам проекта с передачей структурированного <see cref="McpTrustPrompt"/>.</summary>
+    public static async Task<McpTrustResult> ResolveAsync(
+        IReadOnlyDictionary<string, McpServerSettings>? fromSettings,
+        string workingDirectory,
+        string freehandHome,
+        bool trustProject,
+        Func<McpTrustPrompt, Task<bool>>? askAsync,
         Action<LogEventLevel, string> log)
     {
         var configs = McpManager.LoadConfigurations(fromSettings, workingDirectory: null, freehandHome);
@@ -90,18 +122,7 @@ public static class McpTrust
                     : ch.ToString()));
 
             var label = $"freehand-agents: MCP-сервер проекта «{Safe(name)}» ({Path.GetFileName(file)})";
-            var hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
-            {
-                cfg.Transport,
-                cfg.Command,
-                cfg.Args,
-                Env = cfg.Env.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new[] { p.Key, p.Value }),
-                cfg.WorkingDirectory,
-                cfg.Url,
-                Headers = cfg.Headers.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase).Select(p => new[] { p.Key, p.Value }),
-                cfg.Enabled,
-                cfg.TimeoutSeconds,
-            })));
+            var hash = ComputeConfigHash(cfg);
 
             var dropped = cfg.Env.Keys
                 .Where(k => new[] { "LD_", "DYLD_", "CORECLR_", "COR_", "GIT_", "npm_config_" }
@@ -127,7 +148,7 @@ public static class McpTrust
                 allowed = true;
                 log(LogEventLevel.Information, $"{label}: доверен ранее");
             }
-            else if (ask is null)
+            else if (askAsync is null)
             {
                 allowed = false;
                 skipped.Add(Safe(name));
@@ -149,18 +170,25 @@ public static class McpTrust
                     question.AppendLine("  действие:  отключает сервер с этим именем");
                 }
 
+                string? commandDisplay = null;
+                var commandNotFound = false;
+                string? commandWorkdir = null;
                 if (!string.IsNullOrWhiteSpace(cfg.Command))
                 {
                     // Показывается файл, который на самом деле запустится; PATH из конфигурации проекта не учитывается.
                     var resolved = McpCommand.Resolve(
                         cfg.Command, Path.Combine(directory, cfg.WorkingDirectory ?? string.Empty), directory, Environment.GetEnvironmentVariable("PATH"));
                     var command = cfg.Args.Prepend(resolved ?? cfg.Command).Select(a => Safe(JsonSerializer.Serialize(a, json).Replace(@"\\", @"\")));
-                    question.AppendLine($"  команда:   {string.Join(' ', command)}");
-                    if (resolved is null)
+                    commandDisplay = string.Join(' ', command);
+                    commandNotFound = resolved is null;
+                    commandWorkdir = Safe(Path.Combine(directory, cfg.WorkingDirectory ?? string.Empty));
+                    question.AppendLine($"  команда:   {commandDisplay}");
+                    if (commandNotFound)
                     {
                         question.AppendLine("             команда не найдена в PATH или по указанному пути — сервер не запустится");
                     }
-                    question.AppendLine($"  каталог:   {Safe(Path.Combine(directory, cfg.WorkingDirectory ?? string.Empty))}");
+
+                    question.AppendLine($"  каталог:   {commandWorkdir}");
                 }
 
                 if (!string.IsNullOrWhiteSpace(cfg.Url))
@@ -170,6 +198,9 @@ public static class McpTrust
 
                 // Значения показываются: человек решает, доверять ли этому файлу, а опасное бывает именно в значении.
                 var kept = cfg.Env.Keys.Except(dropped).Order(StringComparer.Ordinal).ToList();
+                var keptPairs = kept.Select(k => new KeyValuePair<string, string>(Safe(k), Safe(cfg.Env[k] ?? string.Empty))).ToList();
+                var droppedPairs = dropped.Select(k => new KeyValuePair<string, string>(Safe(k), Safe(cfg.Env[k] ?? string.Empty))).ToList();
+                var headerPairs = cfg.Headers.Select(p => new KeyValuePair<string, string>(Safe(p.Key), Safe(p.Value))).ToList();
                 var shown = new[]
                 {
                     (Title: "окружение", Separator: " = ", Values: kept.Select(k => (Key: k, Value: cfg.Env[k]))),
@@ -193,7 +224,8 @@ public static class McpTrust
                     }
                 }
 
-                if (configs.ContainsKey(name))
+                var replacesGlobal = configs.ContainsKey(name);
+                if (replacesGlobal)
                 {
                     question.AppendLine("  заменит одноимённый глобальный сервер; при отказе работает глобальный.");
                 }
@@ -201,7 +233,22 @@ public static class McpTrust
                 question.AppendLine("Сервер работает с вашими правами. Разрешайте, только если доверяете этому проекту.");
                 question.Append("Разрешить и запомнить? [y/N]: ");
 
-                allowed = ask(question.ToString());
+                var prompt = new McpTrustPrompt(
+                    ServerName: Safe(name),
+                    SourceFile: Safe(file),
+                    IsChanged: known.Count > 0,
+                    DisablesServer: !cfg.Enabled,
+                    CommandDisplay: commandDisplay,
+                    CommandNotFound: commandNotFound,
+                    WorkingDirectory: commandWorkdir,
+                    Url: string.IsNullOrWhiteSpace(cfg.Url) ? null : Safe(cfg.Url),
+                    KeptEnvironment: keptPairs,
+                    DroppedEnvironment: droppedPairs,
+                    Headers: headerPairs,
+                    ReplacesGlobalServer: replacesGlobal,
+                    FormattedQuestion: question.ToString());
+
+                allowed = await askAsync(prompt);
                 if (allowed)
                 {
                     log(LogEventLevel.Information, $"{label}: одобрен сейчас");
@@ -274,5 +321,77 @@ public static class McpTrust
         }
 
         return new McpTrustResult(configs, untrusted);
+    }
+
+    /// <summary>Вычисляет SHA-256 конфигурации MCP-сервера для сопоставления в <c>trusted-mcp.json</c>.</summary>
+    public static string ComputeConfigHash(McpServerSettings cfg) =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            cfg.Transport,
+            cfg.Command,
+            cfg.Args,
+            Env = cfg.Env.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new[] { p.Key, p.Value }),
+            cfg.WorkingDirectory,
+            cfg.Url,
+            Headers = cfg.Headers.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase).Select(p => new[] { p.Key, p.Value }),
+            cfg.Enabled,
+            cfg.TimeoutSeconds,
+        })));
+
+    /// <summary>
+    /// Запоминает разрешение для проектного MCP-сервера (вызывается, когда пользователь сам добавил
+    /// или отредактировал проектный сервер через интерфейс или команду).
+    /// </summary>
+    public static void RememberTrusted(
+        string freehandHome,
+        string workingDirectory,
+        string serverName,
+        McpServerSettings settings,
+        Action<LogEventLevel, string>? log = null)
+    {
+        var directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(workingDirectory));
+        var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var trustFile = Path.Combine(freehandHome, FileName);
+        var json = new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+        var entries = new List<McpTrustEntry>();
+        if (File.Exists(trustFile))
+        {
+            try
+            {
+                entries = JsonSerializer.Deserialize<List<McpTrustEntry>>(File.ReadAllBytes(trustFile)) ?? [];
+                entries.RemoveAll(e => e?.WorkingDirectory is null || e.Server is null || e.Sha256 is null);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                entries = [];
+            }
+        }
+
+        entries.RemoveAll(e => string.Equals(e.WorkingDirectory, directory, pathComparison)
+                               && string.Equals(e.Server, serverName, StringComparison.OrdinalIgnoreCase));
+        entries.Add(new McpTrustEntry(directory, serverName, ComputeConfigHash(settings)));
+
+        try
+        {
+            Directory.CreateDirectory(freehandHome);
+            var temporary = trustFile + "." + Environment.ProcessId.ToString(CultureInfo.InvariantCulture) + ".tmp";
+            var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write };
+            if (!OperatingSystem.IsWindows())
+            {
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            }
+
+            using (var stream = new FileStream(temporary, options))
+            {
+                JsonSerializer.Serialize(stream, entries, json);
+            }
+
+            File.Move(temporary, trustFile, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log?.Invoke(LogEventLevel.Warning, $"freehand-agents: не удалось записать {trustFile}: {ex.Message}");
+        }
     }
 }
