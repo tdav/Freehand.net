@@ -3,7 +3,6 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Freehand.Agents.Host;
-using Freehand.Voice.Audio;
 using Freehand.Voice.Models;
 
 namespace Freehand.Agents.Avalonia.ViewModels;
@@ -39,7 +38,7 @@ public sealed class VoiceViewModel : ObservableObject
     public VoiceViewModel(Action<Action>? dispatchOverride = null)
     {
         this.dispatch = dispatchOverride ?? (action => Dispatcher.UIThread.Post(action));
-        this.RefreshCommand = new RelayCommand(this.Refresh);
+        this.RefreshCommand = new AsyncRelayCommand(this.RefreshAsync);
         this.SelectMicrophoneCommand = new RelayCommand<MicDeviceViewItem>(this.SelectMicrophone);
         this.SelectModelCommand = new AsyncRelayCommand<VoiceModelViewItem>(this.SelectModelAsync, _ => !this.IsDownloading && this.IsAvailable);
     }
@@ -122,7 +121,7 @@ public sealed class VoiceViewModel : ObservableObject
     }
 
     /// <summary>Обновить список устройств и моделей.</summary>
-    public IRelayCommand RefreshCommand { get; }
+    public IAsyncRelayCommand RefreshCommand { get; }
 
     /// <summary>Выбрать микрофон.</summary>
     public IRelayCommand<MicDeviceViewItem> SelectMicrophoneCommand { get; }
@@ -133,17 +132,13 @@ public sealed class VoiceViewModel : ObservableObject
     /// <summary>Привязывает runtime.</summary>
     public void AttachRuntime(FreehandRuntime nextRuntime)
     {
+        this.RefreshCommand.Cancel();
         this.runtime = nextRuntime;
-        this.Refresh();
-    }
-
-    /// <summary>Перечитывает список микрофонов и моделей GigaAM.</summary>
-    public void Refresh()
-    {
+        this.StatusMessage = string.Empty;
         this.Microphones.Clear();
         this.Models.Clear();
 
-        if (this.runtime?.Voice is not { } voice)
+        if (nextRuntime.Voice is not { } voice)
         {
             this.IsAvailable = false;
             this.ModelsRoot = "Недоступно";
@@ -157,22 +152,55 @@ public sealed class VoiceViewModel : ObservableObject
         this.ModelsRoot = voice.ModelsRoot;
         this.CurrentModelId = voice.CurrentModel.Id;
         this.CurrentMicName = voice.CurrentMic?.FriendlyName ?? "(не найден)";
-        this.TermsEnabled = this.runtime.Settings.Voice.TermsEnabled;
+        this.TermsEnabled = nextRuntime.Settings.Voice.TermsEnabled;
+    }
 
-        foreach (var device in voice.EnumerateMicrophones())
+    /// <summary>Запрашивает полный список при открытии вкладки или смене устройства.</summary>
+    public void Refresh() => this.RefreshCommand.Execute(null);
+
+    private async Task RefreshAsync(CancellationToken cancellationToken)
+    {
+        if (this.runtime?.Voice is not { } voice)
         {
-            this.Microphones.Add(new MicDeviceViewItem(device.Id, device.FriendlyName, voice.CurrentMic?.Id == device.Id));
+            return;
         }
 
-        foreach (var model in ModelCatalog.All)
+        try
         {
-            var isCurrent = model.Id == voice.CurrentModel.Id;
-            var isInstalled = voice.IsModelInstalled(model);
-            var statusLabel = isCurrent
-                ? (isInstalled ? "Активна • установлена" : "Активна • не скачана")
-                : (isInstalled ? "Установлена" : "Требует загрузки");
-            var actionLabel = isCurrent ? "Активна" : (isInstalled ? "Выбрать" : "Скачать и выбрать");
-            this.Models.Add(new VoiceModelViewItem(model, model.Id, model.DisplayName, isCurrent, isInstalled, statusLabel, actionLabel));
+            // Не перечисляем WASAPI и файлы всех моделей при каждом обновлении чата.
+            var (devices, installed) = await Task.Run(() => (
+                voice.EnumerateMicrophones(), ModelCatalog.All.Where(voice.IsModelInstalled).ToHashSet()), cancellationToken);
+            if (cancellationToken.IsCancellationRequested || !ReferenceEquals(this.runtime?.Voice, voice))
+            {
+                return;
+            }
+
+            this.CurrentModelId = voice.CurrentModel.Id;
+            this.CurrentMicName = voice.CurrentMic?.FriendlyName ?? "(не найден)";
+            this.Microphones.Clear();
+            foreach (var device in devices)
+            {
+                this.Microphones.Add(new MicDeviceViewItem(device.Id, device.FriendlyName, voice.CurrentMic?.Id == device.Id));
+            }
+
+            this.Models.Clear();
+            foreach (var model in ModelCatalog.All)
+            {
+                var isCurrent = model.Id == voice.CurrentModel.Id;
+                var isInstalled = installed.Contains(model);
+                var statusLabel = isCurrent
+                    ? (isInstalled ? "Активна • установлена" : "Активна • не скачана")
+                    : (isInstalled ? "Установлена" : "Требует загрузки");
+                var actionLabel = isCurrent ? "Активна" : (isInstalled ? "Выбрать" : "Скачать и выбрать");
+                this.Models.Add(new VoiceModelViewItem(model, model.Id, model.DisplayName, isCurrent, isInstalled, statusLabel, actionLabel));
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!cancellationToken.IsCancellationRequested && ReferenceEquals(this.runtime?.Voice, voice))
+            {
+                this.StatusMessage = $"Не удалось обновить список устройств и моделей. {ex.Message}";
+            }
         }
     }
 

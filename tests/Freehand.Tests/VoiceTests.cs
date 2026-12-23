@@ -99,6 +99,70 @@ public sealed class VoiceTests : IDisposable
     }
 
     [Fact]
+    public async Task RecordingStartsBeforeModelIsReady_AndFinalRecognitionSharesTheWarmup()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        using var mic = new FakeLiveMicCapture();
+        var loads = 0;
+        using var service = new AsrService(mic, _ =>
+        {
+            Interlocked.Increment(ref loads);
+            started.SetResult();
+            if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
+            return new FakeAsrEngine("готово");
+        }, ModelCatalog.Default);
+
+        Assert.Equal(0, loads);
+        service.StartCapture("fake-mic");
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Assert.Equal(AsrState.Recording, service.State);
+            mic.PushSamples(new float[8000]);
+            var finishing = service.StopAndRecognizeAsync();
+            Assert.False(finishing.IsCompleted);
+            release.Set();
+            Assert.Equal("готово", (await finishing)?.Text);
+            Assert.Equal(1, loads);
+        }
+        finally
+        {
+            release.Set();
+        }
+    }
+
+    [Fact]
+    public async Task ClosingDuringWarmup_DefersNativeDisposalWithoutWaitingForModel()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var disposed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        using var mic = new FakeLiveMicCapture();
+        using var service = new AsrService(mic, _ =>
+        {
+            started.SetResult();
+            if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
+            return new FakeAsrEngine("unused", disposed.SetResult);
+        }, ModelCatalog.Default);
+
+        service.StartCapture("fake-mic");
+        var ct = TestContext.Current.CancellationToken;
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+            await Task.Run(service.Dispose, ct).WaitAsync(TimeSpan.FromSeconds(5), ct);
+            Assert.False(disposed.Task.IsCompleted);
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        await disposed.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+    }
+
+    [Fact]
     public void TermDictionary_ReplacesAliasesRespectingWordBoundaries()
     {
         var dict = TermDictionary.Parse("""
@@ -157,7 +221,7 @@ public sealed class VoiceTests : IDisposable
         public void Dispose() => this.buffer.Clear();
     }
 
-    private sealed class FakeAsrEngine(string text) : IAsrEngine
+    private sealed class FakeAsrEngine(string text, Action? onDispose = null) : IAsrEngine
     {
         private readonly string text = text;
 
@@ -166,6 +230,7 @@ public sealed class VoiceTests : IDisposable
 
         public void Dispose()
         {
+            onDispose?.Invoke();
         }
     }
 }

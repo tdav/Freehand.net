@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Freehand.Agents.Avalonia.ViewModels"
+             xmlns:controls="using:Freehand.Agents.Avalonia.Controls"
              xmlns:host="using:Freehand.Agents.Host"
              x:Class="Freehand.Agents.Avalonia.Views.SessionsView"
              x:DataType="vm:SessionsViewModel">
@@ -82,13 +83,11 @@
                 <StackPanel Spacing="16" IsVisible="{Binding HasAnyPieChart}">
                   <StackPanel Spacing="8" IsVisible="{Binding HasTokenStructurePie}">
                     <TextBlock Text="Структура токенов (вход, кэш, выход)" Classes="label" TextWrapping="Wrap" />
-                    <Image x:Name="TokenStructurePieImage" Source="{Binding TokenStructurePieBitmap}"
-                           MaxWidth="420" MaxHeight="300" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                    <controls:TokenUsageChart x:Name="TokenStructureChart" DataContext="{Binding StructureSlices}" />
                   </StackPanel>
                   <StackPanel Spacing="8" IsVisible="{Binding HasBreakdownPie}">
                     <TextBlock Text="Распределение по скиллам, MCP и инструментам" Classes="label" TextWrapping="Wrap" />
-                    <Image x:Name="BreakdownPieImage" Source="{Binding BreakdownPieBitmap}"
-                           MaxWidth="460" MaxHeight="300" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                    <controls:TokenUsageChart x:Name="BreakdownChart" DataContext="{Binding BreakdownSlices}" />
                   </StackPanel>
                 </StackPanel>
 

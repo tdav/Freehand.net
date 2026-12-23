@@ -1,3 +1,4 @@
+using Freehand.Inference;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 using Supertonic.Tts.Abstractions;
@@ -36,21 +37,12 @@ public sealed class SupertonicTtsEngine : ITtsEngine, IDisposable
 
         public ModelSessions(string onnxDir, int intraOpThreads)
         {
-            using var options = new SessionOptions { IntraOpNumThreads = intraOpThreads };
-            var created = new List<InferenceSession>();
-            try
-            {
-                foreach (var name in new[] { "duration_predictor", "text_encoder", "vector_estimator", "vocoder" })
+            var created = ParallelModelLoader.Load(
+                ["duration_predictor", "text_encoder", "vector_estimator", "vocoder"], name =>
                 {
-                    created.Add(new InferenceSession(Path.Combine(onnxDir, name + ".onnx"), options));
-                }
-            }
-            catch
-            {
-                // Не загрузилась одна из сессий — уже созданные не должны остаться в памяти.
-                foreach (var session in created) { session.Dispose(); }
-                throw;
-            }
+                    using var options = new SessionOptions { IntraOpNumThreads = intraOpThreads };
+                    return new InferenceSession(Path.Combine(onnxDir, name + ".onnx"), options);
+                });
             this.DurationPredictor = created[0];
             this.TextEncoder = created[1];
             this.VectorEstimator = created[2];

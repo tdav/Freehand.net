@@ -7,6 +7,7 @@ using Freehand.Agents.Avalonia.Services;
 using Freehand.Agents.Avalonia.ViewModels;
 using Freehand.Agents.Avalonia.Views;
 using Freehand.Agents.Host;
+using Freehand.Core;
 using Freehand.Tts.Audio;
 
 namespace Freehand.Agents.Avalonia;
@@ -40,6 +41,8 @@ public partial class App : Application
 
             var viewModel = new MainWindowViewModel(Program.StartupOptions, AppContext.BaseDirectory,
                 speechOutput: new SupertonicSpeechOutput());
+            // Применяем сохранённую палитру до создания окна, чтобы при старте не мигала другая тема.
+            viewModel.Theme.Load(FreehandPaths.Home());
             var window = new MainWindow { DataContext = viewModel };
             desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
             desktop.MainWindow = window;

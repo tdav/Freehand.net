@@ -80,7 +80,6 @@
 
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" IsVisible="{Binding IsDrawerOpen}" Margin="0,16,0,12">
           <StackPanel Margin="16,0">
-            <TextBlock Text="НЕДАВНИЕ" Classes="overline" Margin="12,8" IsVisible="{Binding HasChatSessions}" />
             <ItemsControl x:Name="ChatSessionsList" ItemsSource="{Binding ChatSessions}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="models:ChatSessionNavItem">
@@ -241,22 +240,7 @@
                                   IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).IsHooksPanelVisible}" />
           </Grid>
 
-          <!-- Оверлей загрузки -->
-          <Border Background="{DynamicResource Swiss.Scrim}"
-                  IsVisible="{Binding IsInitializing}">
-            <Border Classes="popup-surface"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center"
-                    MinWidth="340">
-              <StackPanel Spacing="12" HorizontalAlignment="Center">
-                <TextBlock Text="Запуск Freehand…" Classes="dialog-tab" HorizontalAlignment="Center" />
-                <ProgressBar IsIndeterminate="True" Width="260" />
-                <TextBlock Text="{Binding StatusActivity}" Classes="data" HorizontalAlignment="Center" />
-              </StackPanel>
-            </Border>
-          </Border>
-
-          <!-- Оверлей ошибки запуска -->
+          <!-- Ошибка требует действия. Во время обычного запуска чат уже доступен. -->
           <Border Background="{DynamicResource Swiss.Scrim}"
                   IsVisible="{Binding HasInitializationError}">
             <Border Classes="popup-surface"
@@ -346,12 +330,16 @@
         <!-- Состояние агента и расход контекста -->
         <Border Grid.Row="2" Classes="status-strip">
           <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="8">
-            <TextBlock Text="{Binding StatusActivity}"
-                       Classes="caption"
-                       Foreground="{DynamicResource Swiss.Link}"
-                       VerticalAlignment="Center" />
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <ProgressBar Name="StartupProgress" Width="64" Height="8" IsVisible="{Binding IsInitializing}"
+                           IsIndeterminate="{Binding IsInitializing}" VerticalAlignment="Center"
+                           AutomationProperties.Name="Загрузка агента" />
+              <TextBlock Text="{Binding StatusActivity}" ToolTip.Tip="{Binding StatusActivity}"
+                         Classes="caption" Foreground="{DynamicResource Swiss.Link}"
+                         VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="240" />
+            </StackPanel>
 
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding !IsInitializing}">
               <TextBlock Text="{Binding StatusContextText}" Classes="data" Foreground="{DynamicResource Swiss.Ink}" />
               <ProgressBar Width="56"
                            Height="6"
@@ -364,26 +352,24 @@
             </StackPanel>
 
             <TextBlock Grid.Column="2"
-                       Text="{Binding StatusTokensText}"
+                       Text="{Binding StatusTokensText}" IsVisible="{Binding !IsInitializing}"
                        Classes="data"
                        VerticalAlignment="Center" />
 
-            <StackPanel Grid.Column="3"
-                        x:Name="StatusExtrasPanel"
-                        Orientation="Horizontal"
-                        Spacing="8"
-                        VerticalAlignment="Center">
-              <TextBlock Text="{Binding StatusCostText}"
-                         Classes="data"
-                         Foreground="{DynamicResource Swiss.Success}"
-                         FontWeight="SemiBold"
-                         IsVisible="{Binding StatusCostText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-              <TextBlock Text="{Binding StatusTurnText}"
-                         Classes="data"
-                         IsVisible="{Binding StatusTurnText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-              <TextBlock Text="{Binding StatusMcpText}" Classes="data" />
-              <TextBlock Text="{Binding StatusSkillsText}" Classes="data" />
-            </StackPanel>
+            <Border Grid.Column="3" x:Name="StatusExtrasPanel">
+              <StackPanel IsVisible="{Binding !IsInitializing}" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBlock Text="{Binding StatusCostText}"
+                           Classes="data"
+                           Foreground="{DynamicResource Swiss.Success}"
+                           FontWeight="SemiBold"
+                           IsVisible="{Binding StatusCostText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <TextBlock Text="{Binding StatusTurnText}"
+                           Classes="data"
+                           IsVisible="{Binding StatusTurnText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <TextBlock Text="{Binding StatusMcpText}" Classes="data" />
+                <TextBlock Text="{Binding StatusSkillsText}" Classes="data" />
+              </StackPanel>
+            </Border>
 
             <StackPanel Grid.Column="5"
                         x:Name="StatusKeycapsPanel"

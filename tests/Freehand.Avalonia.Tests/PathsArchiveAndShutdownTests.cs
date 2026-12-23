@@ -312,23 +312,19 @@ public sealed class PathsArchiveAndShutdownTests
                     Assert.Equal(340, mcpRow.OutputTokens);
                     Assert.Equal(2740, mcpRow.TotalTokens);
 
-                    // Проверяем обе круговые диаграммы (пирог) и их рендер в PNG-Bitmap.
+                    // Проверяем обе диаграммы и независимый от рендера экспорт Mermaid.
                     Assert.True(vm.Sessions.HasTokenStructurePie);
                     Assert.True(vm.Sessions.HasBreakdownPie);
                     Assert.Contains("pie showData", vm.Sessions.TokenStructurePieMermaid);
                     Assert.Contains("pie showData", vm.Sessions.BreakdownPieMermaid);
                     Assert.Contains("Скилл · code-audit", vm.Sessions.BreakdownPieMermaid);
                     Assert.Contains("serper_search", vm.Sessions.BreakdownPieMermaid);
-                    Assert.NotNull(vm.Sessions.TokenStructurePieBitmap);
-                    Assert.True(vm.Sessions.TokenStructurePieBitmap.PixelSize.Width > 0);
-                    Assert.NotNull(vm.Sessions.BreakdownPieBitmap);
-                    Assert.True(vm.Sessions.BreakdownPieBitmap.PixelSize.Width > 0);
-
-                    // Проверяем перерисовку круговых диаграмм в тёмной теме.
-                    vm.SetThemeMode(ThemeMode.Dark);
-                    Dispatcher.UIThread.RunJobs();
-                    Assert.NotNull(vm.Sessions.TokenStructurePieBitmap);
-                    Assert.NotNull(vm.Sessions.BreakdownPieBitmap);
+                    Assert.Equal(new long[] { 4500, 2100, 910 }, vm.Sessions.StructureSlices.Select(s => s.Tokens));
+                    var charts = window.GetVisualDescendants().OfType<TokenUsageChart>().ToArray();
+                    Assert.Contains(charts, chart => ReferenceEquals(chart.DataContext, vm.Sessions.StructureSlices));
+                    Assert.Contains(charts, chart => ReferenceEquals(chart.DataContext, vm.Sessions.BreakdownSlices));
+                    Assert.Contains(charts.SelectMany(chart => chart.GetVisualDescendants().OfType<TextBlock>()),
+                        text => text.Text == "Скилл · code-audit");
 
                     // 2. Архивируем одну сессию (firstId) через её пункт ПКМ «Архивировать».
                     Assert.NotNull(archiveSingleMenuItem.Command);
