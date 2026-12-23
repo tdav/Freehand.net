@@ -134,6 +134,12 @@ public sealed class FreehandHarnessOptions
     /// <summary>Дополнительные инструкции агента (например, каталог скиллов).</summary>
     public string? Instructions { get; init; }
 
+    /// <summary>
+    /// В роли рабочего процесса доступны только явно переданные координатором инструменты.
+    /// Бюджет и сжатие ведёт общий шлюз перед каждым запросом модели.
+    /// </summary>
+    public bool IsolatedRole { get; init; }
+
     /// <summary>Окно контекста модели в токенах (включает встроенную компакцию <see cref="HarnessAgent"/> вместе с <see cref="MaxOutputTokens"/>).</summary>
     public int? ContextWindow { get; init; }
 
@@ -229,13 +235,13 @@ public sealed class FreehandHarnessAgent : AIAgent, IDisposable
             options.Reasoning);
 
         var contextProviders = new List<AIContextProvider>();
-        if (options.Hyperlight is { Enabled: true } hyperlight)
+        if (!options.IsolatedRole && options.Hyperlight is { Enabled: true } hyperlight)
         {
             this.hyperlightProvider = new HyperlightCodeActProvider(hyperlight.ToProviderOptions(workdir));
             contextProviders.Add(this.hyperlightProvider);
         }
 
-        if (options.McpSkillClients is { Count: > 0 })
+        if (!options.IsolatedRole && options.McpSkillClients is { Count: > 0 })
         {
             var skillsBuilder = new AgentSkillsProviderBuilder();
             foreach (var mcpClient in options.McpSkillClients)
@@ -246,24 +252,31 @@ public sealed class FreehandHarnessAgent : AIAgent, IDisposable
             contextProviders.Add(skillsBuilder.Build());
         }
 
-        var autoApprovalRules = new List<Func<ToolAutoApprovalRuleContext, ValueTask<bool>>>
-        {
-            FileAccessProvider.ReadOnlyToolsAutoApprovalRule,
-        };
-        if (options.AutoApproveAllTools)
-        {
-            autoApprovalRules.Add(_ => ValueTask.FromResult(true));
-        }
-
         var tools = new List<AITool>();
         if (options.AdditionalTools is { Count: > 0 })
         {
             tools.AddRange(options.AdditionalTools);
         }
 
-        var effectiveInstructions = string.IsNullOrWhiteSpace(options.Instructions)
-            ? SkillRegistry.CapabilityExpansionPrompt
-            : SkillRegistry.CapabilityExpansionPrompt + "\n\n" + options.Instructions.Trim();
+        var autoApprovalRules = new List<Func<ToolAutoApprovalRuleContext, ValueTask<bool>>>();
+        var effectiveInstructions = options.Instructions?.Trim();
+        if (options.IsolatedRole)
+        {
+            var allowed = tools.Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
+            autoApprovalRules.Add(context => ValueTask.FromResult(allowed.Contains(context.FunctionCallContent.Name)));
+        }
+        else
+        {
+            autoApprovalRules.Add(FileAccessProvider.ReadOnlyToolsAutoApprovalRule);
+            if (options.AutoApproveAllTools)
+            {
+                autoApprovalRules.Add(_ => ValueTask.FromResult(true));
+            }
+
+            effectiveInstructions = string.IsNullOrWhiteSpace(effectiveInstructions)
+                ? SkillRegistry.CapabilityExpansionPrompt
+                : SkillRegistry.CapabilityExpansionPrompt + "\n\n" + effectiveInstructions;
+        }
 
         var chatOptions = new ChatOptions
         {
@@ -290,14 +303,15 @@ public sealed class FreehandHarnessAgent : AIAgent, IDisposable
                 : "Агент Microsoft.Agents.AI.Harness с компакцией контекста, файловыми инструментами и подтверждением вызовов.",
             MaxContextWindowTokens = compactionWindow,
             MaxOutputTokens = compactionOutput ?? options.MaxOutputTokens,
-            DisableCompaction = compactionWindow is null,
+            HarnessInstructions = options.IsolatedRole ? string.Empty : null,
+            DisableCompaction = options.IsolatedRole || compactionWindow is null,
             MaximumIterationsPerRequest = options.MaximumIterationsPerRequest,
-            FileAccessStore = options.EnableFileAccess ? new FileSystemAgentFileStore(workdir) : null,
-            DisableFileMemory = !options.EnableFileMemory,
-            DisableTodoProvider = !options.EnableTodoProvider,
-            DisableAgentModeProvider = !options.EnableAgentModeProvider,
+            FileAccessStore = !options.IsolatedRole && options.EnableFileAccess ? new FileSystemAgentFileStore(workdir) : null,
+            DisableFileMemory = options.IsolatedRole || !options.EnableFileMemory,
+            DisableTodoProvider = options.IsolatedRole || !options.EnableTodoProvider,
+            DisableAgentModeProvider = options.IsolatedRole || !options.EnableAgentModeProvider,
             DisableAgentSkillsProvider = true,
-            DisableWebSearch = !options.EnableWebSearch,
+            DisableWebSearch = options.IsolatedRole || !options.EnableWebSearch,
             DisableOpenTelemetry = !options.EnableOpenTelemetry,
             ToolApprovalAgentOptions = new ToolApprovalAgentOptions
             {

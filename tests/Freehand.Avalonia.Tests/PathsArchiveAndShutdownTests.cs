@@ -516,6 +516,7 @@ public sealed class PathsArchiveAndShutdownTests
                 """
                 {
                   "Freehand": {
+                    "Workflow": { "Enabled": false },
                     "Provider": "local",
                     "Model": "qwen-test",
                     "Providers": {

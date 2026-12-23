@@ -14,6 +14,8 @@ namespace Freehand.Agents.Host;
 /// <param name="approvalHandler">Обработчик подтверждений <see cref="ToolApprovalRequestContent"/> для <c>HarnessAgent</c>; если <see langword="null"/> — применяется <paramref name="autoApproveTools"/>.</param>
 /// <param name="autoApproveTools">Автоматически одобрять запросы инструментов, если <paramref name="approvalHandler"/> не задан.</param>
 /// <param name="afterTask">Действие после каждой задачи, в том числе прерванной (синхронизация с Valkey).</param>
+/// <param name="workflow">Интерактивный процесс. Одиночная задача его не вызывает.</param>
+/// <param name="skills">Реестр явных команд навыков линейной консоли.</param>
 public sealed class Conversation(
     AIAgent agent,
     AgentSession session,
@@ -21,7 +23,9 @@ public sealed class Conversation(
     string? sessionFile,
     Func<ToolApprovalRequestContent, bool>? approvalHandler = null,
     bool autoApproveTools = false,
-    Func<Task>? afterTask = null)
+    Func<Task>? afterTask = null,
+    WorkflowConsole? workflow = null,
+    SkillRegistry? skills = null)
 {
     private readonly Lock gate = new();
     private CancellationTokenSource? running;
@@ -45,17 +49,74 @@ public sealed class Conversation(
     /// <returns>Код выхода программы.</returns>
     public async Task<int> RunDialogAsync(TextReader input, TextWriter output)
     {
+        workflow?.Restore(output.WriteLine);
         while (true)
         {
             output.Write("> ");
             var line = await input.ReadLineAsync();
-            if (line is null || line.Trim() is "exit" or "/exit" or "quit")
+            if (line is null || line.Trim() is "exit" or "/exit" or "quit" or "/quit")
             {
                 return 0;
             }
 
             if (!string.IsNullOrWhiteSpace(line))
             {
+                var trimmed = line.Trim();
+                if (workflow?.Handles(trimmed) == true)
+                {
+                    using var cts = new CancellationTokenSource();
+                    lock (this.gate)
+                    {
+                        this.running = cts;
+                    }
+
+                    try
+                    {
+                        await workflow.SendAsync(trimmed, output.WriteLine, cts.Token);
+                    }
+                    finally
+                    {
+                        lock (this.gate)
+                        {
+                            this.running = null;
+                        }
+                    }
+
+                    continue;
+                }
+
+                if (workflow is not null && trimmed.StartsWith('/'))
+                {
+                    if (trimmed.Equals("/help", StringComparison.OrdinalIgnoreCase))
+                    {
+                        output.WriteLine(WorkflowConsole.Help);
+                        output.WriteLine("/skills — список навыков · /skill <имя> [задача] — запуск · /exit — выход");
+                        continue;
+                    }
+
+                    if (trimmed.Equals("/skills", StringComparison.OrdinalIgnoreCase))
+                    {
+                        output.WriteLine(skills is { Skills.Count: > 0 }
+                            ? string.Join("\n", skills.Skills.Select(s => $"/{s.Name} — {s.Description}"))
+                            : "Скиллы не найдены.");
+                        continue;
+                    }
+
+                    var command = trimmed[1..].Split(' ', 2, StringSplitOptions.TrimEntries);
+                    if (command[0].Equals("skill", StringComparison.OrdinalIgnoreCase))
+                    {
+                        command = (command.ElementAtOrDefault(1) ?? string.Empty).Split(' ', 2, StringSplitOptions.TrimEntries);
+                    }
+
+                    if (skills is null || !skills.TryGet(command[0], out var skill) || skill is null)
+                    {
+                        output.WriteLine("Неизвестная команда или навык. Введите /help.");
+                        continue;
+                    }
+
+                    line = $"Используй скилл «{skill.Name}» (каталог: {skill.Directory}):\n\n{SkillRegistry.ReadBody(skill)}\n\n{command.ElementAtOrDefault(1)}";
+                }
+
                 // Ответ модели человек уже видит в журнале; повторить его нужно, только если журнал такое не пишет.
                 await this.RunTaskAsync(line, journal.ShowsInformation ? null : output);
             }

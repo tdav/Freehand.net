@@ -23,11 +23,14 @@
     <!-- Две панели с зазором pane-gap: 4 -->
     <Grid Grid.Row="1" ColumnDefinitions="256,*" ColumnSpacing="4">
       <Border Classes="pane">
-        <Grid RowDefinitions="Auto,*">
+        <Grid RowDefinitions="Auto,Auto,*">
           <Border Classes="raised-bar">
             <TextBlock Text="Сессии" Classes="caption" VerticalAlignment="Center" />
           </Border>
-          <ListBox Grid.Row="1"
+          <Button Grid.Row="1" Content="Открыть задачи проекта" Command="{Binding OpenTasksCommand}"
+                  IsVisible="{Binding WorkflowEnabled}" Margin="6" HorizontalAlignment="Stretch"
+                  ToolTip.Tip="Перейти в чат и выбрать задачу для продолжения" />
+          <ListBox Grid.Row="2"
                    ItemsSource="{Binding Sessions}"
                    SelectedItem="{Binding SelectedSession, Mode=TwoWay}">
             <ListBox.ItemTemplate>

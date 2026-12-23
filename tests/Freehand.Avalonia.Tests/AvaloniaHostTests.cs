@@ -536,7 +536,414 @@ public sealed class AvaloniaHostTests
         Assert.True(ok);
     }
 
-    private static async Task<MainWindowViewModel> CreateInitializedViewModelAsync(TestWorkspace ws, ScriptedChatClient client)
+    [Fact]
+    public async Task Workflow_ShowsOneActiveCard_OpensBuilderAndRestoresTaskWithoutReplayingModel()
+    {
+        var ok = await Session.Dispatch(
+            async () =>
+            {
+                using var ws = new TestWorkspace(workflowEnabled: true);
+                var client = new ScriptedChatClient();
+                client.EnqueueReply("Сохранить текущий вопрос при закрытии окна. Проверка — повторно открыть чат.");
+                await using var vm = await CreateInitializedViewModelAsync(ws, client);
+                vm.Chat.PlayCompletionBeep = false;
+                var window = new MainWindow { DataContext = vm, Width = 1200, Height = 750 };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+
+                void Capture(string name)
+                {
+                    if (Environment.GetEnvironmentVariable("FREEHAND_UI_RENDER_DIR") is not { Length: > 0 } dir)
+                    {
+                        return;
+                    }
+
+                    window.UpdateLayout();
+                    using var frame = window.CaptureRenderedFrame();
+                    Assert.NotNull(frame);
+                    Directory.CreateDirectory(dir);
+                    frame.Save(Path.Combine(dir, name + ".png"), PngBitmapEncoderOptions.Default);
+                }
+
+                Assert.Contains(vm.Chat.Messages, m => m.Body.Contains("9 этапов в Harness") && m.Body.Contains("/skill-builder"));
+
+                await vm.Chat.SubmitPromptAsync("Восстановить вопрос после закрытия окна.");
+                Dispatcher.UIThread.RunJobs();
+                var first = Assert.IsType<WorkflowCard>(vm.Chat.CurrentWorkflow);
+                Assert.True(first.IsActive);
+                Assert.Contains("Сохранить текущий вопрос", first.Text);
+                Assert.DoesNotContain("/approve", first.Text);
+                Assert.DoesNotContain("/return", first.Text);
+                Capture("workflow-plan");
+                Assert.False(vm.Chat.IsBusy);
+                Assert.True(vm.Chat.SendCommand.CanExecute(null));
+                Assert.Equal(7, vm.NavigationItems.Count);
+                var approve = Assert.Single(first.Actions, a => a.Command == "/approve");
+                var returnAction = Assert.Single(first.Actions, a => a.Command.Trim() == "/return");
+                await returnAction.Invoke.ExecuteAsync(null);
+                Assert.True(first.ShowComment);
+                Assert.False(first.ReturnCommand.CanExecute(null));
+                first.Comment = "Уточните условия сохранения.";
+                Assert.True(first.ReturnCommand.CanExecute(null));
+                first.CancelCommentCommand.Execute(null);
+                Assert.False(first.ShowComment);
+                var requestCount = client.Requests.Count;
+                Assert.True(requestCount > 0);
+
+                vm.SelectSection(DrawerSection.Skills);
+                Dispatcher.UIThread.RunJobs();
+                var view = Assert.Single(window.GetVisualDescendants().OfType<SkillsView>());
+                Assert.True(view.FindControl<Button>("SkillBuilderButton")!.IsEffectivelyVisible);
+                Capture("workflow-skills");
+                await vm.Skills.OpenBuilderCommand.ExecuteAsync(null);
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(DrawerSection.Chat, vm.SelectedNavItem.Section);
+                Assert.True(vm.Chat.CurrentWorkflow!.Snapshot.IsBuilder);
+                Assert.DoesNotContain("/cancel", vm.Chat.CurrentWorkflow.Text);
+                Capture("workflow-builder");
+                Assert.False(first.IsActive);
+                Assert.False(approve.Invoke.CanExecute(null));
+                await approve.Invoke.ExecuteAsync(null);
+                Assert.True(vm.Chat.CurrentWorkflow.Snapshot.IsBuilder);
+                var create = Assert.Single(vm.Chat.CurrentWorkflow.Actions, a => a.Command == "новое");
+                await create.Invoke.ExecuteAsync(null);
+                Assert.DoesNotContain("/edit", vm.Chat.CurrentWorkflow!.Text);
+                Assert.DoesNotContain("/cancel", vm.Chat.CurrentWorkflow.Text);
+                var close = Assert.Single(vm.Chat.CurrentWorkflow.Actions, a => a.Command == "/cancel");
+                await close.Invoke.ExecuteAsync(null);
+                vm.Chat.RestoreWorkflow();
+                vm.Chat.RestoreWorkflow();
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(first.Snapshot.RequestId, vm.Chat.CurrentWorkflow!.Snapshot.RequestId);
+                Assert.Single(vm.Chat.Messages, item => item.Workflow?.IsActive == true);
+                Assert.Equal(requestCount, client.Requests.Count);
+                var chat = Assert.Single(window.GetVisualDescendants().OfType<ChatView>());
+                Assert.True(chat.FindControl<TextBox>("PromptInputBox")!.IsFocused);
+                await vm.SwitchWorkingDirectoryAsync(ws.AltWorkdir);
+                Assert.Null(vm.Chat.CurrentWorkflow);
+                await vm.SwitchWorkingDirectoryAsync(ws.Workdir);
+                Assert.Equal(first.Snapshot.RequestId, vm.Chat.CurrentWorkflow!.Snapshot.RequestId);
+                Assert.Equal(requestCount, client.Requests.Count);
+                window.Close();
+                return true;
+            },
+            TestContext.Current.CancellationToken);
+
+        Assert.True(ok);
+    }
+
+    [Fact]
+    public async Task Interview_EditPreviousAnswer_PreservesDraftAndAdvancesOnPlainReply()
+    {
+        var ok = await Session.Dispatch(
+            async () =>
+            {
+                using var ws = new TestWorkspace(workflowEnabled: true);
+                var client = new ScriptedChatClient();
+                client.EnqueueReply("Уточнить платформу и действия игрока.");
+                client.EnqueueReply("""{"next":"platform","questions":[{"key":"platform","text":"Где запускать игру?"}]}""");
+                client.EnqueueReply("""{"next":"gameplay","text":"Какие действия нужны игроку?"}""");
+                client.EnqueueReply("""{"next":"acceptance"}""");
+                client.EnqueueReply("""{"next":"acceptance"}""");
+                await using var vm = await CreateInitializedViewModelAsync(ws, client);
+                vm.Chat.PlayCompletionBeep = false;
+                var window = new MainWindow { DataContext = vm, Width = 900, Height = 620 };
+                window.Show();
+                await vm.Chat.SubmitPromptAsync("Создай игру про клетки");
+                await vm.Chat.RunWorkflowAsync("/approve");
+                await vm.Chat.SubmitPromptAsync("Веб-версия");
+                Assert.Contains("[gameplay]", vm.Chat.CurrentWorkflow!.Text);
+                await vm.Chat.SubmitPromptAsync("Выбор предоставляю тебе. Нужны макроорганизмы.");
+                var card = Assert.IsType<WorkflowCard>(vm.Chat.CurrentWorkflow);
+                Assert.Contains("[acceptance]", card.Text);
+                const string draft = "Две клетки образуют макроорганизм";
+                vm.Chat.InputText = draft;
+                Dispatcher.UIThread.RunJobs();
+                var edit = Assert.Single(window.GetVisualDescendants().OfType<Button>(),
+                    b => b.IsEffectivelyVisible && b.DataContext is WorkflowAction { Command: "/edit " });
+                edit.Focus();
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "Enter");
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(draft, vm.Chat.InputText);
+                var picker = Assert.Single(window.GetVisualDescendants().OfType<ComboBox>(),
+                    b => b.DataContext == card && b.IsEffectivelyVisible);
+                var input = Assert.Single(window.GetVisualDescendants().OfType<TextBox>(),
+                    b => b.DataContext == card && b.IsEffectivelyVisible);
+                Assert.True(input.IsFocused);
+                var answers = card.Snapshot.EditableAnswers!;
+                picker.SelectedIndex = answers.ToList().FindIndex(a => a.Key == "gameplay");
+                Assert.StartsWith("Выбор предоставляю", input.Text);
+                picker.SelectedIndex = answers.ToList().FindIndex(a => a.Key == "platform");
+                Assert.Equal("Веб-версия", input.Text);
+                input.Text = "Отменённое изменение";
+                card.CancelEditCommand.Execute(null);
+                Assert.Equal(draft, vm.Chat.InputText);
+                await Assert.Single(card.Actions, a => a.Command == "/edit ").Invoke.ExecuteAsync(null);
+                picker.SelectedIndex = answers.ToList().FindIndex(a => a.Key == "platform");
+                Assert.Equal("Веб-версия", input.Text);
+                Assert.False(card.SaveAnswerCommand.CanExecute(null));
+                input.Text = " ";
+                Assert.False(card.SaveAnswerCommand.CanExecute(null));
+                input.Text = "На компьютере";
+                Assert.True(card.SaveAnswerCommand.CanExecute(null));
+                if (Environment.GetEnvironmentVariable("FREEHAND_UI_RENDER_DIR") is { Length: > 0 } dir)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                    using var frame = window.CaptureRenderedFrame();
+                    Assert.NotNull(frame);
+                    Directory.CreateDirectory(dir);
+                    frame.Save(Path.Combine(dir, "workflow-edit-answer.png"), PngBitmapEncoderOptions.Default);
+                }
+
+                await card.SaveAnswerCommand.ExecuteAsync(null);
+                Assert.False(card.IsActive);
+                Assert.False(card.SaveAnswerCommand.CanExecute(null));
+                await card.SaveAnswerCommand.ExecuteAsync(null);
+                Assert.Equal(draft, vm.Chat.InputText);
+                Assert.DoesNotContain(vm.Chat.Messages, m => m.IsUser && m.Body.Contains("/edit"));
+                Assert.Contains("[acceptance]", vm.Chat.CurrentWorkflow!.Text);
+                await vm.Chat.SendCommand.ExecuteAsync(null);
+                var summary = vm.Chat.CurrentWorkflow!.Text;
+                Assert.Contains("Решения интервью", summary);
+                Assert.Contains("На компьютере", summary);
+                Assert.Contains("Выбор предоставляю", summary);
+                Assert.Contains(draft, summary);
+                Assert.DoesNotContain("Отменённое изменение", summary);
+                window.Close();
+                return true;
+            },
+            TestContext.Current.CancellationToken);
+
+        Assert.True(ok);
+    }
+
+    [Fact]
+    public async Task Workflow_LongDecision_RendersInBothThemesAndCompactWindow_WithKeyboardActions()
+    {
+        var ok = await Session.Dispatch(
+            async () =>
+            {
+                using var ws = new TestWorkspace(workflowEnabled: true);
+                await using var vm = await CreateInitializedViewModelAsync(ws, new ScriptedChatClient());
+                var window = new MainWindow { DataContext = vm };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                var document = string.Join("\n", Enumerable.Range(1, 120).Select(i =>
+                    $"Требование {i}. После перезапуска сохраняются ответы и номер текущего вопроса."));
+                var snapshot = new WorkflowSnapshot("run-a", "ask-a", "Проверка спецификации", "Верификатор", document,
+                    [new("Утвердить", "/approve"), new("Вернуть автору", "/return "), new("Остановить", "/stop")],
+                    StageNumber: 5);
+                var decisions = new List<string>();
+                var card = new WorkflowCard(snapshot, input =>
+                {
+                    decisions.Add(input);
+                    return Task.CompletedTask;
+                });
+                vm.Chat.Messages.Add(new ChatMessageItem(ChatMessageKind.Workflow, snapshot.Stage, document) { Workflow = card });
+                var renderDir = Environment.GetEnvironmentVariable("FREEHAND_UI_RENDER_DIR");
+                foreach (var mode in new[] { ThemeMode.Light, ThemeMode.Dark })
+                {
+                    vm.SetThemeMode(mode);
+                    foreach (var size in new[] { (1200, 750), (640, 400) })
+                    {
+                        window.Width = size.Item1;
+                        window.Height = size.Item2;
+                        vm.IsDrawerOpen = size.Item1 > 760;
+                        Dispatcher.UIThread.RunJobs();
+                        window.UpdateLayout();
+                        var chat = Assert.Single(window.GetVisualDescendants().OfType<ChatView>());
+                        chat.FindControl<ScrollViewer>("MessagesScroll")!.ScrollToEnd();
+                        Dispatcher.UIThread.RunJobs();
+                        window.UpdateLayout();
+                        using var frame = window.CaptureRenderedFrame();
+                        Assert.NotNull(frame);
+                        if (!string.IsNullOrWhiteSpace(renderDir))
+                        {
+                            Directory.CreateDirectory(renderDir);
+                            frame.Save(Path.Combine(renderDir, $"workflow-{mode}-{size.Item1}.png"), PngBitmapEncoderOptions.Default);
+                        }
+
+                        var buttons = chat.GetVisualDescendants().OfType<Button>().Where(b => b.DataContext is WorkflowAction).ToList();
+                        var documentScroll = Assert.Single(chat.GetVisualDescendants().OfType<ScrollViewer>(),
+                            s => s.DataContext == card && s.Classes.Contains("workflow-text"));
+                        Assert.True(documentScroll.Extent.Height > documentScroll.Viewport.Height);
+                        Assert.InRange(documentScroll.TranslatePoint(default, window)!.Value.Y, 1, window.Bounds.Height);
+                        Assert.Equal(3, buttons.Count);
+                        foreach (var button in buttons)
+                        {
+                            Assert.True(button.IsEffectivelyVisible && button.IsEnabled);
+                            var position = button.TranslatePoint(default, window);
+                            Assert.NotNull(position);
+                            Assert.InRange(position.Value.X + button.Bounds.Width, 1, window.Bounds.Width);
+                            Assert.InRange(position.Value.Y + button.Bounds.Height, 1, window.Bounds.Height);
+                        }
+                    }
+                }
+
+                var returnButton = Assert.Single(window.GetVisualDescendants().OfType<Button>(),
+                    b => b.DataContext is WorkflowAction { Command: "/return " });
+                returnButton.Focus();
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "Enter");
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(card.ShowComment);
+                Assert.Equal(3, card.ReturnIndex);
+                Assert.Equal(5, card.ReturnStages.Count);
+                var comment = Assert.Single(window.GetVisualDescendants().OfType<TextBox>(), t => t.Name == "WorkflowComment" && t.DataContext == card);
+                Assert.True(comment.IsFocused);
+                var target = Assert.Single(window.GetVisualDescendants().OfType<ComboBox>(),
+                    t => t.DataContext == card && t.IsEffectivelyVisible);
+                target.SelectedIndex = 1;
+                card.Comment = "Покажите проверку на двух клиентах.";
+                await card.ReturnCommand.ExecuteAsync(null);
+                Assert.Equal(["/return 2 Покажите проверку на двух клиентах."], decisions);
+                window.Close();
+                return true;
+            },
+            TestContext.Current.CancellationToken);
+
+        Assert.True(ok);
+    }
+
+    [Fact]
+    public async Task WorkflowSpeech_OnlyNewQuestionsAreAutomatic_AndHistoryCanReplayWithoutChangingInterview()
+    {
+        var ok = await Session.Dispatch(
+            async () =>
+            {
+                using var ws = new TestWorkspace(workflowEnabled: true);
+                var output = new TestSpeechOutput();
+                var client = new ScriptedChatClient();
+                client.EnqueueReply("План работы над игрой");
+                client.EnqueueReply("""{"next":"gameplay","text":"Какие действия нужны игроку?"}""");
+                client.EnqueueReply("""{"next":"acceptance"}""");
+                await using var vm = await CreateInitializedViewModelAsync(ws, client, output);
+                vm.Chat.PlayCompletionBeep = false;
+                var window = new MainWindow { DataContext = vm, Width = 1100, Height = 760 };
+                window.Show();
+                await vm.Chat.SubmitPromptAsync("Создай игру про клетки");
+                var plan = vm.Chat.Messages.Last(m => m.IsWorkflow);
+                Assert.Empty(output.Calls);
+                await vm.Chat.RunWorkflowAsync("/approve");
+                Dispatcher.UIThread.RunJobs();
+
+                var chat = Assert.Single(window.GetVisualDescendants().OfType<ChatView>());
+                var auto = chat.FindControl<CheckBox>("AutoSpeakQuestionsBox")!;
+                Assert.True(auto.IsEffectivelyVisible && auto.IsChecked == true);
+                Assert.True(chat.FindControl<TextBox>("PromptInputBox")!.IsFocused);
+                var question = vm.Chat.Messages.Last(m => m.IsWorkflow);
+                var call = Assert.Single(output.Calls);
+                Assert.Equal("[gameplay] Какие действия нужны игроку?", call.Text);
+                Assert.False(vm.Chat.IsBusy);
+                vm.Chat.InputText = "Черновик ответа";
+                var requestId = vm.Chat.CurrentWorkflow!.Snapshot.RequestId;
+                Button SpeechButton(ChatMessageItem item) => Assert.Single(chat.GetVisualDescendants().OfType<Button>(),
+                    b => b.Name == "SpeechButton" && b.DataContext == item && b.IsEffectivelyVisible);
+                void PressSpeech(ChatMessageItem item)
+                {
+                    var button = SpeechButton(item);
+                    Assert.True(button.IsEnabled);
+                    button.Focus();
+                    window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "Enter");
+                    Dispatcher.UIThread.RunJobs();
+                }
+
+                Assert.Equal("Остановить звук", SpeechButton(question).Content);
+                if (Environment.GetEnvironmentVariable("FREEHAND_UI_RENDER_DIR") is { Length: > 0 } dir)
+                {
+                    window.UpdateLayout();
+                    using var frame = window.CaptureRenderedFrame();
+                    Assert.NotNull(frame);
+                    Directory.CreateDirectory(dir);
+                    frame.Save(Path.Combine(dir, "workflow-speech.png"), PngBitmapEncoderOptions.Default);
+                }
+
+                PressSpeech(question);
+                Assert.True(call.Token.IsCancellationRequested);
+                Assert.Equal("Озвучить", SpeechButton(question).Content);
+                PressSpeech(question);
+                Assert.Equal(call.Text, output.Calls[1].Text);
+                Assert.False(plan.Workflow!.IsActive);
+                PressSpeech(plan);
+                Assert.True(output.Calls[1].Token.IsCancellationRequested);
+                Assert.StartsWith("План работы над игрой", output.Calls[2].Text);
+                Assert.Equal(plan.Workflow.Snapshot.SpeechText, output.Calls[2].Text);
+                Assert.DoesNotContain("/approve", output.Calls[2].Text);
+                Assert.DoesNotContain("токенов", output.Calls[2].Text);
+                Assert.Equal(requestId, vm.Chat.CurrentWorkflow!.Snapshot.RequestId);
+                Assert.Equal("Черновик ответа", vm.Chat.InputText);
+                vm.Chat.RestoreWorkflow();
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(output.Calls[2].Token.IsCancellationRequested);
+                Assert.Equal(3, output.Calls.Count);
+                auto.IsChecked = false;
+                Assert.False(vm.Chat.AutoSpeakQuestions);
+                await vm.Chat.SendCommand.ExecuteAsync(null);
+                Dispatcher.UIThread.RunJobs();
+                Assert.Contains("[acceptance]", vm.Chat.CurrentWorkflow!.Text);
+                Assert.Equal(3, output.Calls.Count);
+                PressSpeech(vm.Chat.Messages.Last(m => m.IsWorkflow));
+                await vm.Chat.SubmitPromptAsync("Клетки образуют организм");
+                Assert.True(output.Calls[3].Token.IsCancellationRequested);
+                Assert.Equal(4, output.Calls.Count);
+                Assert.Contains("Решения интервью", vm.Chat.CurrentWorkflow!.Text);
+                window.Close();
+                return true;
+            },
+            TestContext.Current.CancellationToken);
+
+        Assert.True(ok);
+    }
+
+    [Fact]
+    public async Task AssistantSpeech_ShowsLocalErrorAllowsRetryAndStopsOnNavigationAndClose()
+    {
+        var ok = await Session.Dispatch(
+            async () =>
+            {
+                using var ws = new TestWorkspace();
+                var output = new TestSpeechOutput { Fail = true };
+                await using var vm = await CreateInitializedViewModelAsync(ws, new ScriptedChatClient(), output);
+                var window = new MainWindow { DataContext = vm, Width = 1000, Height = 750 };
+                window.Show();
+                vm.Chat.LoadSessionTranscript(new ChatSessionRecord("old", "Окно", ws.Root, ws.Workdir, DateTime.Now, DateTime.Now),
+                    [new("user", "Вопрос"), new("assistant", "Ответ", "Скрытые рассуждения")]);
+                Dispatcher.UIThread.RunJobs();
+                Assert.Empty(output.Calls);
+                var message = Assert.Single(vm.Chat.Messages, m => m.IsAssistant);
+                var button = Assert.Single(window.GetVisualDescendants().OfType<Button>(),
+                    b => b.Name == "SpeechButton" && b.IsEffectivelyVisible);
+                Assert.Same(message, button.CommandParameter);
+                button.Command!.Execute(button.CommandParameter);
+                Assert.Equal("Ответ", Assert.Single(output.Calls).Text);
+                Assert.Contains("Устройство недоступно", message.SpeechError);
+                Assert.False(message.IsSpeaking);
+                Assert.DoesNotContain(vm.Chat.Messages, m => m.IsError);
+                output.Fail = false;
+                output.CompleteImmediately = true;
+                vm.Chat.ToggleSpeechCommand.Execute(message);
+                Assert.Null(message.SpeechError);
+                Assert.False(message.IsSpeaking);
+                output.CompleteImmediately = false;
+                vm.Chat.ToggleSpeechCommand.Execute(message);
+                Assert.True(message.IsSpeaking);
+                vm.SelectSection(DrawerSection.Skills);
+                Assert.True(output.Calls[2].Token.IsCancellationRequested);
+                vm.SelectSection(DrawerSection.Chat);
+                Dispatcher.UIThread.RunJobs();
+                vm.Chat.ToggleSpeechCommand.Execute(message);
+                Assert.True(message.IsSpeaking);
+                window.Close();
+                Assert.True(output.Calls[3].Token.IsCancellationRequested);
+                return true;
+            },
+            TestContext.Current.CancellationToken);
+
+        Assert.True(ok);
+    }
+
+    private static async Task<MainWindowViewModel> CreateInitializedViewModelAsync(TestWorkspace ws, ScriptedChatClient client,
+        TestSpeechOutput? speechOutput = null)
     {
         var options = new FreehandStartupOptions
         {
@@ -548,7 +955,8 @@ public sealed class AvaloniaHostTests
             options,
             ws.ConfigDir,
             chatClientFactory: _ => client,
-            enableVoice: false);
+            enableVoice: false,
+            speechOutput: speechOutput);
         await vm.InitializeAsync();
         Assert.False(vm.HasInitializationError);
         Assert.NotNull(vm.Runtime);

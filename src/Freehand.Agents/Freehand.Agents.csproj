@@ -11,6 +11,8 @@
     <PackageReference Include="Microsoft.Agents.AI.Hyperlight" />
     <PackageReference Include="Microsoft.Agents.AI.Mcp" />
     <PackageReference Include="Microsoft.Extensions.AI" />
+    <!-- Microsoft.Agents.AI.Mcp 1.29.0 pulls YamlDotNet 18.1.0 (GHSA-r5w3-c3gf-w53h). -->
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Freehand.Core\Freehand.Core.csproj" />

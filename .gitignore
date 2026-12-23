@@ -6,6 +6,11 @@ TestResults/
 .reference/
 .claude/process/
 .claude/worktrees/
+.freehand/details.db*
+.freehand/workflows/
+.freehand/logs/
+.freehand/sessions/
+.worktrees/
 CLAUDE.local.md
 appsettings.Local.json
 appsettings.local.json

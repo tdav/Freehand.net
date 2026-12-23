@@ -38,6 +38,10 @@ internal class Program
       freehand-agents [параметры]               диалог: задача — строка ввода, разговор общий;
                                                 Ctrl+C прерывает задачу, exit или Ctrl+Z/Ctrl+D — выход
 
+    В интерактивном режиме задачи по умолчанию проходят 9 этапов в Harness.
+    Введите /skill-builder для настройки навыков, /tasks для продолжения задачи или /help для справки.
+    Команда /speak читает вслух последний вопрос или итог. Команда /silence или Ctrl+C прерывает озвучку.
+
     Параметры:
       -p, --prompt <текст>      задача без диалога
           --provider <имя>      подключение из Freehand:Providers (Freehand:Provider)
@@ -442,9 +446,11 @@ internal class Program
         }
 
         var sessionInfo = session is FreehandSession fs ? fs.Directory : "HarnessAgent";
+        var useWorkflow = prompt is null && (plain || !Console.IsInputRedirected) && settings.Workflow.Enabled;
+        var mode = useWorkflow ? "Harness · 9 этапов" : settings.Harness.Enabled ? "Harness" : "Freehand";
         var hyperlightInfo = settings.Hyperlight.Enabled ? $", Hyperlight ({settings.Hyperlight.Backend})" : string.Empty;
         journal.Write(LogEventLevel.Information,
-            $"freehand-agents: режим {(settings.Harness.Enabled ? "Harness" : "Freehand")}{hyperlightInfo}, "
+            $"freehand-agents: режим {mode}{hyperlightInfo}, "
             + $"подключение {selection.Name} ({selection.Provider.Name}), модель {selection.Connection.Model}, "
             + $"лимит контекста {selection.ContextLimit?.ToString(CultureInfo.InvariantCulture) ?? "не задан"}, "
             + $"лимит ответа {selection.OutputLimit?.ToString(CultureInfo.InvariantCulture) ?? "не задан"}, "
@@ -466,6 +472,15 @@ internal class Program
                 $"freehand-agents: модели {selection.Connection.Model} нет в списке Models подключения {selection.Name} — "
                 + "лимиты модели не заданы.");
         }
+
+        // Пакетный -p и обычный конвейер stdin не должны подхватывать чужое ожидание.
+        // Явный --plain сохраняет диалог и при чтении из перенаправленного потока.
+        using var coordinator = useWorkflow
+            ? new WorkflowCoordinator(
+                home, workingDirectory, settings, () => tui?.SelectedModel ?? selection, mcp,
+                session is FreehandSession workflowSession ? Path.GetFileName(workflowSession.Directory) : null)
+            : null;
+        await using var workflow = coordinator is null ? null : new WorkflowConsole(coordinator);
 
         if (useTui)
         {
@@ -510,10 +525,11 @@ internal class Program
                 BuildAdditionalTools,
                 combinedSystemPrompt,
                 voiceSession,
-                afterTask);
+                afterTask,
+                workflow);
             Console.CancelKeyPress += (_, e) =>
             {
-                e.Cancel = tui.CancelCurrent();
+                e.Cancel = workflow?.CancelSpeech() == true || tui.CancelCurrent();
             };
             return await tui.RunAsync();
         }
@@ -524,16 +540,23 @@ internal class Program
             journal,
             sessionFile,
             autoApproveTools: settings.Harness.AutoApproveAllTools,
-            afterTask: afterTask);
+            afterTask: afterTask,
+            workflow: workflow,
+            skills: skills);
         Console.CancelKeyPress += (_, e) =>
         {
             // Ctrl+C во время задачи прерывает её (и идущую команду); в ожидании ввода — завершает программу.
-            e.Cancel = conversation.CancelCurrent();
+            e.Cancel = workflow?.CancelSpeech() == true || conversation.CancelCurrent();
         };
 
         if (prompt is not null)
         {
             return await conversation.RunTaskAsync(prompt, Console.Out);
+        }
+
+        if (workflow is not null)
+        {
+            Console.Error.WriteLine(WorkflowConsole.Introduction);
         }
 
         Console.Error.WriteLine(

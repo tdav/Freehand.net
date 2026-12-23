@@ -292,6 +292,7 @@ public sealed class MarkdownAndCustomMcpTests
                     engineFactoryOverride: _ => new FakeVoiceEngine("проверка голоса успешно"));
 
                 var client = new SimpleScriptedClient("ok");
+                var output = new TestSpeechOutput();
                 var options = new FreehandStartupOptions
                 {
                     WorkingDirectory = ws.Workdir,
@@ -303,7 +304,8 @@ public sealed class MarkdownAndCustomMcpTests
                     ws.ConfigDir,
                     chatClientFactory: _ => client,
                     enableVoice: true,
-                    voiceOverride: fakeVoice);
+                    voiceOverride: fakeVoice,
+                    speechOutput: output);
                 await vm.InitializeAsync();
                 vm.Chat.PlayCompletionBeep = false;
 
@@ -326,6 +328,11 @@ public sealed class MarkdownAndCustomMcpTests
                     chatView.GetVisualDescendants().OfType<Button>(),
                     b => string.Equals(b.Content as string, "Отмена", StringComparison.Ordinal));
 
+                var answer = new ChatMessageItem(ChatMessageKind.Assistant, "Модель", "Нужно ли продолжить?");
+                vm.Chat.Messages.Add(answer);
+                vm.Chat.ToggleSpeechCommand.Execute(answer);
+                Assert.True(answer.IsSpeaking);
+
                 // Нажимаем микрофон — запись запускается, включается класс recording (красный + пульсация 1с) и кнопка остаётся доступной.
                 Assert.True(vm.Chat.ToggleVoiceCommand.CanExecute(null));
                 vm.Chat.ToggleVoiceCommand.Execute(null);
@@ -333,6 +340,8 @@ public sealed class MarkdownAndCustomMcpTests
 
                 Assert.True(vm.Chat.IsRecordingVoice);
                 Assert.True(fakeMic.Started);
+                Assert.True(Assert.Single(output.Calls).Token.IsCancellationRequested);
+                Assert.False(vm.Chat.ToggleSpeechCommand.CanExecute(answer));
                 Assert.Contains("recording", toggleBtn.Classes);
                 Assert.Equal("Стоп", vm.Chat.VoiceButtonLabel);
                 Assert.True(vm.Chat.ToggleVoiceCommand.CanExecute(null));
@@ -473,6 +482,7 @@ public sealed class MarkdownAndCustomMcpTests
                 """
                 {
                   "Freehand": {
+                    "Workflow": { "Enabled": false },
                     "Provider": "local",
                     "Model": "qwen-test",
                     "Providers": {

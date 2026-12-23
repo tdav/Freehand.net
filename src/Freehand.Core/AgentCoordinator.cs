@@ -31,6 +31,9 @@ public sealed class AgentCoordinatorOptions
     /// <summary>Максимальный размер итогового отчёта субагента, возвращаемого в контекст основного агента.</summary>
     public int SubagentResultMaxChars { get; init; } = 8_000;
 
+    /// <summary>Сохранять задание роли целиком и останавливать запрос, не помещающийся после сжатия.</summary>
+    public bool EnforceRoleBudget { get; init; }
+
     /// <summary>Пороги управления бюджетом контекста и компактификации.</summary>
     public ContextBudgetOptions Budget { get; init; } = new();
 }
@@ -593,6 +596,33 @@ public sealed class AgentCoordinator : IDisposable
         Action<IReadOnlyList<ChatMessage>, string>? onContextCompacted,
         Func<IReadOnlyList<AITool>?>? refreshTools) : DelegatingChatClient(inner)
     {
+        private async Task<SemaphoreSlim> EnterEndpointAsync(
+            LlmEndpointProfile profile, MutableFlowState flow, CancellationToken cancellationToken)
+        {
+            var endpointGate = coordinator.GetEndpointGate(profile);
+            lock (coordinator.gate)
+            {
+                flow.State = LlmFlowState.Queued;
+                flow.CompletedAt = null;
+            }
+
+            try
+            {
+                await endpointGate.WaitAsync(cancellationToken);
+                return endpointGate;
+            }
+            catch (OperationCanceledException)
+            {
+                lock (coordinator.gate)
+                {
+                    flow.State = LlmFlowState.Cancelled;
+                    flow.CompletedAt = DateTimeOffset.UtcNow;
+                }
+
+                throw;
+            }
+        }
+
         public override async Task<ChatResponse> GetResponseAsync(
             IEnumerable<ChatMessage> messages,
             ChatOptions? options = null,
@@ -605,14 +635,7 @@ public sealed class AgentCoordinator : IDisposable
 
             var profile = profileProvider();
             var flow = coordinator.GetOrCreateFlow(flowId, agentRole, parentFlowId, profile);
-            var endpointGate = coordinator.GetEndpointGate(profile);
-
-            lock (coordinator.gate)
-            {
-                flow.State = LlmFlowState.Queued;
-            }
-
-            await endpointGate.WaitAsync(cancellationToken);
+            var endpointGate = await this.EnterEndpointAsync(profile, flow, cancellationToken);
             try
             {
                 var sourceList = messages as IReadOnlyList<ChatMessage> ?? [.. messages];
@@ -756,14 +779,7 @@ public sealed class AgentCoordinator : IDisposable
 
             var profile = profileProvider();
             var flow = coordinator.GetOrCreateFlow(flowId, agentRole, parentFlowId, profile);
-            var endpointGate = coordinator.GetEndpointGate(profile);
-
-            lock (coordinator.gate)
-            {
-                flow.State = LlmFlowState.Queued;
-            }
-
-            await endpointGate.WaitAsync(cancellationToken);
+            var endpointGate = await this.EnterEndpointAsync(profile, flow, cancellationToken);
             try
             {
                 var sourceList = messages as IReadOnlyList<ChatMessage> ?? [.. messages];
@@ -952,6 +968,15 @@ public sealed class AgentCoordinator : IDisposable
                 }
             }
 
+            // В новой сессии роли первый запрос содержит текущий шаг, решения и ссылки на материалы.
+            // Убираем его из сжимаемой части истории и учитываем целиком в обязательном бюджете.
+            if (coordinator.options.EnforceRoleBudget && conversationMessages.Count > 0
+                && conversationMessages[0].Role == ChatRole.User)
+            {
+                systemMessages.Add(conversationMessages[0]);
+                conversationMessages.RemoveAt(0);
+            }
+
             var overheadBreakdown = PromptProfiler.Analyze(
                 systemMessages,
                 options,
@@ -963,7 +988,7 @@ public sealed class AgentCoordinator : IDisposable
                 effectiveContextLimit: effectiveLimit,
                 configuredContextLimit: profile.ContextLimit,
                 learnedPrefillLimit: learnedLimit);
-            var nonMessageTokens = overheadBreakdown.SystemPromptTokens + overheadBreakdown.ToolsTokens;
+            var nonMessageTokens = overheadBreakdown.EstimatedTotalTokens;
 
             var prep = coordinator.BudgetManager.PrepareMessages(
                 conversationMessages,
@@ -1026,6 +1051,20 @@ public sealed class AgentCoordinator : IDisposable
                 learnedPrefillLimit: learnedLimit);
 
             coordinator.RecordPromptBreakdown(flow, breakdown, isPostResponse: false);
+            if (coordinator.options.EnforceRoleBudget && effectiveLimit is { } budget && breakdown.EstimatedTotalTokens > budget)
+            {
+                var notice = $"Роль «{agentRole}» приостановлена. Для входа нужно около {breakdown.EstimatedTotalTokens} "
+                    + $"токенов при доступных {budget}. Передайте меньший фрагмент или выберите модель с большим окном.";
+                lock (coordinator.gate)
+                {
+                    flow.State = LlmFlowState.Failed;
+                    flow.LastNotice = notice;
+                    flow.CompletedAt = DateTimeOffset.UtcNow;
+                }
+
+                throw new InvalidOperationException(notice);
+            }
+
             return (finalMessages, breakdown);
         }
     }

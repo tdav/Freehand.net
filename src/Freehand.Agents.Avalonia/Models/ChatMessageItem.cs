@@ -1,5 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Freehand.Agents.Host;
+using Freehand.Core.Workflows;
 
 namespace Freehand.Agents.Avalonia.Models;
 
@@ -32,6 +34,9 @@ public enum ChatMessageKind
 
     /// <summary>Интерактивный запрос подтверждения вызова инструмента.</summary>
     ToolApproval,
+
+    /// <summary>Текущий вопрос или результат этапа. Не является разрешением вызова инструмента.</summary>
+    Workflow,
 }
 
 /// <summary>Элемент ленты диалога с агентом.</summary>
@@ -42,6 +47,8 @@ public sealed class ChatMessageItem : ObservableObject
     private string? meta;
     private bool isError;
     private bool isExpanded;
+    private bool isSpeaking;
+    private string? speechError;
     private bool isApprovalPending;
     private string? approvalDecisionText;
     private TaskCompletionSource<bool>? approvalCompletion;
@@ -83,7 +90,39 @@ public sealed class ChatMessageItem : ObservableObject
     public string Body
     {
         get => this.body;
-        set => this.SetProperty(ref this.body, value);
+        set
+        {
+            if (this.SetProperty(ref this.body, value))
+            {
+                this.OnPropertyChanged(nameof(this.AssistantMarkdown));
+                this.OnPropertyChanged(nameof(this.HasSpeech));
+            }
+        }
+    }
+
+    // Не разбираем длинные документы из карточек и сообщения пользователя
+    // в скрытом контроле ассистента, в частности не запускаем рендеринг диаграмм.
+    public string AssistantMarkdown => this.IsAssistant ? this.Body : string.Empty;
+
+    public string? SpeechText => this.IsAssistant ? this.Body : this.Workflow?.Snapshot.SpeechText;
+    public bool HasSpeech => !string.IsNullOrWhiteSpace(this.SpeechText);
+    public string SpeechLabel => this.IsSpeaking ? "Остановить звук" : "Озвучить";
+    public bool IsSpeaking
+    {
+        get => this.isSpeaking;
+        internal set
+        {
+            if (this.SetProperty(ref this.isSpeaking, value))
+            {
+                this.OnPropertyChanged(nameof(this.SpeechLabel));
+            }
+        }
+    }
+
+    public string? SpeechError
+    {
+        get => this.speechError;
+        internal set => this.SetProperty(ref this.speechError, value);
     }
 
     /// <summary>Дополнительные сведения (exit code, длительность, описание).</summary>
@@ -153,6 +192,8 @@ public sealed class ChatMessageItem : ObservableObject
     public bool IsSystem => this.Kind == ChatMessageKind.System;
     public bool IsErrorKind => this.Kind == ChatMessageKind.Error;
     public bool IsToolApproval => this.Kind == ChatMessageKind.ToolApproval;
+    public WorkflowCard? Workflow { get; init; }
+    public bool IsWorkflow => this.Workflow is not null;
 
     /// <summary>Создаёт карточку запроса подтверждения и возвращает <see cref="Task{TResult}"/> с решением пользователя.</summary>
     public static (ChatMessageItem Item, Task<bool> Decision) CreateApprovalRequest(string toolName, string details)
@@ -181,4 +222,186 @@ public sealed class ChatMessageItem : ObservableObject
         this.ApprovalDecisionText = approved ? "✓ Разрешено пользователем" : "✗ Отклонено пользователем";
         this.approvalCompletion?.TrySetResult(approved);
     }
+}
+
+/// <summary>Действия относятся к конкретной версии вопроса. Прошлые карточки доступны для чтения.</summary>
+public sealed class WorkflowCard : ObservableObject
+{
+    private readonly Func<string, Task> send;
+    private bool active;
+    private bool showComment;
+    private string comment = string.Empty;
+    private int returnIndex;
+    private WorkflowAnswer? selectedAnswer;
+    private string answerText = string.Empty;
+
+    public WorkflowCard(WorkflowSnapshot snapshot, Func<string, Task> send)
+    {
+        this.Snapshot = snapshot;
+        this.send = send;
+        this.active = !snapshot.Completed;
+        this.Actions = snapshot.Options.Select(choice => new WorkflowAction(
+            choice.Label, choice.Command, new AsyncRelayCommand(() => this.ChooseAsync(choice.Command), () => this.IsActive))).ToList();
+        if (snapshot.StageNumber > 0 && this.Actions.Any(a => a.Command.Trim() == "/return"))
+        {
+            this.ReturnStages = Enumerable.Range(1, snapshot.StageNumber)
+                .Select(number => $"{number}. {StagePolicy.At(number).Name}").ToList();
+            this.returnIndex = StagePolicy.At(snapshot.StageNumber).Author - 1;
+        }
+
+        this.ReturnCommand = new AsyncRelayCommand(
+            () => this.CanReturn()
+                ? this.send(this.ReturnStages.Count == 0
+                    ? "/return " + this.Comment.Trim()
+                    : $"/return {this.ReturnIndex + 1} {this.Comment.Trim()}")
+                : Task.CompletedTask,
+            this.CanReturn);
+        this.CancelCommentCommand = new RelayCommand(() => this.ShowComment = false);
+        this.SaveAnswerCommand = new AsyncRelayCommand(
+            () => this.CanSaveAnswer()
+                ? this.send($"/edit {this.SelectedAnswer!.Key} {this.AnswerText.Trim()}")
+                : Task.CompletedTask,
+            this.CanSaveAnswer);
+        this.CancelEditCommand = new RelayCommand(() => this.SelectedAnswer = null);
+    }
+
+    public WorkflowSnapshot Snapshot { get; }
+    public string Text => this.Snapshot.DisplayText ?? this.Snapshot.Text;
+    public string RoleLabel => this.Snapshot.Role switch
+    {
+        "planner" => "Планировщик",
+        "interviewer" => "Интервьюер",
+        "researcher" => "Исследователь",
+        "specifier" => "Автор спецификации",
+        "verifier" => "Проверяющий",
+        "coder" => "Разработчик",
+        "workflow" => "Управление задачами",
+        _ => this.Snapshot.Role,
+    };
+    public IReadOnlyList<WorkflowAction> Actions { get; }
+    public IAsyncRelayCommand ReturnCommand { get; }
+    public IRelayCommand CancelCommentCommand { get; }
+    public IAsyncRelayCommand SaveAnswerCommand { get; }
+    public IRelayCommand CancelEditCommand { get; }
+    public bool ShowAnswerEditor => this.SelectedAnswer is not null;
+    public bool ShowActions => !this.ShowComment && !this.ShowAnswerEditor;
+    public IReadOnlyList<string> ReturnStages { get; } = [];
+    public bool HasReturnStages => this.ReturnStages.Count > 0;
+
+    public int ReturnIndex
+    {
+        get => this.returnIndex;
+        set
+        {
+            if (this.SetProperty(ref this.returnIndex, value))
+            {
+                this.ReturnCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    private bool CanReturn() => this.IsActive && this.ShowComment && !string.IsNullOrWhiteSpace(this.Comment)
+        && (!this.HasReturnStages || (this.ReturnIndex >= 0 && this.ReturnIndex < this.ReturnStages.Count));
+
+    public WorkflowAnswer? SelectedAnswer
+    {
+        get => this.selectedAnswer;
+        set
+        {
+            if (this.SetProperty(ref this.selectedAnswer, value))
+            {
+                this.AnswerText = value?.Value ?? string.Empty;
+                this.OnPropertyChanged(nameof(this.ShowAnswerEditor));
+                this.OnPropertyChanged(nameof(this.ShowActions));
+                this.SaveAnswerCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    public string AnswerText
+    {
+        get => this.answerText;
+        set
+        {
+            if (this.SetProperty(ref this.answerText, value))
+            {
+                this.SaveAnswerCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    private bool CanSaveAnswer() => this.IsActive && this.SelectedAnswer is { } answer
+        && !string.IsNullOrWhiteSpace(this.AnswerText) && this.AnswerText.Trim() != answer.Value;
+
+    public bool IsActive
+    {
+        get => this.active;
+        set
+        {
+            if (this.SetProperty(ref this.active, value))
+            {
+                foreach (var action in this.Actions)
+                {
+                    action.Invoke.NotifyCanExecuteChanged();
+                }
+
+                if (!value) this.SelectedAnswer = null;
+                this.ReturnCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool ShowComment
+    {
+        get => this.showComment;
+        private set
+        {
+            if (this.SetProperty(ref this.showComment, value))
+            {
+                this.OnPropertyChanged(nameof(this.ShowActions));
+                this.ReturnCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    public string Comment
+    {
+        get => this.comment;
+        set
+        {
+            if (this.SetProperty(ref this.comment, value))
+            {
+                this.ReturnCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    private Task ChooseAsync(string command)
+    {
+        if (!this.IsActive || !this.ShowActions)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (command.Trim() == "/edit" && !this.Snapshot.IsBuilder)
+        {
+            this.SelectedAnswer = this.Snapshot.EditableAnswers?.FirstOrDefault();
+            return Task.CompletedTask;
+        }
+
+        if (command.Trim() == "/return")
+        {
+            this.ShowComment = true;
+            return Task.CompletedTask;
+        }
+
+        return this.send(command);
+    }
+}
+
+public sealed record WorkflowAction(string Label, string Command, IAsyncRelayCommand Invoke)
+{
+    public string Hint => this.Command.Trim() == "/edit" ? this.Label : this.Command;
+    public bool IsPrimary => this.Command is "/approve" or "/resume" or "сохранить" or "новое";
+    public bool IsDanger => this.Command == "/stop";
 }

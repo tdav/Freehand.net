@@ -526,6 +526,12 @@ public sealed partial class ContextBudgetManager
         if (candidate >= messages.Count)
         {
             candidate = Math.Max(0, messages.Count - 2);
+            // В длинной цепочке одной роли исходное задание уже вынесено из истории.
+            // Сохраняем целиком последнюю группу ответов вместе с их вызовами.
+            while (candidate > 0 && messages[candidate].Role == ChatRole.Tool)
+            {
+                candidate--;
+            }
         }
 
         // Нельзя начинать хвост с Tool-ответа (у него нет парного FunctionCall перед ним): сдвигаемся вперёд или назад.
