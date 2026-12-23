@@ -48,6 +48,7 @@ public sealed partial class OpenCodeConsole
     private readonly List<string> history = [];
     private readonly Lock cancelGate = new();
     private readonly ConcurrentQueue<string> hookLines = new();
+    private readonly ConcurrentQueue<string> speechLines = new();
 
     private ModelSelection currentSelection;
     private AgentSession session;
@@ -57,6 +58,10 @@ public sealed partial class OpenCodeConsole
     private string activity = "Готов";
     private CancellationTokenSource? runningCts;
     private readonly Func<Task>? afterTask;
+    private readonly WorkflowConsole? workflow;
+    private IReadOnlyList<string> workflowPages = [];
+    private int workflowPage;
+    internal ModelSelection SelectedModel => this.currentSelection;
     private int width;
     private int height;
 
@@ -75,7 +80,8 @@ public sealed partial class OpenCodeConsole
         Func<IReadOnlyList<AIFunction>> toolsProvider,
         string? additionalSystemPrompt,
         VoiceInputSession? voice = null,
-        Func<Task>? afterTask = null)
+        Func<Task>? afterTask = null,
+        WorkflowConsole? workflow = null)
     {
         this.settings = settings;
         this.currentSelection = initialSelection;
@@ -92,6 +98,7 @@ public sealed partial class OpenCodeConsole
         this.additionalSystemPrompt = additionalSystemPrompt;
         this.voice = voice;
         this.afterTask = afterTask;
+        this.workflow = workflow;
     }
 
     /// <summary>
@@ -119,6 +126,8 @@ public sealed partial class OpenCodeConsole
         this.ApplyScrollRegion();
 
         this.WriteBanner();
+        this.workflow?.Restore(this.WriteWorkflow);
+        this.activity = this.workflow?.Displayed?.Stage ?? this.activity;
         this.RenderFooter(string.Empty, 0);
 
         try
@@ -147,6 +156,38 @@ public sealed partial class OpenCodeConsole
                     this.history.Add(trimmed);
                 }
 
+                if (this.workflow?.Handles(trimmed) == true)
+                {
+                    this.WriteTranscript($"{Bold}{Blue}> {trimmed.ReplaceLineEndings(" ↵ ")}{Reset}");
+                    using var cts = new CancellationTokenSource();
+                    lock (this.cancelGate)
+                    {
+                        this.runningCts = cts;
+                    }
+
+                    try
+                    {
+                        var reading = WorkflowConsole.IsSpeechCommand(trimmed);
+                        this.activity = reading ? "Озвучка" : "Выполняю этап…";
+                        this.RenderStatusOnly();
+                        // Фоновая озвучка не пишет прямо в терминал и не сбрасывает страницы отчёта.
+                        await this.workflow.SendAsync(trimmed, reading ? this.speechLines.Enqueue : this.WriteWorkflow, cts.Token);
+                    }
+                    finally
+                    {
+                        lock (this.cancelGate)
+                        {
+                            this.runningCts = null;
+                        }
+
+                        this.activity = this.workflow.Displayed?.Stage ?? "Готов";
+                        this.RenderFooter(string.Empty, 0);
+                    }
+
+                    continue;
+                }
+
+                this.workflowPages = [];
                 if (trimmed.StartsWith('/'))
                 {
                     var handled = await this.HandleSlashCommandAsync(trimmed);
@@ -171,7 +212,7 @@ public sealed partial class OpenCodeConsole
 
     private void WriteBanner()
     {
-        var modeLabel = this.agent is FreehandHarnessAgent ? "Microsoft.Agents.AI.Harness" : "Freehand";
+        var modeLabel = this.workflow is not null || this.agent is FreehandHarnessAgent ? "Microsoft.Agents.AI.Harness" : "Freehand";
         var sandboxLabel = this.settings.Hyperlight.Enabled
             ? $"  {Dim}Hyperlight:{Reset} {Green}{this.settings.Hyperlight.Backend}{Reset}"
             : string.Empty;
@@ -195,6 +236,10 @@ public sealed partial class OpenCodeConsole
             ? $"  {Dim}Голос:{Reset} Alt+D ({this.voice.CurrentModel.Id})"
             : string.Empty;
         this.WriteTranscript($"{Dim}Введите задачу, /help для команд, Alt+D для голосового ввода или Ctrl+P / Ctrl+M для выбора модели.{Reset}");
+        if (this.workflow is not null)
+        {
+            this.WriteTranscript(WorkflowConsole.Introduction);
+        }
         if (!string.IsNullOrEmpty(voiceHint))
         {
             this.WriteTranscript(voiceHint);
@@ -244,10 +289,21 @@ public sealed partial class OpenCodeConsole
         {
             while (true)
             {
+                while (this.speechLines.TryDequeue(out var line)) this.WriteTranscript(line);
                 this.RefreshDimensions();
                 this.RenderFooter(buffer.ToString(), cursor);
 
+                // При отказе движка показываем сообщение и перерисовываем ввод, не ожидая клавиши.
+                while (this.workflow?.IsSpeaking == true && this.speechLines.IsEmpty && !Console.KeyAvailable)
+                    await Task.Delay(50);
+                if (!this.speechLines.IsEmpty) continue;
                 var key = Console.ReadKey(intercept: true);
+                if (this.workflowPages.Count > 1 && key.Key is ConsoleKey.PageUp or ConsoleKey.PageDown)
+                {
+                    ctrlCPrimed = false;
+                    this.ShowWorkflowPage(this.workflowPage + (key.Key == ConsoleKey.PageUp ? -1 : 1));
+                    continue;
+                }
 
                 // Alt+D — локальный голосовой ввод (работает в обеих раскладках RU/EN).
                 if (key.Modifiers.HasFlag(ConsoleModifiers.Alt)
@@ -276,6 +332,13 @@ public sealed partial class OpenCodeConsole
 
                 if (key.Modifiers.HasFlag(ConsoleModifiers.Control) && key.Key == ConsoleKey.C)
                 {
+                    if (this.workflow?.CancelSpeech() == true)
+                    {
+                        ctrlCPrimed = false;
+                        this.WriteTranscript("Озвучка остановлена.");
+                        continue;
+                    }
+
                     if (buffer.Length > 0)
                     {
                         buffer.Clear();
@@ -360,7 +423,7 @@ public sealed partial class OpenCodeConsole
                     var text = buffer.ToString();
                     if (text.StartsWith('/') && !text.Contains(' '))
                     {
-                        var match = SlashCommands
+                        var match = this.AvailableCommands
                             .Concat(this.skills.Skills.Select(s => "/" + s.Name))
                             .FirstOrDefault(c => c.StartsWith(text, StringComparison.OrdinalIgnoreCase));
                         if (match is not null)
@@ -643,6 +706,11 @@ public sealed partial class OpenCodeConsole
         {
             case "/help":
                 this.WriteTranscript($"{Bold}Команды и горячие клавиши:{Reset}");
+                if (this.workflow is not null)
+                {
+                    this.WriteTranscript(WorkflowConsole.Help);
+                    this.WriteTranscript("  PgUp / PgDn — листать длинный отчёт этапа");
+                }
                 this.WriteTranscript($"  {Cyan}Alt+D{Reset}            — голосовой ввод (старт/стоп диктовки; Enter — отправить, Esc — отмена)");
                 this.WriteTranscript($"  {Cyan}/voice [команда]{Reset} — статус голосового ввода, выбор микрофона и ASR-модели");
                 this.WriteTranscript($"  {Cyan}Ctrl+P / Ctrl+M{Reset}  — интерактивное переключение AI-модели");
@@ -828,8 +896,10 @@ public sealed partial class OpenCodeConsole
                 Console.Write("\x1b[2J\x1b[H");
                 this.ApplyScrollRegion();
                 this.WriteBanner();
-                var clearedName = this.session is FreehandSession fsNew ? Path.GetFileName(fsNew.Directory) : "новая";
-                this.WriteTranscript($"{Green}Начата новая сессия: {clearedName}{Reset}");
+                var clearedName = this.session is FreehandSession fsNew ? Path.GetFileName(fsNew.Directory) : null;
+                this.workflow?.ResetSession(clearedName);
+                this.activity = "Готов";
+                this.WriteTranscript($"{Green}Начата новая сессия: {clearedName ?? "новая"}{Reset}");
                 return true;
 
             default:
@@ -1642,6 +1712,25 @@ public sealed partial class OpenCodeConsole
         this.ApplyScrollRegion();
     }
 
+    private void WriteWorkflow(string text)
+    {
+        this.RefreshDimensions();
+        this.workflowPages = WorkflowConsole.Paginate(text, this.width, this.height - 6);
+        this.ShowWorkflowPage(0);
+    }
+
+    private void ShowWorkflowPage(int page)
+    {
+        this.workflowPage = Math.Clamp(page, 0, this.workflowPages.Count - 1);
+        var content = this.workflowPages[this.workflowPage];
+        if (this.workflowPages.Count > 1)
+        {
+            content += $"\n{Dim}PgUp / PgDn · {this.workflowPage + 1}/{this.workflowPages.Count}{Reset}";
+        }
+
+        this.WriteTranscript(content);
+    }
+
     private void WriteTranscript(string text)
     {
         this.RefreshDimensions();
@@ -1660,6 +1749,9 @@ public sealed partial class OpenCodeConsole
         this.RenderStatusOnly();
     }
 
+    private IEnumerable<string> AvailableCommands =>
+        this.workflow is null ? SlashCommands : SlashCommands.Concat(WorkflowConsole.Commands);
+
     private void RenderFooter(string inputText, int cursor)
     {
         var sepRow = Math.Max(1, this.height - 3);
@@ -1674,7 +1766,7 @@ public sealed partial class OpenCodeConsole
         string sepText;
         if (inputText.StartsWith('/') && !inputText.Contains(' '))
         {
-            var matches = SlashCommands
+            var matches = this.AvailableCommands
                 .Concat(this.skills.Skills.Select(s => "/" + s.Name))
                 .Where(c => c.StartsWith(inputText, StringComparison.OrdinalIgnoreCase))
                 .Take(6)

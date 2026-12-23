@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Layout;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Freehand.Agents.Avalonia.Models;
 using Freehand.Agents.Avalonia.ViewModels;
 using Freehand.Agents.Avalonia.Views;
@@ -16,6 +17,69 @@ public sealed class SessionDrawerAndHooksPanelTests
 {
     private static HeadlessUnitTestSession Session =>
         HeadlessUnitTestSession.GetOrStartForAssembly(typeof(SessionDrawerAndHooksPanelTests).Assembly);
+
+    [Fact]
+    public async Task Workflow_ChildSessionsKeepSeparatePendingRequestsAndRestoreFocus()
+    {
+        var ok = await Session.Dispatch(
+            async () =>
+            {
+                using var ws = new TestWorkspace(workflowEnabled: true);
+                var client = new ScriptedChatClient();
+                client.EnqueueReply("План первой задачи.");
+                client.EnqueueReply("План второй задачи.");
+                var options = new FreehandStartupOptions
+                {
+                    WorkingDirectory = ws.Workdir,
+                    NoMcp = true,
+                    NoMemory = true,
+                    NoHooks = true,
+                };
+                await using var vm = new MainWindowViewModel(
+                    options, ws.ConfigDir, chatClientFactory: _ => client, enableVoice: false);
+                await vm.InitializeAsync();
+                var window = new MainWindow { DataContext = vm };
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                try
+                {
+                    var first = vm.Runtime!.CurrentSessionName;
+                    await vm.Chat.SubmitPromptAsync("Первая задача");
+                    var firstCard = Assert.IsType<WorkflowCard>(vm.Chat.CurrentWorkflow);
+                    await vm.NewSessionCommand.ExecuteAsync(null);
+                    Assert.Null(vm.Chat.CurrentWorkflow);
+                    Assert.False(firstCard.IsActive);
+                    var second = vm.Runtime.CurrentSessionName;
+                    await vm.Chat.SubmitPromptAsync("Вторая задача");
+                    var secondCard = Assert.IsType<WorkflowCard>(vm.Chat.CurrentWorkflow);
+                    Assert.NotEqual(firstCard.Snapshot.RunId, secondCard.Snapshot.RunId);
+                    foreach (var (session, card) in new[] { (first, firstCard), (second, secondCard) })
+                    {
+                        await vm.SelectChatSessionCommand.ExecuteAsync(vm.ChatSessions.Single(s => s.SessionId == session));
+                        Dispatcher.UIThread.RunJobs();
+                        Assert.Equal(card.Snapshot.RequestId, vm.Chat.CurrentWorkflow!.Snapshot.RequestId);
+                        Assert.Single(vm.Chat.Messages, m => m.Workflow is { IsActive: true });
+                        var chat = Assert.Single(window.GetVisualDescendants().OfType<ChatView>());
+                        Assert.True(chat.FindControl<TextBox>("PromptInputBox")!.IsFocused);
+                    }
+
+                    var stop = Assert.Single(vm.Chat.CurrentWorkflow!.Actions, a => a.Command == "/stop");
+                    await Task.WhenAll(stop.Invoke.ExecuteAsync(null), stop.Invoke.ExecuteAsync(null));
+                    Assert.Null(vm.Chat.CurrentWorkflow);
+                    Assert.Single(vm.Chat.Messages, m => m.Workflow?.Snapshot.Completed == true);
+                    Assert.Equal(2, client.Requests.Count);
+                }
+                finally
+                {
+                    window.Close();
+                    Dispatcher.UIThread.RunJobs();
+                }
+
+                return true;
+            },
+            TestContext.Current.CancellationToken);
+        Assert.True(ok);
+    }
 
     [Fact]
     public async Task TopBarFolderButton_FormatsTwoLevels_AndSwitchesActiveSessionWorkingDirectory()
@@ -388,6 +452,7 @@ public sealed class SessionDrawerAndHooksPanelTests
                 """
                 {
                   "Freehand": {
+                    "Workflow": { "Enabled": false },
                     "Provider": "local",
                     "Model": "qwen-test",
                     "Providers": {

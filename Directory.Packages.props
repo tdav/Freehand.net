@@ -11,6 +11,7 @@
     <PackageVersion Include="Avalonia.Skia" Version="12.2.1" />
     <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.1" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageVersion Include="Humanizer.Core.ru" Version="3.0.10" />
     <PackageVersion Include="Hyperlight.HyperlightSandbox.Guest.Python" Version="0.8.0" />
     <PackageVersion Include="MathNet.Numerics" Version="5.0.0" />
     <PackageVersion Include="Meziantou.Framework.Graphviz" Version="1.0.6" />
@@ -24,6 +25,7 @@
     <PackageVersion Include="Microsoft.Agents.AI.Harness" Version="1.29.0" />
     <PackageVersion Include="Microsoft.Agents.AI.Hyperlight" Version="1.29.0-preview.261207.1" />
     <PackageVersion Include="Microsoft.Agents.AI.Mcp" Version="1.29.0-alpha.261207.1" />
+    <PackageVersion Include="Microsoft.Agents.AI.Workflows" Version="1.29.0" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.AI" Version="11.1.0" />
     <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="11.1.0" />
@@ -38,5 +40,6 @@
     <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.2" />
     <PackageVersion Include="Serilog.Sinks.File" Version="8.0.0" />
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 </Project>

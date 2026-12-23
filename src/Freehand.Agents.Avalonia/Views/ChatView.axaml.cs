@@ -1,6 +1,9 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Freehand.Agents.Avalonia.Models;
 using Freehand.Agents.Avalonia.ViewModels;
 
 namespace Freehand.Agents.Avalonia.Views;
@@ -14,26 +17,65 @@ public partial class ChatView : UserControl
     public ChatView()
     {
         this.InitializeComponent();
+        this.SizeChanged += (_, e) => this.Classes.Set("short", e.NewSize.Height < 545);
         this.DataContextChanged += this.OnDataContextChanged;
+        this.AttachedToVisualTree += (_, _) => this.Subscribe(this.DataContext as ChatViewModel);
+        this.DetachedFromVisualTree += (_, _) => this.Subscribe(null);
     }
 
     private void OnDataContextChanged(object? sender, EventArgs e)
+        => this.Subscribe(this.DataContext as ChatViewModel);
+
+    private void Subscribe(ChatViewModel? next)
     {
         if (this.subscribedViewModel is not null)
         {
+            if (!ReferenceEquals(this.subscribedViewModel, next)) this.subscribedViewModel.StopSpeech();
             this.subscribedViewModel.ScrollToBottomRequested -= this.ScrollToBottom;
+            this.subscribedViewModel.PromptFocusRequested -= this.FocusPrompt;
         }
 
-        this.subscribedViewModel = this.DataContext as ChatViewModel;
+        this.subscribedViewModel = next;
         if (this.subscribedViewModel is not null)
         {
             this.subscribedViewModel.ScrollToBottomRequested += this.ScrollToBottom;
+            this.subscribedViewModel.PromptFocusRequested += this.FocusPrompt;
+            if (this.subscribedViewModel.CurrentWorkflow is not null)
+            {
+                this.ScrollToBottom();
+                this.FocusPrompt();
+            }
         }
     }
+
+    private void FocusPrompt() => Dispatcher.UIThread.Post(() =>
+    {
+        if (this.subscribedViewModel is not null && this.IsEffectivelyVisible)
+        {
+            this.PromptInputBox.Focus();
+        }
+    }, DispatcherPriority.Background);
 
     private void ScrollToBottom()
     {
         Dispatcher.UIThread.Post(() => this.MessagesScroll?.ScrollToEnd(), DispatcherPriority.Background);
+    }
+
+    private void OnWorkflowAction(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: WorkflowAction action } || action.Command.Trim() is not ("/return" or "/edit"))
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            var input = this.MessagesScroll.GetVisualDescendants().OfType<TextBox>()
+                .FirstOrDefault(box => box.Name is "WorkflowComment" or "WorkflowAnswerInput" &&
+                    box.IsEffectivelyVisible && box.DataContext is WorkflowCard { IsActive: true });
+            input?.Focus();
+            this.MessagesScroll.ScrollToEnd();
+        }, DispatcherPriority.Background);
     }
 
     private void OnPromptKeyDown(object? sender, KeyEventArgs e)

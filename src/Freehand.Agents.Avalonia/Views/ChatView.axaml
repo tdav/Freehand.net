@@ -2,9 +2,33 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Freehand.Agents.Avalonia.ViewModels"
              xmlns:models="using:Freehand.Agents.Avalonia.Models"
+             xmlns:host="using:Freehand.Agents.Host"
              xmlns:controls="using:Freehand.Agents.Avalonia.Controls"
              x:Class="Freehand.Agents.Avalonia.Views.ChatView"
              x:DataType="vm:ChatViewModel">
+
+  <UserControl.Resources>
+    <DataTemplate x:Key="MessageSpeech" x:DataType="models:ChatMessageItem">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"
+            IsVisible="{Binding $parent[UserControl].((vm:ChatViewModel)DataContext).HasSpeechOutput}">
+        <Button Grid.Column="1" x:Name="SpeechButton" Content="{Binding SpeechLabel}" Padding="10,4" MinHeight="28"
+                AutomationProperties.Name="{Binding SpeechLabel}"
+                Command="{Binding $parent[UserControl].((vm:ChatViewModel)DataContext).ToggleSpeechCommand}"
+                CommandParameter="{Binding}" />
+        <TextBlock Text="{Binding SpeechError}" TextWrapping="Wrap" VerticalAlignment="Center"
+                   Foreground="{DynamicResource Swiss.Danger}" />
+      </Grid>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <UserControl.Styles>
+    <Style Selector="ScrollViewer.workflow-text">
+      <Setter Property="MaxHeight" Value="310" />
+    </Style>
+    <Style Selector=".short ScrollViewer.workflow-text">
+      <Setter Property="MaxHeight" Value="92" />
+    </Style>
+  </UserControl.Styles>
 
   <Grid RowDefinitions="*,Auto,Auto,Auto" Background="{DynamicResource Swiss.Workspace}">
 
@@ -52,7 +76,9 @@
                       <TextBlock Text="{Binding Title}" Classes="caption" Foreground="{DynamicResource Swiss.Success}" />
                       <TextBlock Grid.Column="1" Text="{Binding Timestamp}" Classes="data" />
                     </Grid>
-                    <controls:MarkdownMessageView Markdown="{Binding Body}" />
+                    <controls:MarkdownMessageView Markdown="{Binding AssistantMarkdown}" />
+                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MessageSpeech}"
+                                    HorizontalContentAlignment="Stretch" IsVisible="{Binding HasSpeech}" />
                   </StackPanel>
                 </Border>
 
@@ -165,6 +191,86 @@
                   </StackPanel>
                 </Border>
 
+                <!-- Вопрос или решение по показанной версии. Разрешения инструментов отделены от приёмки. -->
+                <Border IsVisible="{Binding IsWorkflow}" Background="{DynamicResource Swiss.Surface}"
+                        BorderBrush="{DynamicResource Swiss.Focus}" BorderThickness="3,1,1,1"
+                        CornerRadius="{DynamicResource Swiss.Radius.RadiusControl}" Padding="12,10">
+                  <StackPanel Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <TextBlock Text="{Binding Title}" Classes="dialog-tab" TextWrapping="Wrap"
+                                 Foreground="{DynamicResource Swiss.Link}" />
+                      <TextBlock Grid.Column="1" Text="{Binding Timestamp}" Classes="data" />
+                    </Grid>
+                    <ContentControl Content="{Binding Workflow}" HorizontalContentAlignment="Stretch">
+                      <ContentControl.ContentTemplate>
+                        <DataTemplate x:DataType="models:WorkflowCard">
+                          <StackPanel Spacing="8">
+                            <TextBlock Text="{Binding RoleLabel}" Classes="caption" TextWrapping="Wrap" />
+                            <ScrollViewer Classes="workflow-text" HorizontalScrollBarVisibility="Disabled" Focusable="True"
+                                          VerticalScrollBarVisibility="Auto">
+                              <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource Swiss.Ink}" />
+                            </ScrollViewer>
+                            <StackPanel IsVisible="{Binding IsActive}" Spacing="6">
+                              <ItemsControl ItemsSource="{Binding Actions}" IsVisible="{Binding ShowActions}">
+                                <ItemsControl.ItemsPanel>
+                                  <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate x:DataType="models:WorkflowAction">
+                                    <Button Margin="0,0,6,6" Padding="10,5"
+                                            Classes.primary="{Binding IsPrimary}" Classes.danger="{Binding IsDanger}"
+                                            Command="{Binding Invoke}" ToolTip.Tip="{Binding Hint}" Click="OnWorkflowAction"
+                                            AutomationProperties.Name="{Binding Label}">
+                                      <TextBlock Text="{Binding Label}" MaxWidth="230" TextWrapping="Wrap" />
+                                    </Button>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                              <StackPanel Spacing="6" IsVisible="{Binding ShowAnswerEditor}">
+                                <TextBlock Text="Какой ответ исправить?" />
+                                <ComboBox ItemsSource="{Binding Snapshot.EditableAnswers}" HorizontalAlignment="Stretch"
+                                          SelectedItem="{Binding SelectedAnswer, Mode=TwoWay}"
+                                          AutomationProperties.Name="Прежний вопрос">
+                                  <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="host:WorkflowAnswer">
+                                      <TextBlock Text="{Binding Question}" TextWrapping="Wrap" />
+                                    </DataTemplate>
+                                  </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <TextBox x:Name="WorkflowAnswerInput" Text="{Binding AnswerText, Mode=TwoWay}"
+                                         PlaceholderText="Введите новый ответ" AutomationProperties.Name="Новый ответ"
+                                         AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="84" />
+                                <WrapPanel>
+                                  <Button Classes="primary" Content="Сохранить ответ" Command="{Binding SaveAnswerCommand}" Margin="0,0,6,0" />
+                                  <Button Content="Отмена" Command="{Binding CancelEditCommand}" />
+                                </WrapPanel>
+                              </StackPanel>
+                              <StackPanel Spacing="6" IsVisible="{Binding ShowComment}">
+                                <Grid IsVisible="{Binding HasReturnStages}" ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                  <TextBlock Text="Вернуть на этап" VerticalAlignment="Center" />
+                                  <ComboBox Grid.Column="1" ItemsSource="{Binding ReturnStages}"
+                                            SelectedIndex="{Binding ReturnIndex, Mode=TwoWay}"
+                                            AutomationProperties.Name="Этап для доработки" HorizontalAlignment="Stretch" />
+                                </Grid>
+                                <TextBox x:Name="WorkflowComment" Text="{Binding Comment, Mode=TwoWay}" PlaceholderText="Что нужно изменить?"
+                                         AutomationProperties.Name="Замечание автору"
+                                         AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="84" />
+                                <WrapPanel>
+                                  <Button Classes="primary" Content="Вернуть с замечанием" Command="{Binding ReturnCommand}" Margin="0,0,6,0" />
+                                  <Button Content="Отмена" Command="{Binding CancelCommentCommand}" />
+                                </WrapPanel>
+                              </StackPanel>
+                            </StackPanel>
+                          </StackPanel>
+                        </DataTemplate>
+                      </ContentControl.ContentTemplate>
+                    </ContentControl>
+                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MessageSpeech}"
+                                    HorizontalContentAlignment="Stretch" IsVisible="{Binding HasSpeech}" />
+                  </StackPanel>
+                </Border>
+
                 <!-- Интерактивное подтверждение инструмента (warning + безопасная кнопка) -->
                 <Border IsVisible="{Binding IsToolApproval}"
                         Background="{DynamicResource Swiss.Surface}"
@@ -253,7 +359,7 @@
             BorderThickness="1"
             Margin="4"
             Padding="12,8">
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+      <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
         <Button Grid.Column="0"
                 x:Name="VoiceToggleButton"
                 Classes="voice-mic"
@@ -303,6 +409,9 @@
                 Command="{Binding SendCommand}"
                 IsVisible="{Binding !IsBusy}"
                 VerticalAlignment="Bottom" />
+        <CheckBox x:Name="AutoSpeakQuestionsBox" Grid.Row="1" Grid.ColumnSpan="4"
+                  Content="Озвучивать новые вопросы" Margin="0,4,0,0"
+                  IsChecked="{Binding AutoSpeakQuestions, Mode=TwoWay}" IsVisible="{Binding ShowAutoSpeechSetting}" />
       </Grid>
     </Border>
   </Grid>

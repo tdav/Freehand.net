@@ -2,9 +2,9 @@
 
 # Freehand.NET
 
-**An OpenCode-inspired terminal coding agent built on .NET 10, `Microsoft.Extensions.AI`, `Microsoft.Agents.AI`, and MCP.**
+**A desktop and terminal coding agent built on .NET 11, `Microsoft.Extensions.AI`, `Microsoft.Agents.AI`, and MCP.**
 
-[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
+[![.NET 11](https://img.shields.io/badge/.NET-11.0-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
 [![CI](https://github.com/tdav/Freehand.net/actions/workflows/ci.yml/badge.svg)](https://github.com/tdav/Freehand.net/actions/workflows/ci.yml)
 [![MCP](https://img.shields.io/badge/MCP-Model%20Context%20Protocol-00A67E)](https://modelcontextprotocol.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -15,7 +15,7 @@
 
 ---
 
-Freehand.NET is a C# / .NET 10 port and evolution of [microsoft/FreeHand](https://github.com/microsoft/FreeHand).
+Freehand.NET is a C# / .NET 11 port and evolution of [microsoft/FreeHand](https://github.com/microsoft/FreeHand).
 It combines the minimalist FreeHand core — **a shell tool, a self-editable `context.json` memory file, and a per-turn token meter** — with an **OpenCode-style terminal UI**, **Model Context Protocol (MCP)**, **Agent Skills (`SKILL.md`)**, **hot model switching**, and **model thinking/reasoning display**.
 
 > [!WARNING]
@@ -51,8 +51,14 @@ flowchart TB
 
     subgraph Agents["Freehand.Agents"]
         FA["FreehandAgent (AIAgent)"]
+        Role["FreehandHarnessAgent (role sessions)"]
         FS["FreehandSession (context.json)"]
     end
+
+    Desktop["Freehand.Agents.Avalonia"] --> Workflow["Freehand.Host · WorkflowCoordinator"]
+    TUI --> Workflow
+    Workflow --> Role
+    Workflow --> Storage["SQLite · Mailbox · input checkpoints"]
 
     subgraph Core["Freehand.Core"]
         Agent["Agent Loop (Shell + Tools + UsageSnapshot + Thinking)"]
@@ -86,7 +92,9 @@ flowchart TB
 | `src/Freehand.Anthropic/` | Anthropic Messages API provider (`IChatClientProvider`) with native reasoning support. |
 | `src/Freehand.Cli/` | Minimal standalone `freehand` CLI directly over `Freehand.Core`. |
 | `src/Freehand.Valkey/` | Optional Valkey store: memory and skills sync, the `kv` subcommand, `ValkeyChatHistoryProvider` for `--harness` (`Microsoft.Agents.AI.Valkey`, `Valkey.Glide`). |
-| `tests/Freehand.Tests/` | xUnit v3 unit test suite (71 tests) using a fake `IChatClient` (no network or API keys required). |
+| `src/Freehand.Host/` | Shared runtime, workflow coordinator, state store and agent mailbox. |
+| `src/Freehand.Agents.Avalonia/` | Desktop chat, stage controls, sessions and skill builder. |
+| `tests/Freehand.Tests/` | xUnit v3 tests including workflow checks using a fake `IChatClient`. |
 
 ---
 
@@ -94,7 +102,7 @@ flowchart TB
 
 ### Prerequisites
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+- [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) as specified in [global.json](global.json)
 - `bash` (Git Bash on Windows) or PowerShell 7 (`pwsh`)
 
 ### Build & Run
@@ -114,6 +122,87 @@ dotnet run --project src/Freehand.Agents.Host -- --provider anthropic --thinking
 # Run a single headless task (activity -> stderr, final answer -> stdout)
 dotnet run --project src/Freehand.Agents.Host -- --provider anthropic -p "Find the largest file in this directory"
 ```
+
+---
+
+## Working in stages
+
+Try the [cell simulation](examples/CellWorld/index.html) locally in Chrome or follow the [nine-stage Desktop walkthrough in Russian](docs/cell-game-walkthrough.ru.md).
+
+Avalonia and interactive `freehand-agents` sessions use the workflow by default. Choose a model with a configured `ContextLimit`, open the project folder and describe the task. Try “Add notifications for new comments.” Use the action buttons on the desktop chat card or enter commands in chat. The TUI and line-based console support the same commands.
+
+```powershell
+dotnet run --project src/Freehand.Agents.Avalonia -- -C .
+dotnet run --project src/Freehand.Agents.Host -- --plain -C .
+```
+
+Review the planner’s skill selection before the first `/approve`. The interviewer asks one question at a time. Enter a free-form answer or comma-separated numbers for a multiple-choice question. To correct an answer, use its bracketed key. For example, `/edit channels только приложение` selects in-app notifications only, removes the email branch and keeps the shared recipients. If your answers change which skills apply, Freehand presents the preliminary plan for another review.
+
+In Desktop, choose **Исправить прежний ответ** to edit an earlier answer without losing your current draft. New questions are read aloud by default. Use **Озвучить** to replay a question or read a result. In the interactive console use `/speak` and `/silence`. Speech runs in the background. On Windows, point `FREEHAND_TTS_MODELS` to a local Supertonic 3 folder containing `onnx/` and `voice_styles/`. Freehand runs inference in-process using Freehand.Tts.dll.
+
+| Stage | Role and output |
+|---|---|
+| 1. Preliminary plan | `planner` identifies the goal and scope and explains the skill selection. |
+| 2. Interview | `interviewer` records current decisions separately from suggestions. |
+| 3. Research | `researcher` seeks three independent sources for important claims and reports the evidence and gaps. |
+| 4. Specification | `specifier` connects decisions to requirements, an implementation approach and acceptance checks. |
+| 5. Specification review | `verifier` identifies missing decisions, conflicts and untestable requirements. |
+| 6. Detailed plan | `planner` describes steps, files, dependencies and checks. |
+| 7. Plan review | `verifier` checks the steps against the specification. |
+| 8. Implementation | Separate `coder` instances can prepare independent changes in parallel. The coordinator checks versions and writes the plan’s text files. |
+| 9. Result review | `verifier` inspects the combined result and reports evidence for each requirement. |
+
+Every transition requires explicit approval. At stage 9, `/approve` accepts the result. The verifier starts a fresh session for each review. Return or retry a failed review when a required check fails or remains unverified. Answering a question, receiving agent mail or allowing a tool leaves stage approval pending.
+
+### Workflow commands
+
+| Action | Command |
+|---|---|
+| Start another task or list tasks for this project | `/new-task <description>`, `/tasks` |
+| Show the current stage and available actions | `/status` or `/workflow` |
+| Inspect a stage document, history, revision or agent mailbox | `/show <stage>`, `/history`, `/history <revision>`, `/mail` |
+| Change the selection during stage 1 | `/include <number>`, `/exclude <number>` |
+| Correct an answer during the interview or its review | `/edit <key> <answer>` |
+| Approve or request a revision | `/approve`, `/return [stage] <feedback>` |
+| Allow or deny the pending tool action | `/allow`, `/deny` |
+| Pause, continue or open a saved task | `/pause`, `/resume`, `/resume <id>` |
+| Retry an interrupted step or stop the task | `/retry`, `/stop` |
+| Open the skill builder or discard its draft | `/skill-builder`, `/cancel` |
+
+### Skill builder
+
+Choose **Скиллы → Конструктор навыков** or enter `/skill-builder`. The builder preserves any pending interview question. The following example adds a profile for Avalonia bug fixes. Enter one line per prompt. The wizard uses Russian labels and accepts the commands below.
+
+```text
+new
+Avalonia forms
+C#
+Avalonia
+MVVM
+2
+all
+How can I reproduce the issue?; What behavior must stay the same?
+Keep state in the view model.
+Preserve keyboard navigation.
+The user can submit the form with the keyboard.
+Fill out the form and press Enter. Expect one submission.
+project
+save
+```
+
+Enter `-` for any language, architecture or task type. Roles accept comma-separated names. Choose `global` instead of `project` to share a profile across projects. Review the generated rules before saving. Use `back` or `/edit language Rust` to revisit an answer. A language change prompts you to reconsider the architecture. The builder menu accepts `edit 1`, `off 1` and `on 1`.
+
+The five base skills ship in the application. Additional profiles live in `<project>/.freehand/directions/<uuid>/<version>/` or `<FREEHAND_HOME>/directions/<uuid>/<version>/`. Each version contains `direction.json`, `tree.json` and `roles/<role>/SKILL.md` for conditions, answers and instructions. Each task keeps its approved versions. Later edits apply to new tasks. The regular `/skills` and `/skill` commands use a separate catalog.
+
+### Recovery and limits
+
+Reopen the same project folder under the same `FREEHAND_HOME` (normally `~/.freehand`). Choose **Сессии → Открыть задачи проекта** in Avalonia or use `/tasks` and `/resume <id>`. If another client has already answered, refresh with `/status`. SQLite stores tasks, revisions and addressed messages in `<FREEHAND_HOME>/details.db`. Pending-input checkpoints live under `<FREEHAND_HOME>/workflows/input/`. Protect both locations as they contain task and document text. An inactive role can read queued messages when it next runs. Waiting for user input uses no model calls.
+
+- Each role runs in Harness mode automatically. Set the model window with `ContextLimit` or `--context-window`. Under `Freehand:Coordinator`, `SoftContextThreshold` and `HardContextThreshold` default to 0.65 and 0.80 for trimming tool output and compacting history. `MaxConcurrentLocalRequests` and `MaxConcurrentCloudRequests` default to one and three concurrent requests respectively.
+- Web research depends on the available built-in search and source-reading tools. Check the report for limits when evidence is sparse.
+- Implementation can create or replace text files. Review the paths before allowing writes. If an external change causes a conflict, compare versions and return the affected step for revision.
+- The supported commands are `dotnet build`, `dotnet test`, `npm test` and `python -m pytest`, without extra arguments. Checks run in a temporary copy under your user account. Only approve execution for projects you trust. `--auto-approve` permits tool actions while stage approvals remain manual.
+- To use ordinary chat, set `Freehand:Workflow:Enabled` to `false` in `appsettings.Local.json` or set `$env:FREEHAND_Workflow__Enabled = 'false'` before starting the app. Restore `true` and restart to access saved tasks. Existing chats remain available. The standalone `freehand` CLI, single-shot `-p` and redirected input without an explicit `--plain` or `--no-tui` bypass the workflow.
 
 ---
 
@@ -201,7 +290,8 @@ Add pricing fields to any model in `Providers.<name>.Models[]` to display live U
 -C, --workdir <dir>         Project folder (default: current)
     --session <file.json>   Load/save serialized session state
     --timeout <sec>         Default shell command timeout (default: 120)
-    --context-window <n>    Override context window size for the meter
+    --context-window <n>    Override the configured model context window
+    --auto-approve          Allow Harness tool actions automatically. Stage decisions remain manual.
     --thinking <level>      Reasoning effort: off, low, medium, high, extrahigh
     --plain, --no-tui       Use classic line-based mode instead of OpenCode TUI
     --no-mcp                Disable MCP server connections
@@ -222,8 +312,7 @@ The system prompt names its full path and tells the model:
 - anything outside the project is changed only at your request — otherwise it ends the turn with a question to you.
   The agent's own memory files and context file are exempt.
 
-This is an agreement stated in the prompt, **not a protection**: the program does not check or block anything, and a
-model can ignore it. With `-p` there is no dialog, so a question from the model ends the task.
+In ordinary shell chat these boundaries are instructions in the prompt. The staged workflow also checks paths and allowed role actions. Verification commands run with your user permissions. With `-p` there is no dialog, so a question from the model ends the task.
 
 ---
 
@@ -494,11 +583,14 @@ var saved = await agent.SerializeSessionAsync(session);
 
 ## Testing
 
-The test suite uses **xUnit v3** on `Microsoft.Testing.Platform` with a deterministic fake `IChatClient` (no network or API keys needed):
+[global.json](global.json) selects Microsoft.Testing.Platform. Run the entire solution or select the xUnit v3 workflow classes with .NET 11.
 
 ```powershell
-dotnet test Freehand.slnx
+dotnet test --solution Freehand.slnx
+dotnet test --project tests/Freehand.Tests --filter-class Freehand.Tests.WorkflowSkillsTests --filter-class Freehand.Tests.WorkflowResumeTests --filter-class Freehand.Tests.WorkflowEndToEndTests
 ```
+
+These classes cover skill selection, branching, resuming a pending question and all nine stages without API keys. To check client switching manually, open the builder during an interview, cancel the draft and reopen the same task in another client. The pending question should remain unchanged.
 
 ---
 

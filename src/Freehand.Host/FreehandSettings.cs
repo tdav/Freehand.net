@@ -496,6 +496,8 @@ public sealed class FreehandSettings
     /// <summary>Координатор агентов, потоки к LLM и защита бюджета контекста (<c>Freehand:Coordinator</c>).</summary>
     public CoordinatorSettings Coordinator { get; set; } = new();
 
+    public WorkflowSettings Workflow { get; set; } = new();
+
     /// <summary>
     /// Читает настройки. Источники по возрастанию приоритета: <c>appsettings.json</c>, <c>appsettings.Local.json</c>,
     /// переменные окружения <c>FREEHAND_*</c>, аргументы командной строки.

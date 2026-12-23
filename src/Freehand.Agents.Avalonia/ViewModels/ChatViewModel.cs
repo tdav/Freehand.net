@@ -10,13 +10,14 @@ using Freehand.Agents;
 using Freehand.Agents.Avalonia.Models;
 using Freehand.Agents.Avalonia.Services;
 using Freehand.Agents.Host;
+using Freehand.Tts.Audio;
 using Freehand.Voice.Models;
 using Microsoft.Extensions.AI;
 
 namespace Freehand.Agents.Avalonia.ViewModels;
 
 /// <summary>ViewModel основного раздела «Чат»: стриминг агента, slash-команды, голос и подтверждения инструментов.</summary>
-public sealed class ChatViewModel : ObservableObject
+public sealed partial class ChatViewModel : ObservableObject
 {
     private static readonly string[] BuiltInSlashCommands =
         ["/help", "/model", "/thinking", "/voice", "/mcp", "/skills", "/skill", "/context", "/details", "/logs", "/archive", "/clear", "/exit"];
@@ -39,9 +40,11 @@ public sealed class ChatViewModel : ObservableObject
     private Task? activeVoiceTask;
 
     /// <summary>Создаёт ViewModel чата.</summary>
-    public ChatViewModel(Action<Action>? dispatchOverride = null)
+    public ChatViewModel(Action<Action>? dispatchOverride = null, ISpeechOutput? speechOutput = null)
     {
         this.dispatch = dispatchOverride ?? (action => Dispatcher.UIThread.Post(action));
+        this.speechOutput = speechOutput;
+        this.ToggleSpeechCommand = new RelayCommand<ChatMessageItem>(this.ToggleSpeech, this.CanSpeak);
         this.SendCommand = new AsyncRelayCommand(this.SendAsync, () => !this.IsBusy && this.runtime is not null);
         this.CancelTaskCommand = new RelayCommand(this.CancelTask, () => this.IsBusy);
         this.ToggleVoiceCommand = new RelayCommand(
@@ -129,6 +132,7 @@ public sealed class ChatViewModel : ObservableObject
         {
             if (this.SetProperty(ref this.isRecordingVoice, value))
             {
+                this.ToggleSpeechCommand.NotifyCanExecuteChanged();
                 this.ToggleVoiceCommand.NotifyCanExecuteChanged();
                 this.OnPropertyChanged(nameof(this.IsVoiceOverlayVisible));
                 this.OnPropertyChanged(nameof(this.VoiceButtonLabel));
@@ -145,6 +149,7 @@ public sealed class ChatViewModel : ObservableObject
         {
             if (this.SetProperty(ref this.isStoppingVoice, value))
             {
+                this.ToggleSpeechCommand.NotifyCanExecuteChanged();
                 this.ToggleVoiceCommand.NotifyCanExecuteChanged();
                 this.OnPropertyChanged(nameof(this.IsVoiceOverlayVisible));
                 this.OnPropertyChanged(nameof(this.VoiceButtonLabel));
@@ -229,6 +234,7 @@ public sealed class ChatViewModel : ObservableObject
     /// <summary>Привязывает активный <see cref="FreehandRuntime"/> и добавляет приветственный баннер.</summary>
     public void AttachRuntime(FreehandRuntime nextRuntime, bool clearMessages = true)
     {
+        this.StopSpeech();
         if (this.IsRecordingVoice || this.voiceStopSignal is not null)
         {
             this.voiceStopSignal?.TrySetResult(true);
@@ -238,6 +244,7 @@ public sealed class ChatViewModel : ObservableObject
         }
 
         this.runtime = nextRuntime;
+        this.OnPropertyChanged(nameof(this.ShowAutoSpeechSetting));
         this.OnPropertyChanged(nameof(this.IsVoiceAvailable));
         this.SendCommand.NotifyCanExecuteChanged();
         this.ToggleVoiceCommand.NotifyCanExecuteChanged();
@@ -249,7 +256,8 @@ public sealed class ChatViewModel : ObservableObject
             this.Messages.Clear();
         }
 
-        var modeLabel = nextRuntime.IsHarnessMode ? "Microsoft.Agents.AI.Harness" : "Freehand";
+        var workflowEnabled = nextRuntime.Settings.Workflow.Enabled;
+        var modeLabel = nextRuntime.IsHarnessMode || workflowEnabled ? "Microsoft.Agents.AI.Harness" : "Freehand";
         var sandboxLabel = nextRuntime.Settings.Hyperlight.Enabled
             ? $" • Hyperlight ({nextRuntime.Settings.Hyperlight.Backend})"
             : string.Empty;
@@ -261,7 +269,8 @@ public sealed class ChatViewModel : ObservableObject
             + $"Проект: {nextRuntime.WorkingDirectory}\n"
             + $"MCP: {nextRuntime.Mcp.ConnectedCount}/{nextRuntime.Mcp.Statuses.Count} серверов ({nextRuntime.Mcp.Tools.Count} инстр.) • Скиллы: {nextRuntime.Skills.Skills.Count} • Сессия: {nextRuntime.CurrentSessionName}"
             + voiceLabel
-            + "\nВведите задачу, /help для команд, Alt+D для голосового ввода или Ctrl+P / Ctrl+M для выбора модели.";
+            + (workflowEnabled ? "\n" + WorkflowConsole.Introduction : "\nВведите задачу, /help для команд.")
+            + "\nAlt+D для голосового ввода или Ctrl+P / Ctrl+M для выбора модели.";
 
         this.AddMessage(new ChatMessageItem(ChatMessageKind.System, "Freehand Desktop", summary));
 
@@ -278,6 +287,8 @@ public sealed class ChatViewModel : ObservableObject
         {
             this.AddMessage(new ChatMessageItem(ChatMessageKind.System, "Уведомление", notice));
         }
+
+        this.RestoreWorkflow();
     }
 
     /// <summary>Добавляет системное уведомление в ленту (например, при переключении модели из другого раздела).</summary>
@@ -292,6 +303,7 @@ public sealed class ChatViewModel : ObservableObject
     /// <summary>Восстанавливает ленту сообщений из <c>context.json</c> выбранной дочерней сессии.</summary>
     public void LoadSessionTranscript(ChatSessionRecord record, IReadOnlyList<StoredChatMessage> messages)
     {
+        this.StopSpeech();
         this.Messages.Clear();
         var modelLabel = this.runtime?.CurrentSelection.Connection.Model ?? "Ассистент";
         var summary = $"Сессия: {record.Title} ({record.SessionId})\n"
@@ -323,6 +335,8 @@ public sealed class ChatViewModel : ObservableObject
                 this.AddMessage(new ChatMessageItem(ChatMessageKind.Assistant, modelLabel, message.Text));
             }
         }
+
+        this.RestoreWorkflow();
     }
 
     /// <summary>Запускает скилл с указанной задачей из раздела «Скиллы» или slash-команды.</summary>
@@ -363,7 +377,11 @@ public sealed class ChatViewModel : ObservableObject
     }
 
     /// <summary>Прерывает текущую задачу агента.</summary>
-    public void CancelTask() => this.runtime?.CancelCurrent();
+    public void CancelTask()
+    {
+        this.workflowCancellation?.Cancel();
+        this.runtime?.CancelCurrent();
+    }
 
     /// <summary>Переход назад по истории введённых команд.</summary>
     public void NavigateHistoryUp()
@@ -415,6 +433,7 @@ public sealed class ChatViewModel : ObservableObject
             return;
         }
 
+        this.StopSpeech();
         var sessionName = await this.runtime.ResetSessionAsync();
         this.Messages.Clear();
         this.AttachRuntime(this.runtime, clearMessages: false);
@@ -436,6 +455,7 @@ public sealed class ChatViewModel : ObservableObject
     /// <summary>Безопасно прерывает незавершённые операции чата (голос, ожидания подтверждения инструментов, текущую задачу) перед выходом.</summary>
     public void PrepareForShutdown()
     {
+        this.SetChatVisible(false);
         if (this.voiceStopSignal is { } stopSignal)
         {
             stopSignal.TrySetCanceled();
@@ -453,7 +473,7 @@ public sealed class ChatViewModel : ObservableObject
             }
         }
 
-        this.runtime?.CancelCurrent();
+        this.CancelTask();
     }
 
     private async Task SendAsync()
@@ -483,6 +503,7 @@ public sealed class ChatViewModel : ObservableObject
             return;
         }
 
+        this.StopSpeech();
         this.InputText = string.Empty;
         this.CaretIndex = 0;
 
@@ -496,6 +517,12 @@ public sealed class ChatViewModel : ObservableObject
         if (trimmed is "exit" or "/exit" or "quit" or "/quit")
         {
             this.ExitRequested?.Invoke();
+            return;
+        }
+
+        if (this.runtime.Settings.Workflow.Enabled && (!trimmed.StartsWith('/') || WorkflowCoordinator.IsCommand(trimmed)))
+        {
+            await this.RunWorkflowAsync(trimmed);
             return;
         }
 
@@ -710,6 +737,7 @@ public sealed class ChatViewModel : ObservableObject
                     + "/voice [status|devices|mic|models|model] — управление голосовым вводом\n"
                     + "/mcp [reload | add <имя> stdio|http ... | remove <имя>] — управление MCP-серверами\n"
                     + "/skills и /skill <имя> [задача] — список и запуск скиллов\n"
+                    + (this.runtime.Settings.Workflow.Enabled ? WorkflowConsole.Help + "\n" : string.Empty)
                     + "/context [compact|tools|flows|reset-limit] — детализация промпта, координатор и компакция\n"
                     + "/details [имя|full|commands|all|history|db] — детализация сессий\n"
                     + "/logs [copy|open] — пути к логам Serilog и последний отчёт об ошибке\n"
@@ -1496,6 +1524,7 @@ public sealed class ChatViewModel : ObservableObject
             return;
         }
 
+        this.StopSpeech();
         this.activeVoiceTask = this.RunVoiceDictationAsync();
     }
 
@@ -1532,6 +1561,7 @@ public sealed class ChatViewModel : ObservableObject
         this.voiceStopSignal = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
+            this.StopSpeech();
             voice.StartDictation();
         }
         catch (Exception ex)
@@ -1649,6 +1679,11 @@ public sealed class ChatViewModel : ObservableObject
         IEnumerable<string> candidates = BuiltInSlashCommands;
         if (this.runtime is not null)
         {
+            if (this.runtime.Settings.Workflow.Enabled)
+            {
+                candidates = candidates.Concat(WorkflowConsole.Commands);
+            }
+
             candidates = candidates.Concat(this.runtime.Skills.Skills.Select(s => "/" + s.Name));
         }
 
@@ -1662,6 +1697,7 @@ public sealed class ChatViewModel : ObservableObject
 
     private void AddMessage(ChatMessageItem item)
     {
+        if (item.IsUser || item.IsAssistant) this.StopSpeech();
         this.Messages.Add(item);
         this.ScrollToBottomRequested?.Invoke();
     }

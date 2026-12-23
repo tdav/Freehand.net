@@ -15,6 +15,7 @@ namespace Freehand.Agents.Avalonia.Views;
 public partial class MainWindow : Window
 {
     private bool initialized;
+    private bool restoreHooksAfterCompact;
 
     private double lastHooksColumnWidth = 320;
 
@@ -45,6 +46,22 @@ public partial class MainWindow : Window
     private void OnWindowSizeChanged(object? sender, SizeChangedEventArgs e)
     {
         var compact = e.NewSize.Width < 760;
+        // На узком экране карточка и ввод должны оставаться читаемыми. Пользователь
+        // по-прежнему может вручную открыть панель хуков кнопкой в заголовке.
+        if (this.DataContext is MainWindowViewModel vm && e.NewSize.Width > 0)
+        {
+            if (compact && (e.PreviousSize.Width >= 760 || e.PreviousSize.Width == 0))
+            {
+                this.restoreHooksAfterCompact = vm.IsHooksPanelOpen;
+                vm.IsHooksPanelOpen = false;
+            }
+            else if (!compact && this.restoreHooksAfterCompact)
+            {
+                vm.IsHooksPanelOpen = true;
+                this.restoreHooksAfterCompact = false;
+            }
+        }
+
         if (this.RootDrawer is not null)
         {
             this.RootDrawer.DisplayMode = compact ? SplitViewDisplayMode.Overlay : SplitViewDisplayMode.CompactInline;

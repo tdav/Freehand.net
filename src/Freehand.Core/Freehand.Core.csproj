@@ -9,5 +9,6 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="prompt.md" LogicalName="Freehand.Core.prompt.md" />
+    <EmbeddedResource Include="RoleSkills/*/SKILL.md" />
   </ItemGroup>
 </Project>

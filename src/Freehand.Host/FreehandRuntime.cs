@@ -431,6 +431,22 @@ public sealed class FreehandRuntime : IAsyncDisposable
     /// <summary>Координатор агентов, потоков к LLM и управления бюджетом контекстов.</summary>
     public AgentCoordinator Coordinator { get; }
 
+    private WorkflowCoordinator? workflow;
+    private bool explicitChat;
+
+    /// <summary>Новые интерактивные задания и возобновление сохранённых ожиданий.</summary>
+    public WorkflowCoordinator Workflow => this.workflow ??= new WorkflowCoordinator(
+        this.HomeDirectory, this.WorkingDirectory, this.Settings, () => this.CurrentSelection, this.Mcp,
+        this.Session is FreehandSession fs ? Path.GetFileName(fs.Directory) : null,
+        this.rawChatClientFactory, restoreProject: !this.explicitChat);
+
+    private void ResetWorkflow(bool explicitSession)
+    {
+        this.workflow?.Dispose();
+        this.workflow = null;
+        this.explicitChat = explicitSession;
+    }
+
     /// <summary>Динамический каталог внешних MCP-инструментов.</summary>
     public DynamicToolCatalog ToolCatalog => this.Coordinator.ToolCatalog;
 
@@ -1138,6 +1154,7 @@ public sealed class FreehandRuntime : IAsyncDisposable
         }
 
         this.Session = await this.Agent.CreateSessionAsync(cancellationToken);
+        this.ResetWorkflow(true);
         this.LastUsage = null;
         this.ApplyAgentConfiguration();
 
@@ -1182,6 +1199,7 @@ public sealed class FreehandRuntime : IAsyncDisposable
         }
 
         this.WorkingDirectory = full;
+        this.ResetWorkflow(false);
         this.Settings.Memory.ResolvePaths(this.HomeDirectory, full);
         this.Skills = SkillRegistry.Discover(full, this.HomeDirectory, this.Settings.SkillDirectories);
         this.combinedSystemPrompt = this.BuildCombinedSystemPrompt();
@@ -1242,6 +1260,7 @@ public sealed class FreehandRuntime : IAsyncDisposable
         }
 
         this.ChatSessions.Touch(record.SessionId, DateTime.Now);
+        this.ResetWorkflow(true);
         return ReadSessionTranscript(record.DirectoryPath);
     }
 
@@ -1252,6 +1271,7 @@ public sealed class FreehandRuntime : IAsyncDisposable
     public async Task<int> ArchiveAllChatSessionsAsync(CancellationToken cancellationToken = default)
     {
         var archivedCount = this.ChatSessions.ArchiveAll(DateTime.Now);
+        this.ResetWorkflow(true);
         this.Session = await this.Agent.CreateSessionAsync(cancellationToken).ConfigureAwait(false);
         this.LastUsage = null;
         this.ApplyAgentConfiguration();
@@ -1273,6 +1293,7 @@ public sealed class FreehandRuntime : IAsyncDisposable
 
         if (string.Equals(record.SessionId, this.CurrentSessionName, StringComparison.OrdinalIgnoreCase))
         {
+            this.ResetWorkflow(true);
             this.Session = await this.Agent.CreateSessionAsync(cancellationToken).ConfigureAwait(false);
             this.LastUsage = null;
             this.ApplyAgentConfiguration();
@@ -1365,6 +1386,7 @@ public sealed class FreehandRuntime : IAsyncDisposable
 
         var opened = fa.OpenSession(sessionDirectory);
         this.Session = opened;
+        this.ResetWorkflow(true);
         this.LastUsage = fa.GetUsage(opened);
         return true;
     }
@@ -1495,6 +1517,7 @@ public sealed class FreehandRuntime : IAsyncDisposable
 
         var previousMcp = this.Mcp;
         this.Mcp = nextMcp;
+        this.ResetWorkflow(this.explicitChat);
         await previousMcp.DisposeAsync();
 
         var exposedExternal = !(this.Settings.Hyperlight.Enabled && this.Settings.Hyperlight.ExposeMcpToolsInSandbox)
@@ -1949,6 +1972,7 @@ public sealed class FreehandRuntime : IAsyncDisposable
 
         FreehandLogging.SetGlobalContextProvider(null);
         this.CancelCurrent();
+        this.workflow?.Dispose();
         this.Coordinator.Dispose();
         this.Voice?.Dispose();
         this.harnessAgent?.Dispose();

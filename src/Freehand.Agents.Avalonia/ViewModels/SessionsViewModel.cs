@@ -58,6 +58,9 @@ public sealed class SessionsViewModel : ObservableObject, IDisposable
     public SessionsViewModel()
     {
         this.RefreshCommand = new RelayCommand(this.Refresh);
+        this.OpenTasksCommand = new AsyncRelayCommand(
+            () => this.OpenTasksHandler?.Invoke() ?? Task.CompletedTask,
+            () => this.WorkflowEnabled && this.CanOpenTasks);
         this.IndexAllCommand = new RelayCommand(this.IndexAllSessions);
         this.LoadHistoryCommand = new RelayCommand(this.LoadHistory);
         this.ResumeSessionCommand = new RelayCommand(this.ResumeSelectedSession, () => this.SelectedSession is { CanResume: true });
@@ -66,6 +69,10 @@ public sealed class SessionsViewModel : ObservableObject, IDisposable
 
     /// <summary>Вызывается, когда пользователь продолжает существующую сессию.</summary>
     public event Action<string>? SessionResumed;
+    public Func<Task>? OpenTasksHandler { get; set; }
+    public IAsyncRelayCommand OpenTasksCommand { get; }
+    public bool WorkflowEnabled => this.runtime?.Settings.Workflow.Enabled == true;
+    internal bool CanOpenTasks { get; set; } = true;
 
     /// <summary>Обработчик архивации всех активных чатов (подключается из <see cref="MainWindowViewModel"/>).</summary>
     public Func<Task<int>>? ArchiveAllChatsHandler { get; set; }
@@ -258,6 +265,8 @@ public sealed class SessionsViewModel : ObservableObject, IDisposable
     public void AttachRuntime(FreehandRuntime nextRuntime)
     {
         this.runtime = nextRuntime;
+        this.OnPropertyChanged(nameof(this.WorkflowEnabled));
+        this.OpenTasksCommand.NotifyCanExecuteChanged();
         this.DatabasePath = nextRuntime.DetailsDatabasePath;
         this.isDarkTheme = Application.Current?.ActualThemeVariant == ThemeVariant.Dark;
         this.ArchiveAllChatsCommand.NotifyCanExecuteChanged();

@@ -91,6 +91,9 @@ public sealed class SkillsViewModel : ObservableObject, IDisposable
             "Папка проекта (.freehand/skills)",
         ];
         this.RefreshCommand = new RelayCommand(this.ReloadAndRefresh);
+        this.OpenBuilderCommand = new AsyncRelayCommand(
+            () => this.OpenBuilderHandler?.Invoke() ?? Task.CompletedTask,
+            () => this.WorkflowEnabled && !this.IsBusyInstaller && this.CanOpenBuilder);
         this.RunSkillInChatCommand = new RelayCommand(this.RunSelectedSkill, () => this.SelectedSkill is not null);
         this.ToggleInstallerCommand = new RelayCommand(() => this.IsInstallerOpen = !this.IsInstallerOpen);
         this.BrowseSkillSourceFolderCommand = new AsyncRelayCommand(this.BrowseSkillSourceFolderAsync, () => !this.IsBusyInstaller);
@@ -102,6 +105,10 @@ public sealed class SkillsViewModel : ObservableObject, IDisposable
 
     /// <summary>Диалог выбора локальной папки со скиллами, подключаемый из <c>MainWindow</c>.</summary>
     public Func<Task<string?>>? PickFolderHandler { get; set; }
+    public Func<Task>? OpenBuilderHandler { get; set; }
+    public IAsyncRelayCommand OpenBuilderCommand { get; }
+    public bool WorkflowEnabled => this.runtime?.Settings.Workflow.Enabled == true;
+    internal bool CanOpenBuilder { get; set; } = true;
 
     /// <summary>Опциональный <see cref="HttpClient"/> для загрузки GitHub-архивов (удобно для тестов).</summary>
     public HttpClient? HttpClientOverride { get; set; }
@@ -292,6 +299,8 @@ public sealed class SkillsViewModel : ObservableObject, IDisposable
     public void AttachRuntime(FreehandRuntime nextRuntime)
     {
         this.runtime = nextRuntime;
+        this.OnPropertyChanged(nameof(this.WorkflowEnabled));
+        this.OpenBuilderCommand.NotifyCanExecuteChanged();
         this.OnPropertyChanged(nameof(this.TargetDirectoryHint));
         this.NotifyInstallerStateChanged();
         this.Refresh();
@@ -502,6 +511,7 @@ public sealed class SkillsViewModel : ObservableObject, IDisposable
 
     private void NotifyInstallerStateChanged()
     {
+        this.OpenBuilderCommand.NotifyCanExecuteChanged();
         this.OnPropertyChanged(nameof(this.IsBusyInstaller));
         this.BrowseSkillSourceFolderCommand.NotifyCanExecuteChanged();
         this.DiscoverSkillsCommand.NotifyCanExecuteChanged();

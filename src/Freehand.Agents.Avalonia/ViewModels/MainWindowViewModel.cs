@@ -8,6 +8,7 @@ using CommunityToolkit.Mvvm.Input;
 using Freehand.Agents.Avalonia.Models;
 using Freehand.Agents.Avalonia.Services;
 using Freehand.Agents.Host;
+using Freehand.Tts.Audio;
 using Freehand.Voice;
 using Microsoft.Extensions.AI;
 
@@ -60,7 +61,8 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
         Func<ModelSelection, IChatClient>? chatClientFactory = null,
         bool enableVoice = true,
         Action<Action>? dispatchOverride = null,
-        VoiceInputSession? voiceOverride = null)
+        VoiceInputSession? voiceOverride = null,
+        ISpeechOutput? speechOutput = null)
     {
         this.startupOptions = startupOptions;
         this.settingsBaseDirectory = settingsBaseDirectory;
@@ -69,7 +71,7 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
         this.voiceOverride = voiceOverride;
         this.dispatch = dispatchOverride ?? (action => Dispatcher.UIThread.Post(action));
 
-        this.Chat = new ChatViewModel(this.dispatch);
+        this.Chat = new ChatViewModel(this.dispatch, speechOutput);
         this.Models = new ModelsViewModel();
         this.Sessions = new SessionsViewModel();
         this.Mcp = new McpViewModel();
@@ -164,6 +166,10 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
                     this.ArchiveChatSessionCommand.NotifyCanExecuteChanged();
                     this.RestoreArchivedChatSessionCommand.NotifyCanExecuteChanged();
                     this.ArchiveAllChatsCommand.NotifyCanExecuteChanged();
+                    this.Skills.CanOpenBuilder = !this.Chat.IsBusy;
+                    this.Skills.OpenBuilderCommand.NotifyCanExecuteChanged();
+                    this.Sessions.CanOpenTasks = !this.Chat.IsBusy;
+                    this.Sessions.OpenTasksCommand.NotifyCanExecuteChanged();
                 });
             }
         };
@@ -202,6 +208,16 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
             _ = this.Chat.RunSkillAsync(name, task);
         };
         this.Skills.SkillsChanged += this.RefreshAllViews;
+        this.Skills.OpenBuilderHandler = () =>
+        {
+            this.SelectSection(DrawerSection.Chat);
+            return this.Chat.RunWorkflowAsync("/skill-builder");
+        };
+        this.Sessions.OpenTasksHandler = () =>
+        {
+            this.SelectSection(DrawerSection.Chat);
+            return this.Chat.RunWorkflowAsync("/tasks");
+        };
 
         this.Voice.VoiceChanged += this.RefreshAllViews;
         this.Environment.ReconfigureHandler = this.ReconfigureAsync;
@@ -713,7 +729,9 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
 
         try
         {
+            this.Chat.StopSpeech();
             await this.runtime.SwitchWorkingDirectoryAsync(directory, cancellationToken);
+            this.Chat.RestoreWorkflow();
             this.Environment.SyncFromRuntime();
             this.RefreshAllViews();
             this.Chat.AppendSystemNotice(
@@ -906,6 +924,7 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
             nav.IsSelected = ReferenceEquals(nav, item);
         }
 
+        this.Chat.SetChatVisible(item.Section == DrawerSection.Chat);
         this.selectedNavItem = item;
         this.OnPropertyChanged(nameof(this.SelectedNavItem));
         this.OnPropertyChanged(nameof(this.ActiveSectionTitle));
@@ -1024,7 +1043,7 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
         this.Mcp.Refresh();
         this.Skills.Refresh();
         this.Voice.Refresh();
-        this.UpdateStatusBar(this.Chat.IsBusy ? this.StatusActivity : "Готов");
+        this.UpdateStatusBar(this.Chat.IsBusy ? this.StatusActivity : this.Chat.ReadyStatus);
 
         var mode = this.runtime.IsHarnessMode ? "Harness" : "Freehand";
         if (this.runtime.Settings.Hyperlight.Enabled)

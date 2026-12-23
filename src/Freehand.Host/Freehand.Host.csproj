@@ -3,7 +3,9 @@
     <RootNamespace>Freehand.Agents.Host</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Freehand.Tests" />
     <PackageReference Include="Microsoft.Agents.AI.Mcp" />
+    <PackageReference Include="Microsoft.Agents.AI.Workflows" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="Microsoft.Extensions.Caching.Memory" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
@@ -17,6 +19,7 @@
     <ProjectReference Include="..\Freehand.Anthropic\Freehand.Anthropic.csproj" />
     <ProjectReference Include="..\Freehand.Mcp\Freehand.Mcp.csproj" />
     <ProjectReference Include="..\Freehand.OpenAI\Freehand.OpenAI.csproj" />
+    <ProjectReference Include="..\Freehand.Tts\Freehand.Tts.csproj" />
     <ProjectReference Include="..\Freehand.Voice\Freehand.Voice.csproj" />
   </ItemGroup>
 </Project>

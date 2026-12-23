@@ -7,6 +7,7 @@ using Freehand.Agents.Avalonia.Services;
 using Freehand.Agents.Avalonia.ViewModels;
 using Freehand.Agents.Avalonia.Views;
 using Freehand.Agents.Host;
+using Freehand.Tts.Audio;
 
 namespace Freehand.Agents.Avalonia;
 
@@ -37,7 +38,8 @@ public partial class App : Application
                     "freehand-desktop");
             };
 
-            var viewModel = new MainWindowViewModel(Program.StartupOptions, AppContext.BaseDirectory);
+            var viewModel = new MainWindowViewModel(Program.StartupOptions, AppContext.BaseDirectory,
+                speechOutput: new SupertonicSpeechOutput());
             var window = new MainWindow { DataContext = viewModel };
             desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
             desktop.MainWindow = window;

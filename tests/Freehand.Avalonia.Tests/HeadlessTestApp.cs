@@ -3,6 +3,7 @@ using System.Text.Json;
 using Avalonia;
 using Avalonia.Headless;
 using Freehand.Agents.Avalonia;
+using Freehand.Tts.Audio;
 using Microsoft.Extensions.AI;
 
 [assembly: AvaloniaTestApplication(typeof(Freehand.Avalonia.Tests.HeadlessTestAppBuilder))]
@@ -27,7 +28,7 @@ internal sealed class TestWorkspace : IDisposable
 {
     private readonly string? previousHome = Environment.GetEnvironmentVariable("FREEHAND_HOME");
 
-    public TestWorkspace()
+    public TestWorkspace(bool workflowEnabled = false)
     {
         this.Root = Directory.CreateTempSubdirectory("freehand-ui-suite-").FullName;
         this.Home = Path.Combine(this.Root, "home");
@@ -41,7 +42,7 @@ internal sealed class TestWorkspace : IDisposable
         Environment.SetEnvironmentVariable("FREEHAND_HOME", this.Home);
 
         // Конфигурация с двумя подключениями и тремя моделями.
-        File.WriteAllText(Path.Combine(this.ConfigDir, "appsettings.json"), """
+        File.WriteAllText(Path.Combine(this.ConfigDir, "appsettings.json"), $$"""
             {
               "Freehand": {
                 "Provider": "local-ai",
@@ -83,6 +84,7 @@ internal sealed class TestWorkspace : IDisposable
                   }
                 },
                 "Hooks": { "Enabled": false },
+                "Workflow": { "Enabled": {{(workflowEnabled ? "true" : "false")}} },
                 "Voice": { "Enabled": false }
               }
             }
@@ -145,6 +147,20 @@ internal sealed class TestWorkspace : IDisposable
         {
             // На Windows дескриптор лога Serilog может закрываться с короткой задержкой.
         }
+    }
+}
+
+internal sealed class TestSpeechOutput : ISpeechOutput
+{
+    public List<(string Text, CancellationToken Token)> Calls { get; } = [];
+    public bool Fail { get; set; }
+    public bool CompleteImmediately { get; set; }
+
+    public Task SpeakAsync(string text, CancellationToken cancellationToken)
+    {
+        this.Calls.Add((text, cancellationToken));
+        if (this.Fail) throw new InvalidOperationException("Устройство недоступно.");
+        return this.CompleteImmediately ? Task.CompletedTask : Task.Delay(Timeout.Infinite, cancellationToken);
     }
 }
 
