@@ -114,6 +114,80 @@ public sealed class AvaloniaHostTests
     }
 
     [Fact]
+    public async Task Startup_AllowsTypingWhileTheClientLoads_AndDefersReports()
+    {
+        await Session.Dispatch(
+            async () =>
+            {
+                using var ws = new TestWorkspace();
+                using var release = new ManualResetEventSlim();
+                var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var timeout = TimeSpan.FromSeconds(10);
+                await using var vm = new MainWindowViewModel(
+                    new FreehandStartupOptions { WorkingDirectory = ws.Workdir, NoMcp = true, NoHooks = true },
+                    ws.ConfigDir,
+                    chatClientFactory: _ =>
+                    {
+                        var onUi = Dispatcher.UIThread.CheckAccess();
+                        started.TrySetResult(onUi);
+                        if (!onUi && !release.Wait(timeout))
+                        {
+                            throw new TimeoutException();
+                        }
+
+                        return new ScriptedChatClient();
+                    },
+                    enableVoice: false);
+                vm.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName == nameof(vm.IsInitializing) && !vm.IsInitializing)
+                    {
+                        ready.TrySetResult();
+                    }
+                };
+
+                var window = new MainWindow { DataContext = vm };
+                try
+                {
+                    window.Show();
+                    Assert.False(await started.Task.WaitAsync(timeout));
+                    Dispatcher.UIThread.RunJobs();
+                    Assert.NotNull(window.CaptureRenderedFrame());
+                    var progress = window.FindControl<ProgressBar>("StartupProgress")!;
+                    Assert.True(progress.IsEffectivelyVisible);
+                    Assert.False(vm.IsHooksPanelOpen);
+                    Assert.False(vm.Chat.SendCommand.CanExecute(null));
+                    var input = window.GetVisualDescendants().OfType<TextBox>().Single(x => x.Name == "PromptInputBox");
+                    input.Focus();
+                    window.KeyTextInput("Мой черновик");
+                    Assert.Equal("Мой черновик", vm.Chat.InputText);
+
+                    release.Set();
+                    await ready.Task.WaitAsync(timeout);
+                    Dispatcher.UIThread.RunJobs();
+                    Assert.Null(vm.InitializationError);
+                    Assert.False(progress.IsVisible);
+                    Assert.True(vm.Chat.SendCommand.CanExecute(null));
+                    Assert.Equal("Мой черновик", vm.Chat.InputText);
+                    Assert.Empty(vm.Sessions.Sessions);
+                    Assert.DoesNotContain(window.GetVisualDescendants().OfType<TextBlock>(),
+                        block => string.Equals(block.Text, "Недавние", StringComparison.OrdinalIgnoreCase));
+                    vm.SelectSection(DrawerSection.Sessions);
+                    Assert.NotEmpty(vm.Sessions.Sessions);
+                }
+                finally
+                {
+                    release.Set();
+                    window.Close();
+                }
+
+                return true;
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
     public async Task Drawer_HasNoChatItem_AndOpensEverySettingsSection()
     {
         var ok = await Session.Dispatch(
@@ -187,7 +261,7 @@ public sealed class AvaloniaHostTests
                 vm.ToggleSettingsCommand.Execute(null);
                 Dispatcher.UIThread.RunJobs();
                 Assert.False(vm.IsSettingsOpen);
-                Assert.True(vm.IsHooksPanelVisible);
+                Assert.False(vm.IsHooksPanelVisible);
                 Assert.Same(vm.Chat, vm.CurrentSectionViewModel);
                 window.Width = 1024;
                 Dispatcher.UIThread.RunJobs();

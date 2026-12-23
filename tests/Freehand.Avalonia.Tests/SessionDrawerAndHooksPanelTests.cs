@@ -252,8 +252,8 @@ public sealed class SessionDrawerAndHooksPanelTests
                     var toggleButton = window.FindControl<Button>("HooksPanelToggleButton");
                     Assert.NotNull(rightPanel);
                     Assert.NotNull(toggleButton);
-                    Assert.True(vm.IsHooksPanelOpen);
-                    Assert.True(rightPanel.IsVisible);
+                    Assert.False(vm.IsHooksPanelOpen);
+                    Assert.False(rightPanel.IsVisible);
                     Assert.True(double.IsPositiveInfinity(rightPanel.MaxWidth));
                     Assert.Equal(HorizontalAlignment.Stretch, rightPanel.HorizontalAlignment);
                     Assert.Equal(VerticalAlignment.Stretch, rightPanel.VerticalAlignment);
@@ -270,6 +270,11 @@ public sealed class SessionDrawerAndHooksPanelTests
 
                     Assert.Equal(3, vm.HooksPanel.TotalCount);
                     Assert.Equal("Хуки (3)", vm.HooksPanel.HeaderBadgeText);
+                    Assert.False(rightPanel.IsVisible);
+                    toggleButton.Command!.Execute(null);
+                    Dispatcher.UIThread.RunJobs();
+                    Assert.True(vm.IsHooksPanelOpen);
+                    Assert.True(rightPanel.IsVisible);
                     Assert.Equal(3, vm.HooksPanel.FilteredHooks.Count);
 
                     // Фильтрация по категории «Инструменты».

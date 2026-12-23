@@ -175,6 +175,7 @@ public sealed class McpManager : IAsyncDisposable
         IReadOnlySet<string>? reservedToolNames = null,
         CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         await this.DisposeClientsAsync();
         this.tools.Clear();
         this.statuses.Clear();
@@ -285,82 +286,42 @@ public sealed class McpManager : IAsyncDisposable
             }
         }
 
-        foreach (var (name, cfg) in this.configs.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase))
+        // Подключения независимы. Публикуем их только после завершения всех попыток,
+        // в порядке имён конфигурации, чтобы медленный сервер не менял имена инструментов.
+        var servers = this.configs.Where(pair => pair.Value.Enabled)
+            .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase).ToArray();
+        var pending = new ServerConnection?[servers.Length];
+        try
         {
-            if (!cfg.Enabled)
-            {
-                continue;
-            }
-
-            var transportKind = DetermineTransport(cfg);
-            if (transportKind is null)
-            {
-                this.statuses.Add(new McpServerStatus(
-                    name, "unknown", false, [], "Не заданы ни Command (stdio), ни Url (http/sse)."));
-                continue;
-            }
-
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutCts.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(cfg.TimeoutSeconds, 1, 300)));
-
-            try
-            {
-                IClientTransport transport;
-                if (transportKind == "stdio")
+            await Parallel.ForEachAsync(
+                Enumerable.Range(0, servers.Length),
+                new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken },
+                async (i, ct) =>
                 {
-                    var env = new Dictionary<string, string?>(cfg.Env, StringComparer.Ordinal);
-                    // cmd.exe сервера и его дочерних .cmd не ищет программы по короткому имени в рабочем каталоге.
-                    env["NoDefaultCurrentDirectoryInExePath"] = "1";
-                    var serverDirectory = Path.Combine(this.workingDirectory, cfg.WorkingDirectory ?? string.Empty);
-                    var searchPath = env.FirstOrDefault(p => p.Key.Equals("PATH", OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)).Value
-                        ?? Environment.GetEnvironmentVariable("PATH");
-                    var resolved = McpCommand.Resolve(cfg.Command!, cfg.DeclaredIn ?? serverDirectory, this.workingDirectory, searchPath);
-                    if (resolved is null)
+                    var (name, cfg) = servers[i];
+                    pending[i] = await this.ConnectServerAsync(name, cfg, ct).ConfigureAwait(false);
+                });
+
+            cancellationToken.ThrowIfCancellationRequested();
+            for (int i = 0; i < servers.Length; ++i)
+            {
+                var name = servers[i].Key;
+                var result = pending[i]!;
+                if (result.Client is null)
+                {
+                    this.statuses.Add(new McpServerStatus(name, result.Transport, false, [], result.Error));
+                    if (result.Warning is not null)
                     {
-                        var reason = $"команда не найдена в PATH или по указанному пути: «{cfg.Command}».";
-                        this.statuses.Add(new McpServerStatus(name, transportKind, false, [], reason));
-                        this.Warn?.Invoke($"freehand-agents: MCP-сервер «{name}» не запущен: {reason}");
-                        continue;
+                        this.Warn?.Invoke(result.Warning);
                     }
 
-                    var (command, commandArguments) = McpCommand.Launch(cfg.Command!, resolved, cfg.Args);
-                    transport = new StdioClientTransport(new StdioClientTransportOptions
-                    {
-                        Name = name,
-                        Command = command,
-                        Arguments = commandArguments,
-                        WorkingDirectory = serverDirectory,
-                        EnvironmentVariables = env.Count > 0 ? env : null,
-                    });
-                }
-                else
-                {
-                    if (!Uri.TryCreate(cfg.Url, UriKind.Absolute, out var endpoint)
-                        || endpoint.Scheme is not ("http" or "https"))
-                    {
-                        this.statuses.Add(new McpServerStatus(
-                            name, "http", false, [], $"Неверный Url «{cfg.Url}»: требуется http или https."));
-                        continue;
-                    }
-
-                    transport = new HttpClientTransport(new HttpClientTransportOptions
-                    {
-                        Name = name,
-                        Endpoint = endpoint,
-                        AdditionalHeaders = cfg.Headers.Count > 0 ? cfg.Headers : null,
-                        ConnectionTimeout = TimeSpan.FromSeconds(Math.Clamp(cfg.TimeoutSeconds, 1, 300)),
-                    });
+                    continue;
                 }
 
-                var client = await McpClient.CreateAsync(transport, cancellationToken: timeoutCts.Token);
-                this.clients.Add(client);
-
-                var serverTools = await client.ListAgentToolsWithTasksAsync(
-                    new McpTaskOptions { CancelRemoteTaskOnLocalCancellation = true },
-                    timeoutCts.Token);
-                var registeredNames = new List<string>(serverTools.Count);
-
-                foreach (var tool in serverTools)
+                this.clients.Add(result.Client);
+                pending[i] = null;
+                var registeredNames = new List<string>(result.Tools.Count);
+                foreach (var tool in result.Tools)
                 {
                     AIFunction exposed = tool;
                     var finalName = tool.Name;
@@ -384,22 +345,114 @@ public sealed class McpManager : IAsyncDisposable
                     registeredNames.Add(finalName);
                 }
 
-                this.statuses.Add(new McpServerStatus(name, transportKind, true, registeredNames));
+                this.statuses.Add(new McpServerStatus(name, result.Transport, true, registeredNames));
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                var message = ex is OperationCanceledException
-                    ? $"Таймаут подключения ({cfg.TimeoutSeconds}с)."
-                    : ex.Message;
-                this.statuses.Add(new McpServerStatus(name, transportKind, false, [], message));
-            }
+        }
+        catch
+        {
+            // Отмена возможна, пока одни подключения уже готовы, а другие ещё ждут ответа.
+            await Task.WhenAll(pending.Where(r => r?.Client is not null).Select(r => CloseClientAsync(r!.Client!)));
+            await this.DisposeAsync().ConfigureAwait(false);
+            this.statuses.Clear();
+            throw;
         }
 
         this.statuses.AddRange(this.Untrusted);
+    }
+
+    private sealed record ServerConnection(
+        string Transport, McpClient? Client, IReadOnlyList<AIFunction> Tools,
+        string? Error = null, string? Warning = null);
+
+    private async Task<ServerConnection> ConnectServerAsync(string name, McpServerSettings cfg, CancellationToken cancellationToken)
+    {
+        var transportKind = DetermineTransport(cfg);
+        if (transportKind is null)
+        {
+            return new("unknown", null, [], "Не заданы ни Command (stdio), ни Url (http/sse).");
+        }
+
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(cfg.TimeoutSeconds, 1, 300)));
+
+        McpClient? client = null;
+        try
+        {
+            IClientTransport transport;
+            if (transportKind == "stdio")
+            {
+                var env = new Dictionary<string, string?>(cfg.Env, StringComparer.Ordinal);
+                // cmd.exe сервера и его дочерних .cmd не ищет программы по короткому имени в рабочем каталоге.
+                env["NoDefaultCurrentDirectoryInExePath"] = "1";
+                var serverDirectory = Path.Combine(this.workingDirectory, cfg.WorkingDirectory ?? string.Empty);
+                var searchPath = env.FirstOrDefault(p => p.Key.Equals("PATH", OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)).Value
+                    ?? Environment.GetEnvironmentVariable("PATH");
+                var resolved = McpCommand.Resolve(cfg.Command!, cfg.DeclaredIn ?? serverDirectory, this.workingDirectory, searchPath);
+                if (resolved is null)
+                {
+                    var reason = $"команда не найдена в PATH или по указанному пути: «{cfg.Command}».";
+                    return new(transportKind, null, [], reason, $"freehand-agents: MCP-сервер «{name}» не запущен: {reason}");
+                }
+
+                var (command, commandArguments) = McpCommand.Launch(cfg.Command!, resolved, cfg.Args);
+                transport = new StdioClientTransport(new StdioClientTransportOptions
+                {
+                    Name = name,
+                    Command = command,
+                    Arguments = commandArguments,
+                    WorkingDirectory = serverDirectory,
+                    EnvironmentVariables = env.Count > 0 ? env : null,
+                });
+            }
+            else
+            {
+                if (!Uri.TryCreate(cfg.Url, UriKind.Absolute, out var endpoint)
+                    || endpoint.Scheme is not ("http" or "https"))
+                {
+                    return new("http", null, [], $"Неверный Url «{cfg.Url}»: требуется http или https.");
+                }
+
+                transport = new HttpClientTransport(new HttpClientTransportOptions
+                {
+                    Name = name,
+                    Endpoint = endpoint,
+                    AdditionalHeaders = cfg.Headers.Count > 0 ? cfg.Headers : null,
+                    ConnectionTimeout = TimeSpan.FromSeconds(Math.Clamp(cfg.TimeoutSeconds, 1, 300)),
+                });
+            }
+
+            client = await McpClient.CreateAsync(transport, cancellationToken: timeoutCts.Token).ConfigureAwait(false);
+
+            var serverTools = await client.ListAgentToolsWithTasksAsync(
+                new McpTaskOptions { CancelRemoteTaskOnLocalCancellation = true },
+                timeoutCts.Token).ConfigureAwait(false);
+            return new(transportKind, client, serverTools);
+        }
+        catch (Exception ex)
+        {
+            if (client is not null)
+            {
+                await CloseClientAsync(client).ConfigureAwait(false);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            var message = ex is OperationCanceledException
+                ? $"Таймаут подключения ({cfg.TimeoutSeconds}с)."
+                : ex.Message;
+            return new(transportKind, null, [], message);
+        }
+    }
+
+    private static async Task CloseClientAsync(McpClient client)
+    {
+        try
+        {
+            await client.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Игнорируем ошибки и таймаут закрытия дочерних MCP-процессов при выходе.
+        }
     }
 
     /// <inheritdoc/>
@@ -416,14 +469,7 @@ public sealed class McpManager : IAsyncDisposable
 
         foreach (var client in snapshot)
         {
-            try
-            {
-                await client.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
-            }
-            catch
-            {
-                // Игнорируем ошибки и таймаут закрытия дочерних MCP-процессов при выходе.
-            }
+            await CloseClientAsync(client).ConfigureAwait(false);
         }
 
         var builtInSnapshot = this.builtInDisposables.ToArray();

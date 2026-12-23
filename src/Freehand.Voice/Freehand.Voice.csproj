@@ -5,6 +5,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\Shared\ParallelModelLoader.cs" Link="Asr\ParallelModelLoader.cs" />
     <EmbeddedResource Include="Assets\terms.builtin.txt" LogicalName="Freehand.Voice.terms.builtin.txt" />
   </ItemGroup>
   <ItemGroup>

@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <Compile Include="..\Shared\ParallelModelLoader.cs" Link="Inference\ParallelModelLoader.cs" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" />
     <PackageReference Include="Humanizer.Core.ru" />
     <InternalsVisibleTo Include="Freehand.Tests" />

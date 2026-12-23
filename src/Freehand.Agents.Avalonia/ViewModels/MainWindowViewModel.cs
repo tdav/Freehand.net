@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using Avalonia;
-using Avalonia.Styling;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -34,7 +33,7 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
     private DrawerNavigationItem selectedNavItem;
     private object currentSectionViewModel;
     private bool isDrawerOpen = true;
-    private bool isHooksPanelOpen = true;
+    private bool isHooksPanelOpen;
     private ThemeMode currentThemeMode = ThemeMode.System;
     private bool isInitializing = true;
     private string? initializationError;
@@ -285,9 +284,6 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
 
     /// <summary>Архивные сессии чата (скрыты из активного списка, доступны для просмотра и восстановления).</summary>
     public ObservableCollection<ChatSessionNavItem> ArchivedChatSessions { get; } = [];
-
-    /// <summary>Есть ли активные дочерние сессии чата.</summary>
-    public bool HasChatSessions => this.ChatSessions.Count > 0;
 
     /// <summary>Есть ли архивные сессии чата.</summary>
     public bool HasArchivedChatSessions => this.ArchivedChatSessions.Count > 0;
@@ -602,27 +598,20 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, this.shutdownCts.Token);
         this.IsInitializing = true;
         this.InitializationError = null;
-        this.StatusActivity = "Инициализация подсистем…";
+        this.StatusActivity = "Загрузка агента…";
         try
         {
-            var nextRuntime = await FreehandRuntime.CreateAsync(
-                this.startupOptions,
-                this.settingsBaseDirectory,
-                this.AskMcpTrustHandler,
-                line => this.Environment.AppendHookEvent(line),
-                this.chatClientFactory,
-                enableVoice: this.enableVoice,
-                voiceOverride: this.voiceOverride,
-                onHookRecord: record => this.HooksPanel.AppendRecord(record),
-                cancellationToken: linkedCts.Token);
+            var nextRuntime = await this.CreateRuntimeInBackgroundAsync(
+                this.startupOptions, this.voiceOverride, linkedCts.Token);
 
-            if (Volatile.Read(ref this.isShuttingDown) != 0)
+            if (Volatile.Read(ref this.isShuttingDown) != 0 || linkedCts.IsCancellationRequested)
             {
                 await nextRuntime.DisposeAsync().ConfigureAwait(false);
                 return;
             }
 
             await this.AttachRuntimeAsync(nextRuntime);
+            this.IsInitializing = false;
 
             if (!string.IsNullOrWhiteSpace(this.startupOptions.InitialPrompt))
             {
@@ -713,7 +702,6 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
 
         this.Chat.PrepareForShutdown();
         this.Skills.Dispose();
-        this.Sessions.Dispose();
 
         var currentRuntime = Interlocked.Exchange(ref this.runtime, null);
         if (currentRuntime is not null)
@@ -723,6 +711,21 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
 
         this.shutdownCts.Dispose();
     }
+
+    // До первого await хост читает конфигурацию, создаёт клиентов и открывает файлы.
+    // Коллекции и команды привязываем в AttachRuntimeAsync после возврата в UI.
+    private Task<FreehandRuntime> CreateRuntimeInBackgroundAsync(
+        FreehandStartupOptions options, VoiceInputSession? voice, CancellationToken cancellationToken) =>
+        Task.Run(() => FreehandRuntime.CreateAsync(
+            options,
+            this.settingsBaseDirectory,
+            this.AskMcpTrustHandler,
+            this.Environment.AppendHookEvent,
+            this.chatClientFactory,
+            enableVoice: this.enableVoice,
+            voiceOverride: voice,
+            onHookRecord: this.HooksPanel.AppendRecord,
+            cancellationToken: cancellationToken), cancellationToken);
 
     private async Task AttachRuntimeAsync(FreehandRuntime nextRuntime)
     {
@@ -735,11 +738,15 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
         this.runtime = nextRuntime;
         this.Chat.AttachRuntime(nextRuntime);
         this.Models.AttachRuntime(nextRuntime);
-        this.Sessions.AttachRuntime(nextRuntime);
-        this.Sessions.UpdateTheme(Application.Current?.ActualThemeVariant == ThemeVariant.Dark);
+        this.Sessions.AttachRuntime(nextRuntime, refresh: this.SelectedNavItem.Section == DrawerSection.Sessions);
         this.Mcp.AttachRuntime(nextRuntime);
         this.Skills.AttachRuntime(nextRuntime);
         this.Voice.AttachRuntime(nextRuntime);
+        if (this.SelectedNavItem.Section == DrawerSection.Voice)
+        {
+            this.Voice.Refresh();
+        }
+
         this.Environment.AttachRuntime(nextRuntime);
 
         this.NewSessionCommand.NotifyCanExecuteChanged();
@@ -750,7 +757,7 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
         this.RestoreArchivedChatSessionCommand.NotifyCanExecuteChanged();
         this.ShowSessionTokenDetailsCommand.NotifyCanExecuteChanged();
         this.ArchiveAllChatsCommand.NotifyCanExecuteChanged();
-        this.RefreshAllViews();
+        this.RefreshShell();
     }
 
     /// <summary>Переключает рабочую папку проекта для текущей активной сессии и обновляет UI.</summary>
@@ -937,14 +944,13 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
             NoHooks = !request.HooksEnabled,
         };
 
-        var nextRuntime = await FreehandRuntime.CreateAsync(
-            nextOptions,
-            this.settingsBaseDirectory,
-            this.AskMcpTrustHandler,
-            line => this.Environment.AppendHookEvent(line),
-            this.chatClientFactory,
-            enableVoice: this.enableVoice,
-            onHookRecord: record => this.HooksPanel.AppendRecord(record));
+        var nextRuntime = await this.CreateRuntimeInBackgroundAsync(nextOptions, null, this.shutdownCts.Token);
+        if (Volatile.Read(ref this.isShuttingDown) != 0)
+        {
+            await nextRuntime.DisposeAsync().ConfigureAwait(false);
+            return;
+        }
+
         await this.AttachRuntimeAsync(nextRuntime);
     }
 
@@ -1004,7 +1010,6 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
         this.CurrentThemeMode = mode;
         this.Theme.UpdateSelection(mode);
         SwissBlueThemeService.SetThemeMode(Application.Current, mode);
-        this.Sessions.UpdateTheme(Application.Current?.ActualThemeVariant == ThemeVariant.Dark || mode == ThemeMode.Dark);
     }
 
     private void CycleThemeMode()
@@ -1089,10 +1094,19 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
         this.Models.Refresh();
         this.Mcp.Refresh();
         this.Skills.Refresh();
-        this.Voice.Refresh();
+        this.RefreshShell();
+    }
+
+    private void RefreshShell()
+    {
+        if (this.runtime is null)
+        {
+            return;
+        }
+
         this.UpdateStatusBar(this.Chat.IsBusy ? this.StatusActivity : this.Chat.ReadyStatus);
 
-        var mode = this.runtime.IsHarnessMode ? "Harness" : "Freehand";
+        var mode = this.runtime.IsHarnessMode ? "Harness" : this.runtime.Settings.Workflow.Enabled ? "9 этапов" : "Обычный режим";
         if (this.runtime.Settings.Hyperlight.Enabled)
         {
             mode += $" + {this.runtime.Settings.Hyperlight.Backend}";
@@ -1116,7 +1130,6 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
         this.SyncChatSessions(this.ChatSessions, records.Where(r => !r.IsArchived), this.runtime?.CurrentSessionName);
         this.SyncChatSessions(this.ArchivedChatSessions, records.Where(r => r.IsArchived), activeId: null);
 
-        this.OnPropertyChanged(nameof(this.HasChatSessions));
         this.OnPropertyChanged(nameof(this.HasArchivedChatSessions));
         this.OnPropertyChanged(nameof(this.ArchivedSessionsHeaderText));
         this.ArchiveAllChatsCommand.NotifyCanExecuteChanged();

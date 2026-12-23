@@ -15,6 +15,7 @@ public sealed class AsrService : IDisposable
     private readonly Func<ModelDescriptor, IAsrEngine> engineFactory;
     private readonly Func<string, string> postProcess;
     private readonly SemaphoreSlim engineLock = new(1, 1);
+    private readonly CancellationTokenSource closing = new();
     private readonly Lock captureGate = new();
 
     private IAsrEngine? engine;
@@ -57,6 +58,9 @@ public sealed class AsrService : IDisposable
 
             this.mic.Start(deviceId);
             var current = this.session = new RecordingSession();
+            // Первые секунды диктовки уже записываются, пока выбранная модель загружается.
+            // Предпросмотр и финальный проход получат тот же движок через engineLock.
+            _ = this.PrepareForRecordingAsync();
             if (this.mic is ILiveMicCapture live)
             {
                 var cancellation = current.Stop.Token;
@@ -64,6 +68,54 @@ public sealed class AsrService : IDisposable
             }
 
             this.SetState(AsrState.Recording);
+        }
+    }
+
+    private async Task PrepareForRecordingAsync()
+    {
+        try
+        {
+            await this.WarmupAsync().ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (this.disposed)
+        {
+        }
+        catch (Exception ex)
+        {
+            // Сбой прогрева не мешает записи. Распознавание повторит попытку и сообщит об ошибке.
+            Trace.TraceWarning("Ошибка прогрева ASR: {0}", ex.Message);
+        }
+    }
+
+    private async Task<IAsrEngine> BuildEngineAsync(ModelDescriptor model, CancellationToken cancellationToken)
+    {
+        using var loading = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, this.closing.Token);
+        var creation = Task.Run(() => this.engineFactory(model), loading.Token);
+        try
+        {
+            return await creation.WaitAsync(loading.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (loading.IsCancellationRequested)
+        {
+            // Сам нативный конструктор ONNX не прерывается. Освободим его результат
+            // после завершения в фоне, чтобы закрытие окна не ожидало чтения модели.
+            _ = DisposeUnusedEngineAsync(creation);
+            throw;
+        }
+    }
+
+    private static async Task DisposeUnusedEngineAsync(Task<IAsrEngine> creation)
+    {
+        try
+        {
+            (await creation.ConfigureAwait(false)).Dispose();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning("Ошибка при завершении загрузки ASR: {0}", ex.Message);
         }
     }
 
@@ -77,8 +129,7 @@ public sealed class AsrService : IDisposable
                 return;
             }
 
-            var model = this.CurrentModel;
-            this.engine = await Task.Run(() => this.engineFactory(model), cancellationToken).ConfigureAwait(false);
+            this.engine = await this.BuildEngineAsync(this.CurrentModel, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -110,7 +161,7 @@ public sealed class AsrService : IDisposable
             this.engine = null;
             previous?.Dispose();
 
-            var built = await Task.Run(() => this.engineFactory(model), cancellationToken).ConfigureAwait(false);
+            var built = await this.BuildEngineAsync(model, cancellationToken).ConfigureAwait(false);
             this.engine = built;
             this.CurrentModel = model;
         }
@@ -241,6 +292,7 @@ public sealed class AsrService : IDisposable
             }
 
             this.disposed = true;
+            this.closing.Cancel();
             this.session?.Stop.Cancel();
             pending = this.session?.Finish ?? this.session?.Worker ?? Task.CompletedTask;
             this.mic.Dispose();
@@ -264,6 +316,7 @@ public sealed class AsrService : IDisposable
         finally
         {
             this.engineLock.Release();
+            this.closing.Dispose();
         }
 
         lock (this.captureGate)
@@ -311,7 +364,7 @@ public sealed class AsrService : IDisposable
                 try
                 {
                     cancellation.ThrowIfCancellationRequested();
-                    this.engine ??= this.engineFactory(this.CurrentModel);
+                    this.engine ??= await this.BuildEngineAsync(this.CurrentModel, CancellationToken.None).ConfigureAwait(false);
                     var audio = pcm.AsSpan(0, length);
                     var audioDuration = TimeSpan.FromSeconds(length / (double)SampleRate);
                     decoded = this.engine.Transcribe(audio, audioDuration);
@@ -367,7 +420,7 @@ public sealed class AsrService : IDisposable
                     return null;
                 }
 
-                this.engine ??= this.engineFactory(this.CurrentModel);
+                this.engine ??= await this.BuildEngineAsync(this.CurrentModel, CancellationToken.None).ConfigureAwait(false);
                 result = TranscribeRecording(this.engine, pcm.AsSpan(current.CommittedSamples));
                 if (current.CommittedSamples != 0)
                 {

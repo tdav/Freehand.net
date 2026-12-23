@@ -1,13 +1,9 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text;
-using Avalonia;
-using Avalonia.Media.Imaging;
-using Avalonia.Styling;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Freehand.Agents;
-using Freehand.Agents.Avalonia.Services;
 using Freehand.Agents.Host;
 
 namespace Freehand.Agents.Avalonia.ViewModels;
@@ -36,7 +32,7 @@ public sealed record TokenBreakdownRow(
     string SharePercentText);
 
 /// <summary>ViewModel раздела «Сессии и детали»: список сессий, детализация токенов с круговыми диаграммами и история SQLite <c>details.db</c>.</summary>
-public sealed class SessionsViewModel : ObservableObject, IDisposable
+public sealed class SessionsViewModel : ObservableObject
 {
     private FreehandRuntime? runtime;
     private SessionListEntry? selectedSession;
@@ -47,12 +43,8 @@ public sealed class SessionsViewModel : ObservableObject, IDisposable
     private string databasePath = string.Empty;
     private string statusMessage = string.Empty;
     private string reportHeader = "Выберите сессию для просмотра детализации.";
-    private string tokenStructurePieMermaid = string.Empty;
-    private string breakdownPieMermaid = string.Empty;
-    private Bitmap? tokenStructurePieBitmap;
-    private Bitmap? breakdownPieBitmap;
-    private string pieChartEmptyHint = "Для выбранной сессии пока нет данных по токенам (ходов ещё не было).";
-    private bool isDarkTheme;
+    private IReadOnlyList<TokenSlice> structureSlices = [];
+    private IReadOnlyList<TokenSlice> breakdownSlices = [];
 
     /// <summary>Создаёт ViewModel детализации сессий.</summary>
     public SessionsViewModel()
@@ -175,59 +167,24 @@ public sealed class SessionsViewModel : ObservableObject, IDisposable
         private set => this.SetProperty(ref this.statusMessage, value);
     }
 
-    /// <summary>Исходник Mermaid-диаграммы пирога структуры токенов (вход/кэш/выход).</summary>
-    public string TokenStructurePieMermaid
+    public IReadOnlyList<TokenSlice> StructureSlices
     {
-        get => this.tokenStructurePieMermaid;
-        private set => this.SetProperty(ref this.tokenStructurePieMermaid, value);
+        get => this.structureSlices;
+        private set => this.SetProperty(ref this.structureSlices, value);
     }
 
-    /// <summary>Исходник Mermaid-диаграммы пирога распределения токенов по скиллам, MCP и инструментам.</summary>
-    public string BreakdownPieMermaid
+    public IReadOnlyList<TokenSlice> BreakdownSlices
     {
-        get => this.breakdownPieMermaid;
-        private set => this.SetProperty(ref this.breakdownPieMermaid, value);
+        get => this.breakdownSlices;
+        private set => this.SetProperty(ref this.breakdownSlices, value);
     }
 
-    /// <summary>Растровое изображение круговой диаграммы структуры токенов.</summary>
-    public Bitmap? TokenStructurePieBitmap
-    {
-        get => this.tokenStructurePieBitmap;
-        private set
-        {
-            var old = this.tokenStructurePieBitmap;
-            if (this.SetProperty(ref this.tokenStructurePieBitmap, value))
-            {
-                old?.Dispose();
-                this.OnPropertyChanged(nameof(this.HasTokenStructurePie));
-                this.OnPropertyChanged(nameof(this.HasAnyPieChart));
-            }
-        }
-    }
+    // Исходник для экспорта строится только по запросу. Интерфейс использует точные значения.
+    public string TokenStructurePieMermaid => ToMermaid("Структура токенов сессии", this.StructureSlices);
+    public string BreakdownPieMermaid => BuildBreakdownPieMermaid(this.TokenBreakdownRows);
 
-    /// <summary>Растровое изображение круговой диаграммы распределения токенов по скиллам и MCP.</summary>
-    public Bitmap? BreakdownPieBitmap
-    {
-        get => this.breakdownPieBitmap;
-        private set
-        {
-            var old = this.breakdownPieBitmap;
-            if (this.SetProperty(ref this.breakdownPieBitmap, value))
-            {
-                old?.Dispose();
-                this.OnPropertyChanged(nameof(this.HasBreakdownPie));
-                this.OnPropertyChanged(nameof(this.HasAnyPieChart));
-            }
-        }
-    }
-
-    /// <summary>Отрисована ли круговая диаграмма структуры токенов.</summary>
-    public bool HasTokenStructurePie => this.tokenStructurePieBitmap is not null;
-
-    /// <summary>Отрисована ли круговая диаграмма по скиллам и MCP.</summary>
-    public bool HasBreakdownPie => this.breakdownPieBitmap is not null;
-
-    /// <summary>Есть ли хотя бы одна круговая диаграмма для отображения.</summary>
+    public bool HasTokenStructurePie => this.StructureSlices.Count > 0;
+    public bool HasBreakdownPie => this.BreakdownSlices.Count > 0;
     public bool HasAnyPieChart => this.HasTokenStructurePie || this.HasBreakdownPie;
 
     /// <summary>Есть ли детализация токенов по скиллам.</summary>
@@ -237,11 +194,7 @@ public sealed class SessionsViewModel : ObservableObject, IDisposable
     public bool HasMcpTokenRows => this.McpTokenRows.Count > 0;
 
     /// <summary>Подсказка при отсутствии данных токенов для диаграмм.</summary>
-    public string PieChartEmptyHint
-    {
-        get => this.pieChartEmptyHint;
-        private set => this.SetProperty(ref this.pieChartEmptyHint, value);
-    }
+    public string PieChartEmptyHint => "Для выбранной сессии пока нет данных по токенам.";
 
     /// <summary>Текущий разобранный отчёт.</summary>
     public SessionReport? SelectedReport => this.selectedReport;
@@ -261,28 +214,18 @@ public sealed class SessionsViewModel : ObservableObject, IDisposable
     /// <summary>Перенести все активные чаты в архив.</summary>
     public IAsyncRelayCommand ArchiveAllChatsCommand { get; }
 
-    /// <summary>Привязывает runtime и загружает список сессий.</summary>
-    public void AttachRuntime(FreehandRuntime nextRuntime)
+    /// <summary>Привязывает runtime. Чтение отчётов можно отложить до открытия раздела.</summary>
+    public void AttachRuntime(FreehandRuntime nextRuntime, bool refresh = true)
     {
         this.runtime = nextRuntime;
         this.OnPropertyChanged(nameof(this.WorkflowEnabled));
         this.OpenTasksCommand.NotifyCanExecuteChanged();
         this.DatabasePath = nextRuntime.DetailsDatabasePath;
-        this.isDarkTheme = Application.Current?.ActualThemeVariant == ThemeVariant.Dark;
         this.ArchiveAllChatsCommand.NotifyCanExecuteChanged();
-        this.Refresh();
-    }
-
-    /// <summary>Обновляет тему круговых диаграмм (Светлая / Тёмная) и перерисовывает их.</summary>
-    public void UpdateTheme(bool isDark)
-    {
-        if (this.isDarkTheme == isDark && (this.HasAnyPieChart || string.IsNullOrEmpty(this.tokenStructurePieMermaid)))
+        if (refresh)
         {
-            return;
+            this.Refresh();
         }
-
-        this.isDarkTheme = isDark;
-        this.RenderPieCharts();
     }
 
     /// <summary>Открывает вкладку «Детализация токенов» для указанной сессии (активной или архивной).</summary>
@@ -371,69 +314,26 @@ public sealed class SessionsViewModel : ObservableObject, IDisposable
             : (SessionDetails.GetSessionStart(id) ?? DateTime.MinValue, int.MinValue);
     }
 
-    /// <summary>Строит Mermaid-код круговой диаграммы структуры токенов (вход без кэша, кэш, выход).</summary>
-    public static string BuildTokenStructurePieMermaid(long inputTokens, long cachedTokens, long outputTokens)
-    {
-        var cached = Math.Clamp(cachedTokens, 0, Math.Max(0, inputTokens));
-        var freshInput = Math.Max(0, inputTokens - cached);
-        var output = Math.Max(0, outputTokens);
+    public static string BuildTokenStructurePieMermaid(long inputTokens, long cachedTokens, long outputTokens) =>
+        ToMermaid("Структура токенов сессии", TokenSlice.Structure(inputTokens, cachedTokens, outputTokens));
 
-        if (freshInput + cached + output <= 0)
+    public static string BuildBreakdownPieMermaid(IReadOnlyList<TokenBreakdownRow> rows) =>
+        ToMermaid("Токены по скиллам, MCP и инструментам", TokenSlice.Breakdown(rows, limit: 13));
+
+    private static string ToMermaid(string title, IReadOnlyList<TokenSlice> slices)
+    {
+        if (slices.Count == 0)
         {
             return string.Empty;
         }
 
         var sb = new StringBuilder();
         sb.AppendLine("pie showData");
-        sb.AppendLine("    title Структура токенов сессии");
-        if (freshInput > 0)
+        sb.AppendLine($"    title {title}");
+        foreach (var slice in slices)
         {
-            sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"    \"Вход (новые)\" : {freshInput}"));
-        }
-
-        if (cached > 0)
-        {
-            sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"    \"Вход (из кэша)\" : {cached}"));
-        }
-
-        if (output > 0)
-        {
-            sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"    \"Выход\" : {output}"));
-        }
-
-        return sb.ToString();
-    }
-
-    /// <summary>Строит Mermaid-код круговой диаграммы распределения токенов по скиллам, MCP и инструментам.</summary>
-    public static string BuildBreakdownPieMermaid(IReadOnlyList<TokenBreakdownRow> rows)
-    {
-        var nonZero = rows.Where(r => r.TotalTokens > 0).ToList();
-        if (nonZero.Count == 0)
-        {
-            return string.Empty;
-        }
-
-        var sb = new StringBuilder();
-        sb.AppendLine("pie showData");
-        sb.AppendLine("    title Токены по скиллам, MCP и инструментам");
-        foreach (var row in nonZero.Take(12))
-        {
-            var rawLabel = row.Category switch
-            {
-                "Скилл" => $"Скилл · {row.Name}",
-                "MCP" => $"MCP · {row.ServerOrAction}/{row.Name}",
-                "Оболочка" => $"Оболочка · {row.Name}",
-                "Встроенный" => $"Инструмент · {row.Name}",
-                _ => row.Name,
-            };
-            var safeLabel = SanitizeMermaidLabel(rawLabel);
-            sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"    \"{safeLabel}\" : {row.TotalTokens}"));
-        }
-
-        var tail = nonZero.Skip(12).Sum(r => r.TotalTokens);
-        if (tail > 0)
-        {
-            sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"    \"Прочее\" : {tail}"));
+            var label = slice.Label.Replace('"', '\'').Replace(':', ' ').Replace('\r', ' ').Replace('\n', ' ').Trim();
+            sb.AppendLine(string.Create(CultureInfo.InvariantCulture, $"    \"{label}\" : {slice.Tokens}"));
         }
 
         return sb.ToString();
@@ -539,13 +439,6 @@ public sealed class SessionsViewModel : ObservableObject, IDisposable
         return rows;
     }
 
-    /// <inheritdoc/>
-    public void Dispose()
-    {
-        this.TokenStructurePieBitmap = null;
-        this.BreakdownPieBitmap = null;
-    }
-
     private void IndexAllSessions()
     {
         if (this.runtime is null)
@@ -586,10 +479,8 @@ public sealed class SessionsViewModel : ObservableObject, IDisposable
         this.ToolCalls.Clear();
         this.Prompts.Clear();
         this.selectedReport = null;
-        this.TokenStructurePieMermaid = string.Empty;
-        this.BreakdownPieMermaid = string.Empty;
-        this.TokenStructurePieBitmap = null;
-        this.BreakdownPieBitmap = null;
+        this.StructureSlices = [];
+        this.BreakdownSlices = [];
 
         if (this.runtime is null || this.selectedSession is null)
         {
@@ -692,13 +583,8 @@ public sealed class SessionsViewModel : ObservableObject, IDisposable
                 }
             }
 
-            this.TokenStructurePieMermaid = BuildTokenStructurePieMermaid(
-                report.Totals.InputTokens,
-                report.Totals.CachedTokens,
-                report.Totals.OutputTokens);
-            this.BreakdownPieMermaid = BuildBreakdownPieMermaid(breakdown);
-            this.isDarkTheme = Application.Current?.ActualThemeVariant == ThemeVariant.Dark;
-            this.RenderPieCharts();
+            this.StructureSlices = TokenSlice.Structure(report.Totals.InputTokens, report.Totals.CachedTokens, report.Totals.OutputTokens);
+            this.BreakdownSlices = TokenSlice.Breakdown(breakdown);
 
             foreach (var turn in report.Turns)
             {
@@ -740,40 +626,10 @@ public sealed class SessionsViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void RenderPieCharts()
-    {
-        this.TokenStructurePieBitmap = RenderPieBitmap(this.tokenStructurePieMermaid, this.isDarkTheme);
-        this.BreakdownPieBitmap = RenderPieBitmap(this.breakdownPieMermaid, this.isDarkTheme);
-        this.PieChartEmptyHint = this.HasAnyPieChart
-            ? string.Empty
-            : "Для выбранной сессии пока нет данных по токенам (ходов ещё не было).";
-    }
-
-    private static Bitmap? RenderPieBitmap(string mermaidSource, bool isDark)
-    {
-        if (string.IsNullOrWhiteSpace(mermaidSource))
-        {
-            return null;
-        }
-
-        var result = DiagramRenderService.Render(mermaidSource, DiagramSourceKind.Mermaid, isDark);
-        if (!result.Success || result.PngBytes is not { Length: > 0 } pngBytes)
-        {
-            return null;
-        }
-
-        using var stream = new MemoryStream(pngBytes, writable: false);
-        return new Bitmap(stream);
-    }
-
-    private static string SanitizeMermaidLabel(string raw)
-    {
-        var cleaned = raw.Replace('"', '\'').Replace(':', ' ').Replace('\r', ' ').Replace('\n', ' ').Trim();
-        return cleaned.Length <= 42 ? cleaned : cleaned[..41].TrimEnd() + "…";
-    }
-
     private void NotifyBreakdownFlags()
     {
+        this.OnPropertyChanged(nameof(this.TokenStructurePieMermaid));
+        this.OnPropertyChanged(nameof(this.BreakdownPieMermaid));
         this.OnPropertyChanged(nameof(this.HasSkillTokenRows));
         this.OnPropertyChanged(nameof(this.HasMcpTokenRows));
         this.OnPropertyChanged(nameof(this.HasTokenStructurePie));

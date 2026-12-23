@@ -1,0 +1,28 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Freehand.Agents.Avalonia.Controls.TokenUsageChart">
+  <UserControl.Styles>
+    <Style Selector="Grid#Ring">
+      <Setter Property="DockPanel.Dock" Value="Left" />
+      <Setter Property="Margin" Value="0,0,32,0" />
+    </Style>
+    <ContainerQuery Name="chart" Query="max-width:519">
+      <Style Selector="Grid#Ring">
+        <Setter Property="DockPanel.Dock" Value="Top" />
+        <Setter Property="Margin" Value="0,0,0,16" />
+      </Style>
+    </ContainerQuery>
+  </UserControl.Styles>
+  <DockPanel Container.Name="chart" Container.Sizing="Width">
+    <Grid x:Name="Ring" Width="176" Height="176" VerticalAlignment="Center" HorizontalAlignment="Center">
+      <Canvas x:Name="Segments" />
+      <StackPanel VerticalAlignment="Center" Margin="32,0" Spacing="4">
+        <TextBlock Classes="caption" Text="Всего" HorizontalAlignment="Center" />
+        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Center">
+          <TextBlock x:Name="TotalValue" FontSize="20" FontWeight="Bold" />
+        </Viewbox>
+      </StackPanel>
+    </Grid>
+    <StackPanel x:Name="Legend" Spacing="12" VerticalAlignment="Center" />
+  </DockPanel>
+</UserControl>

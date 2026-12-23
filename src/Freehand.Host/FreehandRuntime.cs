@@ -759,6 +759,7 @@ public sealed class FreehandRuntime : IAsyncDisposable
         Action<HookEventRecord>? onHookRecord = null,
         CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var home = FreehandPaths.Home();
         Environment.SetEnvironmentVariable("FREEHAND_HOME", home);
         FreehandLogging.EnsureLogsDirectory(home);
@@ -785,177 +786,15 @@ public sealed class FreehandRuntime : IAsyncDisposable
 
         var memoryCache = new MemoryCacheStore();
 
-        var skills = SkillRegistry.Discover(workingDirectory, home, settings.SkillDirectories);
-        var skillPrompt = skills.BuildSystemPromptSection(settings.Coordinator.MaxInlineSkills);
-        var skillTools = skills.CreateTools();
-
-        var mcpTrust = options.NoMcp
-            ? new McpTrustResult(new Dictionary<string, McpServerSettings>(StringComparer.OrdinalIgnoreCase), [])
-            : await McpTrust.ResolveAsync(settings.McpServers, workingDirectory, home, options.TrustProjectMcp, askTrustAsync, journal.Write);
-        var mcp = new McpManager(mcpTrust.Configs, workingDirectory, options.NoMcp ? null : settings.McpProviders)
-        {
-            Untrusted = mcpTrust.Untrusted,
-            Warn = message =>
-            {
-                journal.Write(LogEventLevel.Warning, message);
-                notices.Add(message);
-            },
-        };
-        if (!options.NoMcp && (mcpTrust.Configs.Count > 0 || mcpTrust.Untrusted.Count > 0 || settings.McpProviders.Count > 0))
-        {
-            await mcp.ConnectAllAsync(ReservedTools, cancellationToken);
-        }
-
-        FreehandHyperlightOptions? hyperlightOptions = null;
-        HyperlightExecuteCodeFunction? standaloneHyperlight = null;
-        if (settings.Hyperlight.Enabled)
-        {
-            var sandboxTools = settings.Hyperlight.ExposeMcpToolsInSandbox && mcp.Tools.Count > 0
-                ? mcp.Tools
-                : null;
-            hyperlightOptions = settings.Hyperlight.ToFreehandOptions(sandboxTools);
-            if (!settings.Harness.Enabled)
-            {
-                standaloneHyperlight = new HyperlightExecuteCodeFunction(hyperlightOptions.ToProviderOptions(workingDirectory));
-            }
-        }
-
-        var initialExternalTools = !(settings.Hyperlight.Enabled && settings.Hyperlight.ExposeMcpToolsInSandbox)
-            ? mcp.Tools
-            : [];
-        var toolCatalog = new DynamicToolCatalog(
-            initialExternalTools,
-            BuildToolServerMapFrom(mcp),
-            settings.Coordinator.ToToolCatalogOptions());
-        var coordinator = new AgentCoordinator(toolCatalog, settings.Coordinator.ToCoordinatorOptions());
-
         var runtimeRef = new RuntimeHookSink(onHook, onHookRecord);
-        coordinator.Event += ev =>
-        {
-            switch (ev)
-            {
-                case CoordinatorPromptProfiledEvent { IsPostResponse: false } profiled:
-                    journal.Write(LogEventLevel.Information, $"[prompt] {profiled.Breakdown.FormatOneLine()}");
-                    break;
-                case CoordinatorContextAdaptedEvent adapted:
-                    journal.Write(adapted.IsWarning ? LogEventLevel.Warning : LogEventLevel.Information, $"[coordinator] {adapted.Message}");
-                    runtimeRef.EnqueueCoordinatorEvent(new RuntimeNoticeEvent($"[Координатор] {adapted.Message}"));
-                    break;
-                case CoordinatorSubagentEvent sub:
-                    journal.Write(LogEventLevel.Information, $"[subagent:{sub.Role} {sub.FlowId}] {sub.Status}: {sub.Summary}");
-                    if (sub.Status == "started")
-                    {
-                        runtimeRef.EnqueueCoordinatorEvent(new RuntimeActivityEvent($"Субагент ({sub.Role})…"));
-                    }
-                    else if (sub.Status is "completed" or "failed")
-                    {
-                        runtimeRef.EnqueueCoordinatorEvent(new RuntimeNoticeEvent($"[Субагент {sub.Role}] {sub.Summary}", IsError: sub.Status == "failed"));
-                        runtimeRef.EnqueueCoordinatorEvent(new RuntimeActivityEvent("Думает…"));
-                    }
-
-                    break;
-            }
-        };
-
-        var delegateTaskTool = settings.Coordinator.Enabled && settings.Coordinator.EnableSubagents
-            ? coordinator.CreateDelegateTool((req, ct) => runtimeRef.ExecuteSubagentAsync(req, ct))
-            : null;
-
-        var combinedPromptParts = new List<string>();
-        if (!string.IsNullOrWhiteSpace(skillPrompt))
-        {
-            combinedPromptParts.Add(skillPrompt.Trim());
-        }
-
-        if (coordinator.BuildCoordinatorPromptSection() is { } coordinatorPrompt)
-        {
-            combinedPromptParts.Add(coordinatorPrompt.Trim());
-        }
-
-        if (standaloneHyperlight is not null)
-        {
-            combinedPromptParts.Add(standaloneHyperlight.BuildInstructions(
-                toolsVisibleToModel: !settings.Hyperlight.ExposeMcpToolsInSandbox).Trim());
-        }
-
-        var combinedSystemPrompt = combinedPromptParts.Count == 0 ? null : string.Join("\n\n", combinedPromptParts);
-
-        IReadOnlyList<AIFunction> BuildAdditionalTools()
-        {
-            var list = new List<AIFunction>(skillTools);
-            if (standaloneHyperlight is not null)
-            {
-                list.Add(standaloneHyperlight);
-            }
-
-            if (delegateTaskTool is not null)
-            {
-                list.Add(delegateTaskTool);
-            }
-
-            if (!(settings.Hyperlight.Enabled && settings.Hyperlight.ExposeMcpToolsInSandbox))
-            {
-                list.AddRange(toolCatalog.GetExposedTools());
-            }
-
-            return list;
-        }
-
-        var hooks = await HookStubs.CreateAsync(settings, journal, runtimeRef.Enqueue, runtimeRef.EnqueueRecord);
-
-        var rawClientFactory = chatClientFactory ?? (s => s.Provider.CreateChatClient(s.Connection));
-        IChatClient ManagedClientFactory(ModelSelection sel) => new ProjectPromptClient(coordinator.WrapClient(
-            rawClientFactory(sel),
-            () => runtimeRef.GetCurrentProfile(sel),
-            flowId: "main",
-            agentRole: "primary",
-            onContextCompacted: (compactedMessages, _) => runtimeRef.SyncCompactedMessages(compactedMessages),
-            refreshTools: runtimeRef.RefreshCurrentSessionTools), runtimeRef.GetTaskPrompt);
-
-        FreehandHarnessAgent? harnessAgent = null;
-        AIAgent agent;
-        if (settings.Harness.Enabled)
-        {
-            harnessAgent = new FreehandHarnessAgent(
-                ManagedClientFactory(selection),
-                selection.CreateHarnessOptions(
-                    workingDirectory,
-                    settings.Harness,
-                    hyperlightOptions,
-                    BuildAdditionalTools(),
-                    combinedSystemPrompt,
-                    autoApproveOverride: null,
-                    mcpSkillClients: mcp.Clients,
-                    chatHistoryProvider: null,
-                    hooks: hooks));
-            agent = harnessAgent;
-        }
-        else
-        {
-            agent = new FreehandAgent(
-                ManagedClientFactory(selection),
-                Path.Combine(home, "sessions"),
-                directory => selection.CreateAgentOptions(
-                    directory,
-                    workingDirectory,
-                    commandTimeout,
-                    BuildAdditionalTools(),
-                    combinedSystemPrompt,
-                    memory: settings.Memory,
-                    dynamicToolsProvider: BuildAdditionalTools,
-                    fallbackToolResolver: name => toolCatalog.TryGetExternalTool(name, out var fn) ? fn : null),
-                hooks);
-        }
-
-        var restoringSession = options.SessionFile is not null && File.Exists(options.SessionFile);
-        AgentSession session = restoringSession
-            ? await agent.DeserializeSessionAsync(
-                JsonDocument.Parse(await File.ReadAllBytesAsync(options.SessionFile!, cancellationToken)).RootElement,
-                cancellationToken: cancellationToken)
-            : await agent.CreateSessionAsync(cancellationToken);
-
         VoiceInputSession? voice = voiceOverride;
-        if (voice is null && enableVoice && settings.Voice.Enabled && OperatingSystem.IsWindows())
+        Exception? voiceError = null;
+        McpManager? mcp = null;
+        AgentCoordinator? coordinator = null;
+        FreehandHarnessAgent? harnessAgent = null;
+        HyperlightExecuteCodeFunction? standaloneHyperlight = null;
+
+        void InitializeVoice()
         {
             try
             {
@@ -967,84 +806,307 @@ public sealed class FreehandRuntime : IAsyncDisposable
             }
             catch (Exception ex)
             {
-                var warn = $"Голосовой ввод недоступен: {ex.Message}";
+                // Не меняем общий список уведомлений из фоновой задачи.
+                voiceError = ex;
+            }
+        }
+
+        async Task InitializeMcpAsync(CancellationToken token)
+        {
+            var mcpTrust = options.NoMcp
+                ? new McpTrustResult(new Dictionary<string, McpServerSettings>(StringComparer.OrdinalIgnoreCase), [])
+                : await McpTrust.ResolveAsync(settings.McpServers, workingDirectory, home, options.TrustProjectMcp,
+                    askTrustAsync is null ? null : prompt => askTrustAsync(prompt).WaitAsync(token), journal.Write);
+            token.ThrowIfCancellationRequested();
+            mcp = new McpManager(mcpTrust.Configs, workingDirectory, options.NoMcp ? null : settings.McpProviders)
+            {
+                Untrusted = mcpTrust.Untrusted,
+                Warn = message =>
+                {
+                    journal.Write(LogEventLevel.Warning, message);
+                    notices.Add(message);
+                },
+            };
+            if (!options.NoMcp && (mcpTrust.Configs.Count > 0 || mcpTrust.Untrusted.Count > 0 || settings.McpProviders.Count > 0))
+            {
+                await mcp.ConnectAllAsync(ReservedTools, token);
+            }
+        }
+
+        try
+        {
+            // Настройки уже разрешены. У обнаружения навыков, миграции SQLite, голоса
+            // и проверки хуков нет зависимостей друг от друга и от подключения MCP.
+            var voiceTask = voice is null && enableVoice && settings.Voice.Enabled && OperatingSystem.IsWindows()
+                ? Task.Run(InitializeVoice, cancellationToken)
+                : Task.CompletedTask;
+            var skillsTask = Task.Run(() =>
+            {
+                var registry = SkillRegistry.Discover(workingDirectory, home, settings.SkillDirectories);
+                return (registry, registry.BuildSystemPromptSection(settings.Coordinator.MaxInlineSkills), registry.CreateTools());
+            }, cancellationToken);
+            var storeTask = Task.Run(() => new ChatSessionStore(Path.Combine(home, "details.db")), cancellationToken);
+            var hooksTask = HookStubs.CreateAsync(settings, journal, runtimeRef.Enqueue, runtimeRef.EnqueueRecord);
+
+            using var connecting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var mcpTask = InitializeMcpAsync(connecting.Token);
+            var localTasks = Task.WhenAll(voiceTask, skillsTask, storeTask, hooksTask);
+            if (await Task.WhenAny(localTasks, mcpTask) == localTasks && !localTasks.IsCompletedSuccessfully)
+            {
+                // При локальной ошибке не зависаем на запросе доверия или сетевом таймауте.
+                await connecting.CancelAsync();
+            }
+
+            await Task.WhenAll(localTasks, mcpTask);
+            cancellationToken.ThrowIfCancellationRequested();
+            var (skills, skillPrompt, skillTools) = await skillsTask;
+            var chatSessions = await storeTask;
+            var hooks = await hooksTask;
+            if (voiceError is not null)
+            {
+                var warn = $"Голосовой ввод недоступен: {voiceError.Message}";
                 journal.Write(LogEventLevel.Warning, $"freehand-desktop: {warn}");
                 journal.RecordError(
-                    ex,
+                    voiceError,
                     new ErrorContext("InitializeVoice", AppName: "freehand-desktop", WorkingDirectory: workingDirectory),
                     writeToMainLog: false);
                 notices.Add(warn);
             }
-        }
 
-        var sessionInfo = session is FreehandSession fs ? fs.Directory : "HarnessAgent";
-        var hyperlightInfo = settings.Hyperlight.Enabled ? $", Hyperlight ({settings.Hyperlight.Backend})" : string.Empty;
-        journal.Write(LogEventLevel.Information,
-            $"freehand-desktop: режим {(settings.Harness.Enabled ? "Harness" : "Freehand")}{hyperlightInfo}, "
-            + $"подключение {selection.Name} ({selection.Provider.Name}), модель {selection.Connection.Model}, "
-            + $"лимит контекста {selection.ContextLimit?.ToString(CultureInfo.InvariantCulture) ?? "не задан"}, "
-            + $"лимит ответа {selection.OutputLimit?.ToString(CultureInfo.InvariantCulture) ?? "не задан"}, "
-            + $"MCP {mcp.ConnectedCount}/{mcp.Statuses.Count} ({mcp.Tools.Count} инстр.), скиллы {skills.Skills.Count}, "
-            + $"сессия {sessionInfo}, хуки {(hooks is null ? "выключены" : hooks.Enforce ? "применяются (заглушки)" : "наблюдение (заглушки)")}");
-        journal.Write(LogEventLevel.Information, $"freehand-desktop: проект — {workingDirectory}");
-
-        if (!selection.ModelListed)
-        {
-            var warning = $"Модели {selection.Connection.Model} нет в списке Models подключения {selection.Name} — лимиты не заданы.";
-            journal.Write(LogEventLevel.Warning, $"freehand-desktop: {warning}");
-            notices.Add(warning);
-        }
-
-        var chatSessions = new ChatSessionStore(Path.Combine(home, "details.db"));
-        if (session is FreehandSession initialFreehandSession)
-        {
-            var initialId = Path.GetFileName(initialFreehandSession.Directory);
-            if (chatSessions.Get(initialId) is null)
+            ArgumentNullException.ThrowIfNull(mcp);
+            FreehandHyperlightOptions? hyperlightOptions = null;
+            if (settings.Hyperlight.Enabled)
             {
-                var now = DateTime.Now;
-                var created = restoringSession ? SessionDetails.GetSessionStart(initialId) ?? now : now;
-                chatSessions.Upsert(new ChatSessionRecord(
-                    SessionId: initialId,
-                    Title: BuildDefaultSessionTitle(created),
-                    DirectoryPath: initialFreehandSession.Directory,
-                    WorkingDirectory: workingDirectory,
-                    CreatedAt: created,
-                    UpdatedAt: now));
+                var sandboxTools = settings.Hyperlight.ExposeMcpToolsInSandbox && mcp.Tools.Count > 0
+                    ? mcp.Tools
+                    : null;
+                hyperlightOptions = settings.Hyperlight.ToFreehandOptions(sandboxTools);
+                if (!settings.Harness.Enabled)
+                {
+                    standaloneHyperlight = new HyperlightExecuteCodeFunction(hyperlightOptions.ToProviderOptions(workingDirectory));
+                }
             }
-        }
 
-        var runtime = new FreehandRuntime(
-            home,
-            workingDirectory,
-            commandTimeout,
-            options.SessionFile,
-            settings,
-            selection,
-            logger,
-            errorLogger,
-            journal,
-            memoryCache,
-            chatSessions,
-            skills,
-            mcp,
-            coordinator,
-            delegateTaskTool,
-            standaloneHyperlight,
-            combinedSystemPrompt,
-            hooks,
-            agent,
-            harnessAgent,
-            session,
-            voice,
-            rawClientFactory,
-            ManagedClientFactory,
-            notices,
-            options.NoMcp,
-            options.TrustProjectMcp,
-            askTrustAsync);
-        runtimeRef.Attach(runtime);
-        FreehandLogging.SetGlobalContextProvider(() => runtime.BuildErrorContext("Global"));
-        return runtime;
+            var initialExternalTools = !(settings.Hyperlight.Enabled && settings.Hyperlight.ExposeMcpToolsInSandbox)
+                ? mcp.Tools
+                : [];
+            var toolCatalog = new DynamicToolCatalog(
+                initialExternalTools,
+                BuildToolServerMapFrom(mcp),
+                settings.Coordinator.ToToolCatalogOptions());
+            coordinator = new AgentCoordinator(toolCatalog, settings.Coordinator.ToCoordinatorOptions());
+
+            coordinator.Event += ev =>
+            {
+                switch (ev)
+                {
+                    case CoordinatorPromptProfiledEvent { IsPostResponse: false } profiled:
+                        journal.Write(LogEventLevel.Information, $"[prompt] {profiled.Breakdown.FormatOneLine()}");
+                        break;
+                    case CoordinatorContextAdaptedEvent adapted:
+                        journal.Write(adapted.IsWarning ? LogEventLevel.Warning : LogEventLevel.Information, $"[coordinator] {adapted.Message}");
+                        runtimeRef.EnqueueCoordinatorEvent(new RuntimeNoticeEvent($"[Координатор] {adapted.Message}"));
+                        break;
+                    case CoordinatorSubagentEvent sub:
+                        journal.Write(LogEventLevel.Information, $"[subagent:{sub.Role} {sub.FlowId}] {sub.Status}: {sub.Summary}");
+                        if (sub.Status == "started")
+                        {
+                            runtimeRef.EnqueueCoordinatorEvent(new RuntimeActivityEvent($"Субагент ({sub.Role})…"));
+                        }
+                        else if (sub.Status is "completed" or "failed")
+                        {
+                            runtimeRef.EnqueueCoordinatorEvent(new RuntimeNoticeEvent($"[Субагент {sub.Role}] {sub.Summary}", IsError: sub.Status == "failed"));
+                            runtimeRef.EnqueueCoordinatorEvent(new RuntimeActivityEvent("Думает…"));
+                        }
+
+                        break;
+                }
+            };
+
+            var delegateTaskTool = settings.Coordinator.Enabled && settings.Coordinator.EnableSubagents
+                ? coordinator.CreateDelegateTool((req, ct) => runtimeRef.ExecuteSubagentAsync(req, ct))
+                : null;
+
+            var combinedPromptParts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(skillPrompt))
+            {
+                combinedPromptParts.Add(skillPrompt.Trim());
+            }
+
+            if (coordinator.BuildCoordinatorPromptSection() is { } coordinatorPrompt)
+            {
+                combinedPromptParts.Add(coordinatorPrompt.Trim());
+            }
+
+            if (standaloneHyperlight is not null)
+            {
+                combinedPromptParts.Add(standaloneHyperlight.BuildInstructions(
+                    toolsVisibleToModel: !settings.Hyperlight.ExposeMcpToolsInSandbox).Trim());
+            }
+
+            var combinedSystemPrompt = combinedPromptParts.Count == 0 ? null : string.Join("\n\n", combinedPromptParts);
+
+            IReadOnlyList<AIFunction> BuildAdditionalTools()
+            {
+                var list = new List<AIFunction>(skillTools);
+                if (standaloneHyperlight is not null)
+                {
+                    list.Add(standaloneHyperlight);
+                }
+
+                if (delegateTaskTool is not null)
+                {
+                    list.Add(delegateTaskTool);
+                }
+
+                if (!(settings.Hyperlight.Enabled && settings.Hyperlight.ExposeMcpToolsInSandbox))
+                {
+                    list.AddRange(toolCatalog.GetExposedTools());
+                }
+
+                return list;
+            }
+
+            var rawClientFactory = chatClientFactory ?? (s => s.Provider.CreateChatClient(s.Connection));
+            IChatClient ManagedClientFactory(ModelSelection sel) => new ProjectPromptClient(coordinator.WrapClient(
+                rawClientFactory(sel),
+                () => runtimeRef.GetCurrentProfile(sel),
+                flowId: "main",
+                agentRole: "primary",
+                onContextCompacted: (compactedMessages, _) => runtimeRef.SyncCompactedMessages(compactedMessages),
+                refreshTools: runtimeRef.RefreshCurrentSessionTools), runtimeRef.GetTaskPrompt);
+
+            AIAgent agent;
+            if (settings.Harness.Enabled)
+            {
+                harnessAgent = new FreehandHarnessAgent(
+                    ManagedClientFactory(selection),
+                    selection.CreateHarnessOptions(
+                        workingDirectory,
+                        settings.Harness,
+                        hyperlightOptions,
+                        BuildAdditionalTools(),
+                        combinedSystemPrompt,
+                        autoApproveOverride: null,
+                        mcpSkillClients: mcp.Clients,
+                        chatHistoryProvider: null,
+                        hooks: hooks));
+                agent = harnessAgent;
+            }
+            else
+            {
+                agent = new FreehandAgent(
+                    ManagedClientFactory(selection),
+                    Path.Combine(home, "sessions"),
+                    directory => selection.CreateAgentOptions(
+                        directory,
+                        workingDirectory,
+                        commandTimeout,
+                        BuildAdditionalTools(),
+                        combinedSystemPrompt,
+                        memory: settings.Memory,
+                        dynamicToolsProvider: BuildAdditionalTools,
+                        fallbackToolResolver: name => toolCatalog.TryGetExternalTool(name, out var fn) ? fn : null),
+                    hooks);
+            }
+
+            var restoringSession = options.SessionFile is not null && File.Exists(options.SessionFile);
+            AgentSession session = restoringSession
+                ? await agent.DeserializeSessionAsync(
+                    JsonDocument.Parse(await File.ReadAllBytesAsync(options.SessionFile!, cancellationToken)).RootElement,
+                    cancellationToken: cancellationToken)
+                : await agent.CreateSessionAsync(cancellationToken);
+
+            cancellationToken.ThrowIfCancellationRequested();
+            var sessionInfo = session is FreehandSession fs ? fs.Directory : "HarnessAgent";
+            var hyperlightInfo = settings.Hyperlight.Enabled ? $", Hyperlight ({settings.Hyperlight.Backend})" : string.Empty;
+            journal.Write(LogEventLevel.Information,
+                $"freehand-desktop: режим {(settings.Harness.Enabled ? "Harness" : "Freehand")}{hyperlightInfo}, "
+                + $"подключение {selection.Name} ({selection.Provider.Name}), модель {selection.Connection.Model}, "
+                + $"лимит контекста {selection.ContextLimit?.ToString(CultureInfo.InvariantCulture) ?? "не задан"}, "
+                + $"лимит ответа {selection.OutputLimit?.ToString(CultureInfo.InvariantCulture) ?? "не задан"}, "
+                + $"MCP {mcp.ConnectedCount}/{mcp.Statuses.Count} ({mcp.Tools.Count} инстр.), скиллы {skills.Skills.Count}, "
+                + $"сессия {sessionInfo}, хуки {(hooks is null ? "выключены" : hooks.Enforce ? "применяются (заглушки)" : "наблюдение (заглушки)")}");
+            journal.Write(LogEventLevel.Information, $"freehand-desktop: проект — {workingDirectory}");
+
+            if (!selection.ModelListed)
+            {
+                var warning = $"Модели {selection.Connection.Model} нет в списке Models подключения {selection.Name} — лимиты не заданы.";
+                journal.Write(LogEventLevel.Warning, $"freehand-desktop: {warning}");
+                notices.Add(warning);
+            }
+
+            if (session is FreehandSession initialFreehandSession)
+            {
+                var initialId = Path.GetFileName(initialFreehandSession.Directory);
+                if (chatSessions.Get(initialId) is null)
+                {
+                    var now = DateTime.Now;
+                    var created = restoringSession ? SessionDetails.GetSessionStart(initialId) ?? now : now;
+                    chatSessions.Upsert(new ChatSessionRecord(
+                        SessionId: initialId,
+                        Title: BuildDefaultSessionTitle(created),
+                        DirectoryPath: initialFreehandSession.Directory,
+                        WorkingDirectory: workingDirectory,
+                        CreatedAt: created,
+                        UpdatedAt: now));
+                }
+            }
+
+            var runtime = new FreehandRuntime(
+                home,
+                workingDirectory,
+                commandTimeout,
+                options.SessionFile,
+                settings,
+                selection,
+                logger,
+                errorLogger,
+                journal,
+                memoryCache,
+                chatSessions,
+                skills,
+                mcp,
+                coordinator,
+                delegateTaskTool,
+                standaloneHyperlight,
+                combinedSystemPrompt,
+                hooks,
+                agent,
+                harnessAgent,
+                session,
+                voice,
+                rawClientFactory,
+                ManagedClientFactory,
+                notices,
+                options.NoMcp,
+                options.TrustProjectMcp,
+                askTrustAsync);
+            runtimeRef.Attach(runtime);
+            FreehandLogging.SetGlobalContextProvider(() => runtime.BuildErrorContext("Global"));
+            return runtime;
+        }
+        catch
+        {
+            // До успешного конструктора за созданные ресурсы отвечает запуск.
+            coordinator?.Dispose();
+            if (voiceOverride is null)
+            {
+                voice?.Dispose();
+            }
+
+            harnessAgent?.Dispose();
+            standaloneHyperlight?.Dispose();
+            if (mcp is not null)
+            {
+                await mcp.DisposeAsync().ConfigureAwait(false);
+            }
+
+            memoryCache.Dispose();
+            errorLogger.Dispose();
+            logger.Dispose();
+            throw;
+        }
     }
 
     /// <summary>Возвращает текущую статистику токенов.</summary>

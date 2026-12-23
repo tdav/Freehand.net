@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Freehand.Inference;
 using Freehand.Voice.Features;
 using Freehand.Voice.Models;
 using Microsoft.ML.OnnxRuntime;
@@ -26,17 +27,21 @@ public sealed class GigaAmRnnTEngine : IAsrEngine
         this.vocab = Vocabulary.Load(paths.File(GigaAmFiles.Vocab));
         this.maxSymbolsPerStep = paths.Model.MaxSymbolsPerStep;
 
-        using var opts = new SessionOptions
+        var sessions = ParallelModelLoader.Load([GigaAmFiles.Encoder, GigaAmFiles.Decoder, GigaAmFiles.Joint], name =>
         {
-            ExecutionMode = ExecutionMode.ORT_PARALLEL,
-            GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
-            InterOpNumThreads = 1,
-            IntraOpNumThreads = Math.Max(1, Environment.ProcessorCount / 2),
-        };
-
-        this.encoder = new InferenceSession(paths.File(GigaAmFiles.Encoder), opts);
-        this.decoder = new InferenceSession(paths.File(GigaAmFiles.Decoder), opts);
-        this.joint = new InferenceSession(paths.File(GigaAmFiles.Joint), opts);
+            using var opts = new SessionOptions
+            {
+                ExecutionMode = ExecutionMode.ORT_PARALLEL,
+                GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
+                InterOpNumThreads = 1,
+                // Декодер и joint работают с одним кадром и не требуют отдельных пулов потоков.
+                IntraOpNumThreads = name == GigaAmFiles.Encoder ? Math.Max(1, Environment.ProcessorCount / 2) : 1,
+            };
+            return new InferenceSession(paths.File(name), opts);
+        });
+        this.encoder = sessions[0];
+        this.decoder = sessions[1];
+        this.joint = sessions[2];
         this.encoderInputNames = [.. this.encoder.InputMetadata.Keys];
         this.decoderInputNames = [.. this.decoder.InputMetadata.Keys];
         this.jointInputNames = [.. this.joint.InputMetadata.Keys];
