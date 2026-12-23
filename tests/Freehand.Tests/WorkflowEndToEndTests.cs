@@ -40,7 +40,7 @@ public sealed class WorkflowEndToEndTests : IAsyncDisposable
 
     private void Reply(string value) => model.Script.Enqueue(_ => FakeChatClient.Reply(value));
 
-    private void Call(string name, string key, string value) =>
+    private void Call(string name, string key, object value) =>
         model.Script.Enqueue(_ => new ChatResponse(new ChatMessage(ChatRole.Assistant,
             [new FunctionCallContent(Guid.NewGuid().ToString("N"), name, new Dictionary<string, object?> { [key] = value })]))
         { FinishReason = ChatFinishReason.ToolCalls });
@@ -336,6 +336,76 @@ public sealed class WorkflowEndToEndTests : IAsyncDisposable
         Assert.Equal(5, card.StageNumber);
         var mail = new SqliteMailbox(new(Home, Project), card.RunId);
         Assert.Equal(2, mail.Read("verifier").Count(m => m.Sender == "specifier"));
+    }
+
+    [Fact]
+    public async Task Return_LongSpecification_AuthorCanReadTailUntilNextApproval()
+    {
+        const string tail = "LAST-REQUIREMENT-EVIDENCE";
+        var previous = new Specification([Spec.Requirements[0] with { Expected = new string('x', 6100), Evidence = tail }]);
+        Reply("План");
+        Reply(Encode(new ResearchReport([new("Среда", "1", [], "Нет источников")])));
+        Reply(Encode(previous));
+        Reply(Encode(Pass));
+        Call("read_feedback", "offset", 6000);
+        Reply(Encode(Spec));
+        Reply(Encode(Pass));
+        using var flow = Open();
+        var card = await flow.HandleAsync("Создать новый файл. Проверка: файл содержит OK", cancellationToken: Ct);
+        for (int i = 1; i <= 4; i++) card = await flow.HandleAsync("/approve", card.RequestId, Ct);
+        Assert.Equal(5, card.StageNumber);
+        Assert.DoesNotContain(model.Requests.SelectMany(r => r.Options?.Tools ?? []), t => t.Name == "read_feedback");
+
+        card = await flow.HandleAsync("/return 4 Уточнить результат", card.RequestId, Ct);
+        Assert.Equal(4, card.StageNumber);
+        var prompt = string.Join("\n", model.Requests[^2].Messages.Select(m => m.Text));
+        Assert.Contains("Уточнить результат", prompt);
+        Assert.Contains("следующая позиция 6000", prompt);
+        Assert.Contains("read_feedback", prompt);
+        Assert.DoesNotContain(tail, prompt);
+        var result = Assert.Single(model.Requests[^1].Messages.SelectMany(m => m.Contents).OfType<FunctionResultContent>());
+        Assert.Contains(tail, result.Result?.ToString());
+
+        card = await flow.HandleAsync("/approve", card.RequestId, Ct);
+        Assert.Equal(5, card.StageNumber);
+        Assert.DoesNotContain(model.Requests[^1].Options?.Tools ?? [], t => t.Name == "read_feedback");
+        Assert.Empty(model.Script);
+    }
+
+    [Fact]
+    public async Task Verifier_CanInspectReceipts_WithoutReadingPrivateMailOrChangingDelivery()
+    {
+        Reply("План");
+        Reply(Encode(new ResearchReport([new("Среда", "1", [], "Нет источников")])));
+        Reply(Encode(Spec));
+        Call("read_mail_receipts", "offset", 0);
+        Reply(Encode(Pass));
+        using var flow = Open();
+        var card = await flow.HandleAsync("Создать новый файл. Проверка: файл содержит OK", cancellationToken: Ct);
+        for (int i = 1; i <= 3; i++) card = await flow.HandleAsync("/approve", card.RequestId, Ct);
+        Assert.Equal(4, card.StageNumber);
+        Assert.DoesNotContain(model.Requests.SelectMany(r => r.Options?.Tools ?? []), t => t.Name == "read_mail_receipts");
+        var store = new WorkflowStore(Home, Project);
+        var other = new WorkflowRun();
+        store.Save(other, "other");
+        var foreign = new SqliteMailbox(store, other.Id).Send(1, "planner", "coder", "note", "private", "other");
+        var box = new SqliteMailbox(store, card.RunId);
+        var question = box.Send(3, "planner", "researcher", "question", "private question", "private operation");
+        box.Read("researcher");
+        var answer = box.Send(3, "researcher", "planner", "answer", "private answer", "private reply", question);
+        card = await flow.HandleAsync("/approve", card.RequestId, Ct);
+        Assert.Equal(5, card.StageNumber);
+        Assert.Contains(model.Requests.SelectMany(r => r.Options?.Tools ?? []), t => t.Name == "read_mail_receipts");
+        var result = Assert.Single(model.Requests[^1].Messages.SelectMany(m => m.Contents).OfType<FunctionResultContent>());
+        var metadata = result.Result?.ToString();
+        Assert.Contains(question, metadata);
+        Assert.Contains(answer, metadata);
+        Assert.DoesNotContain(foreign, metadata);
+        Assert.DoesNotContain("private", metadata);
+        var receipts = box.ReadReceipts();
+        Assert.Contains(new MailReceipt(question, 3, "planner", "researcher", "question", null, true, true), receipts);
+        Assert.Contains(new MailReceipt(answer, 3, "researcher", "planner", "answer", question, false, false), receipts);
+        Assert.False(Assert.Single(box.Read(), m => m.Id == answer).Delivered);
     }
 
     [Fact]

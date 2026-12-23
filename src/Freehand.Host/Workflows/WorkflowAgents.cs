@@ -11,7 +11,10 @@ public sealed partial class WorkflowCoordinator
         Исследуй каждый существенный факт. Ищи три независимых первоисточника. Открой каждую страницу
         через read_source, для файлов используй read_file. Пересказы объединяй по origin (каноническая
         ссылка оригинала). Не придумывай подтверждений. Если чтение недоступно, sources оставь пустым,
-        опиши ограничения. В finding укажи конкретное наблюдение. Верни только JSON по форме
+        опиши ограничения. В finding укажи конкретное наблюдение. В version укажи только версию
+        проверяемого предмета. Для факта без версии пиши точно "н/д" и у утверждения, и у источников.
+        Пояснения о датах и редакциях вынеси в date или limits. Не приравнивай разные версии.
+        Решения пользователя отделяй от внешних фактов. Верни только JSON по форме
         {"claims":[{"statement":"вывод","version":"версия либо н/д","sources":[{"url":"точный URL или путь",
         "origin":"первоисточник","date":"дата","version":"версия либо н/д","finding":"наблюдение",
         "contradicts":false}],"limits":"ограничения и влияние на решение"}]}
@@ -40,8 +43,13 @@ public sealed partial class WorkflowCoordinator
         tools.Add(AIFunctionFactory.Create((string path, int offset = 0) => Read(path, offset), name: "read_file",
             description: "Read project text by relative path and optional character offset. No writes."));
         if (role == "verifier")
+        {
             tools.Add(AIFunctionFactory.Create((string path) => workspace.Version(path), name: "file_hash",
                 description: "Get the SHA256 of a current project file by relative path, or - if missing."));
+            tools.Add(AIFunctionFactory.Create((int offset = 0) =>
+                WorkflowWorkspace.Slice(WorkflowDocument.Encode(mailbox.ReadReceipts()), offset),
+                name: "read_mail_receipts", description: "Verify Mailbox delivery and reply links for this run by character offset. Metadata only. Does not mark messages as read."));
+        }
         tools.Add(AIFunctionFactory.Create((int offset = 0) => WorkflowWorkspace.Slice(string.Join('\n', workspace.Files()
                 .Union(overlay?.Keys ?? [], WorkflowWorkspace.Paths).Order()), offset),
             name: "list_files", description: "List relative project files, optionally starting at character offset."));
@@ -126,7 +134,17 @@ public sealed partial class WorkflowCoordinator
                 document[..cap] + $"\nПрочитай продолжение через read_document({number},{cap}).");
         }
         if (run.Stage == 1) context.AppendLine(run.Skills?.Describe());
-        if (run.Feedback != null) context.AppendLine("Замечание пользователя и старый вариант: " + WorkflowWorkspace.Slice(run.Feedback, 0));
+        if (!string.IsNullOrWhiteSpace(run.Feedback))
+        {
+            var feedback = run.Feedback;
+            tools.Add(AIFunctionFactory.Create((int offset = 0) => WorkflowWorkspace.Slice(feedback, offset),
+                name: "read_feedback", description: "Read the user's return comment and the previous version of this stage by character offset."));
+            var first = WorkflowWorkspace.Slice(feedback, 0);
+            context.AppendLine("Замечание пользователя и старый вариант: " + first);
+            if (first != feedback)
+                context.AppendLine("Дочитай предыдущий вариант через read_feedback(offset=N). Бери N из отметки " +
+                    "«следующая позиция N» в конце каждого фрагмента и продолжай до отсутствия отметки.");
+        }
         var messages = mailbox.Describe(address);
         if (messages.Length != 0) context.AppendLine("Входящие, сверяй версию. История через inbox:\n" +
             messages[Math.Max(0, messages.Length - excerpt)..]);

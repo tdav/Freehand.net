@@ -5,6 +5,9 @@ namespace Freehand.Agents.Host;
 internal sealed record Mail(string Id, int Version, string Sender, string Recipient, string Kind, string Body,
     string? ReplyTo, bool Delivered, bool Resolved);
 
+internal sealed record MailReceipt(string Id, int Version, string Sender, string Recipient, string Kind,
+    string? ReplyTo, bool Delivered, bool Resolved);
+
 /// <summary>Переписка принадлежит задаче. Прочтение не даёт разрешения и не закрывает поручение.</summary>
 internal sealed class SqliteMailbox(WorkflowStore store, string run)
 {
@@ -56,6 +59,23 @@ internal sealed class SqliteMailbox(WorkflowStore store, string run)
             RETURNING body
             """, DateTime.UtcNow.ToString("O"), run, recipient, questionId);
         return cmd.ExecuteScalar() as string;
+    }
+
+    // Keep receipt inspection separate from delivery. Do not load private bodies or operation keys.
+    internal IReadOnlyList<MailReceipt> ReadReceipts()
+    {
+        using var db = store.Open();
+        using var cmd = Sql(db, """
+            SELECT id,version,sender,recipient,kind,reply,delivered,resolved
+            FROM wf_messages WHERE run=$p0 ORDER BY rowid
+            """, run);
+        using var reader = cmd.ExecuteReader();
+        var receipts = new List<MailReceipt>();
+        while (reader.Read())
+            receipts.Add(new(reader.GetString(0), reader.GetInt32(1), reader.GetString(2), reader.GetString(3),
+                reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetString(5),
+                !reader.IsDBNull(6), !reader.IsDBNull(7)));
+        return receipts;
     }
 
     internal IReadOnlyList<Mail> Read(string? recipient = null)
