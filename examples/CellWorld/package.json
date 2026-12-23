@@ -1,0 +1,7 @@
+{
+  "name": "freehand-cell-world",
+  "private": true,
+  "scripts": {
+    "test": "node --test test.cjs"
+  }
+}

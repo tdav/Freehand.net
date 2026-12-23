@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Микромир</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: #060d15; color: #d7e6f2; font-family: "Segoe UI", Arial, sans-serif; font-size: 14px; }
+  body { display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 8px; }
+  .app { width: 100%; max-width: 1240px; padding: 14px 20px; background: #0a1420; border: 1px solid #16324a; border-radius: 10px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  h1 { margin: 0; font-size: 24px; letter-spacing: 2px; color: #2dd4bf; font-weight: 600; }
+  header small { font-size: 14px; color: #8fb0c8; }
+  .logo { width: 6px; height: 6px; margin: 0 12px 12px 0; background: #2dd4bf; flex: none;
+    box-shadow: 6px 0 #2dd4bf, 0 6px #2dd4bf, 6px 6px #2dd4bf, 12px 6px #2dd4bf, 6px 12px #2dd4bf; }
+  .main { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
+  .stage { flex: 0 1 840px; min-width: 0; width: 840px; max-width: 100%; }
+  canvas { display: block; width: min(100%, calc((100vh - 170px) * 1.5)); min-width: 300px; aspect-ratio: 3 / 2; height: auto; background: #0b1622; border-radius: 6px; outline: 1px solid #1d4560; box-shadow: 0 0 24px rgba(45,212,191,0.15); cursor: crosshair; }
+  .side { flex: 1 1 300px; min-width: 280px; max-width: 360px; display: flex; flex-direction: column; gap: 10px; }
+  .counter { background: #0f1e2e; border: 1px solid #1d4560; border-radius: 8px; padding: 8px 14px; }
+  .counter .label { color: #8fb0c8; font-size: 14px; }
+  .counter .value { font-size: 34px; font-weight: 700; color: #2dd4bf; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .counter.macro .value { color: #fbbf24; }
+  .status { display: flex; align-items: center; gap: 10px; font-size: 16px; padding: 8px 14px; border-radius: 8px; background: #0f1e2e; border: 1px solid #1d4560; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: #fbbf24; flex: none; }
+  .status.run .dot { background: #2dd4bf; box-shadow: 0 0 8px #2dd4bf; }
+  .status b { color: #fbbf24; }
+  .status.run b { color: #2dd4bf; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  button, select { font: inherit; font-size: 15px; color: #d7e6f2; background: #12304a; border: 1px solid #2a6a8a; border-radius: 6px; padding: 9px 14px; cursor: pointer; }
+  button:hover:not(:disabled) { background: #1a4466; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  #run { background: #0f766e; border-color: #2dd4bf; }
+  .speedrow { display: flex; align-items: center; gap: 8px; }
+  .speedrow label { display: flex; gap: 8px; align-items: center; }
+  .speedrow span.unit { color: #8fb0c8; }
+  .hint { margin: 10px 0 0; color: #8fb0c8; line-height: 1.5; }
+  .hint span { display: block; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; }
+  @media (min-width: 900px) { .main {flex-wrap:nowrap;} .stage { flex:1 1 auto; width:auto; min-width:0; max-width:840px; } .side { flex:0 0 clamp(280px,26.4vw,338px); } }
+  @media (max-height:740px) and (min-width:900px){ .app {padding:8px 14px;} header {margin-bottom:6px;} .hint {margin:6px 0 0;line-height:1.3;} .side {gap:6px;} .counter {padding:6px 12px;} .counter .value{font-size:30px;} canvas{width:min(100%, calc((100vh - 148px) * 1.5));} }
+  @media(max-width:899px){.side{max-width:100%;}header{flex-wrap:wrap;}canvas{min-width:0;}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header><div class="logo"></div><h1>МИКРОМИР</h1><small>Клетки → макроорганизмы</small></header>
+  <div class="main">
+    <div class="stage"><canvas id="field" width="840" height="560"></canvas></div>
+    <div class="side">
+      <div class="status" id="status"><span class="dot"></span><span>Состояние: <b id="state">Пауза</b></span></div>
+      <div class="counter"><div class="label">Поколение</div><div class="value" id="gen">0</div></div>
+      <div class="counter"><div class="label">Живые клетки</div><div class="value" id="alive">0</div></div>
+      <div class="counter macro"><div class="label">Макроорганизмы</div><div class="value" id="macro">0</div></div>
+      <div class="grid">
+        <button id="run">Пуск</button>
+        <button id="step">Шаг</button>
+        <button id="clear">Очистить</button>
+        <button id="demo">Демо</button>
+      </div>
+      <div class="speedrow">
+        <label>Скорость
+          <select id="speed"><option value="1">1</option><option value="2">2</option><option value="4">4</option></select>
+        </label>
+        <span class="unit">шагов/с</span>
+      </div>
+    </div>
+  </div>
+  <p class="hint"><span>Клик по полю — поставить или стереть клетку (только на паузе)</span><span>Макроорганизм — связная группа от 8 клеток</span><span><i class="sw" style="background:#2dd4bf"></i>живая клетка &nbsp; <i class="sw" style="background:#fbbf24"></i>клетка макроорганизма</span></p>
+</div>
+<script src="life.js"></script>
+<script>
+(function () {
+  'use strict';
+  var CELL = 14;
+  var canvas = document.getElementById('field');
+  var ctx = canvas.getContext('2d');
+  var world = Life.createWorld(Life.COLS, Life.ROWS);
+  var running = false;
+  var timerId = null;
+  var speed = Life.DEFAULT_SPEED;
+
+  var el = {
+    run: document.getElementById('run'),
+    step: document.getElementById('step'),
+    clear: document.getElementById('clear'),
+    demo: document.getElementById('demo'),
+    speed: document.getElementById('speed'),
+    gen: document.getElementById('gen'),
+    alive: document.getElementById('alive'),
+    macro: document.getElementById('macro'),
+    state: document.getElementById('state'),
+    status: document.getElementById('status')
+  };
+
+  function stopTimer() {
+    if (timerId !== null) { clearInterval(timerId); timerId = null; }
+  }
+  function restartTimer() {
+    stopTimer();
+    timerId = setInterval(tick, Life.intervalMs(speed));
+  }
+  function tick() {
+    if (!running) return;
+    Life.step(world);
+    render();
+  }
+
+  function rr(x, y, s, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + s - r, y); ctx.quadraticCurveTo(x + s, y, x + s, y + r);
+    ctx.lineTo(x + s, y + s - r); ctx.quadraticCurveTo(x + s, y + s, x + s - r, y + s);
+    ctx.lineTo(x + r, y + s); ctx.quadraticCurveTo(x, y + s, x, y + s - r);
+    ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function draw(info) {
+    var W = canvas.width, H = canvas.height, w = world.w, h = world.h, i, x, y;
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#0b1622';
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(80,140,170,0.13)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (x = 0; x <= w; x++) { ctx.moveTo(x * CELL + 0.5, 0); ctx.lineTo(x * CELL + 0.5, H); }
+    for (y = 0; y <= h; y++) { ctx.moveTo(0, y * CELL + 0.5); ctx.lineTo(W, y * CELL + 0.5); }
+    ctx.stroke();
+    var gold = new Uint8Array(w * h);
+    for (var m = 0; m < info.macros.length; m++) {
+      var cs = info.macros[m].cells;
+      for (var k = 0; k < cs.length; k++) gold[cs[k]] = 1;
+    }
+    // 1) свечение под всеми заливками
+    for (i = 0; i < world.cells.length; i++) {
+      if (!world.cells[i]) continue;
+      x = i % w; y = (i - x) / w;
+      ctx.fillStyle = gold[i] ? 'rgba(251,191,36,0.35)' : 'rgba(45,212,191,0.35)';
+      ctx.shadowColor = gold[i] ? 'rgba(251,191,36,0.8)' : 'rgba(45,212,191,0.8)';
+      ctx.shadowBlur = 8;
+      rr(x * CELL + 2, y * CELL + 2, CELL - 3, 3);
+      ctx.fill();
+    }
+    // 2) финальный проход без теней: точная непрозрачная заливка
+    ctx.shadowBlur = 0;
+    ctx.shadowColor = 'rgba(0,0,0,0)';
+    for (i = 0; i < world.cells.length; i++) {
+      if (!world.cells[i]) continue;
+      x = i % w; y = (i - x) / w;
+      ctx.fillStyle = gold[i] ? '#fbbf24' : '#2dd4bf';
+      rr(x * CELL + 2, y * CELL + 2, CELL - 3, 3);
+      ctx.fill();
+    }
+  }
+
+  function render() {
+    var info = Life.classify(world);
+    draw(info);
+    el.gen.textContent = world.gen;
+    el.alive.textContent = Life.countAlive(world);
+    el.macro.textContent = info.count;
+    el.state.textContent = running ? 'Пуск' : 'Пауза';
+    el.status.className = 'status' + (running ? ' run' : '');
+    el.run.textContent = running ? 'Пауза' : 'Пуск';
+    el.step.disabled = running;
+  }
+
+  function pause() { running = false; stopTimer(); }
+
+  el.run.addEventListener('click', function () {
+    if (running) { pause(); }
+    else { running = true; restartTimer(); }
+    render();
+  });
+  el.step.addEventListener('click', function () {
+    if (running) return;
+    Life.step(world);
+    render();
+  });
+  el.clear.addEventListener('click', function () {
+    pause();
+    Life.clear(world);
+    render();
+  });
+  el.demo.addEventListener('click', function () {
+    pause();
+    Life.placeDemo(world);
+    render();
+  });
+  el.speed.addEventListener('change', function () {
+    speed = Number(el.speed.value) || Life.DEFAULT_SPEED;
+    if (running) restartTimer();
+    render();
+  });
+  canvas.addEventListener('click', function (e) {
+    if (running) return;
+    var r = canvas.getBoundingClientRect();
+    var x = Math.floor((e.clientX - r.left) * canvas.width / r.width / CELL);
+    var y = Math.floor((e.clientY - r.top) * canvas.height / r.height / CELL);
+    if (Life.toggleCell(world, x, y)) render();
+  });
+
+  el.speed.value = String(Life.DEFAULT_SPEED);
+  Life.placeDemo(world);
+  render();
+})();
+</script>
+</body>
+</html>

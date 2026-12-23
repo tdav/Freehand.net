@@ -127,6 +127,8 @@ dotnet run --project src/Freehand.Agents.Host -- --provider anthropic -p "Find t
 
 ## Working in stages
 
+Try the [cell simulation](examples/CellWorld/index.html) locally in Chrome or follow the [nine-stage Desktop walkthrough in Russian](docs/cell-game-walkthrough.ru.md).
+
 Avalonia and interactive `freehand-agents` sessions use the workflow by default. Choose a model with a configured `ContextLimit`, open the project folder and describe the task. Try “Add notifications for new comments.” Use the action buttons on the desktop chat card or enter commands in chat. The TUI and line-based console support the same commands.
 
 ```powershell
