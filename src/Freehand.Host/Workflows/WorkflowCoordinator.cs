@@ -135,6 +135,8 @@ public sealed partial class WorkflowCoordinator : IDisposable
             if (fresh)
             {
                 run.Request = input;
+                // Редактирование настроек не должно менять условия уже согласованных этапов.
+                run.ProjectPrompt = store.LoadProjectPrompt();
                 run.Skills = catalog.Select(input);
                 return await ExecuteAsync(run, "Новая задача", ct);
             }

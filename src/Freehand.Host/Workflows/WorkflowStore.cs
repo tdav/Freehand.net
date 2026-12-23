@@ -17,6 +17,7 @@ internal sealed class WorkflowRun
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
     public string Session { get; init; } = Guid.NewGuid().ToString("N");
     public string Request { get; set; } = "";
+    public string ProjectPrompt { get; set; } = "";
     public string Token { get; set; } = "";
     public int Revision { get; set; }
     public int Stage { get; set; } = 1;
@@ -64,9 +65,12 @@ internal sealed class WorkflowStore
 {
     private readonly string connection;
     private readonly string project;
+    private readonly string home;
     internal string DirectoryPath { get; }
+    internal string LoadProjectPrompt() => ProjectPromptStore.Load(home, project);
     internal WorkflowStore(string home, string root)
     {
+        this.home = home;
         project = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
         if (OperatingSystem.IsWindows()) project = project.ToUpperInvariant();
         DirectoryPath = Path.Combine(home, "workflows");

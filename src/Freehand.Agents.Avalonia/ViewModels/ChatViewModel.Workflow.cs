@@ -27,7 +27,7 @@ public sealed partial class ChatViewModel
             {
                 if (this.runtime.Workflow.Current is { } snapshot)
                 {
-                    this.ShowWorkflow(snapshot, restoring: true);
+                    this.ShowWorkflow(snapshot);
                 }
             }
             catch (Exception ex)
@@ -91,12 +91,9 @@ public sealed partial class ChatViewModel
         }
     }
 
-    private void ShowWorkflow(WorkflowSnapshot snapshot, bool restoring = false)
+    private void ShowWorkflow(WorkflowSnapshot snapshot)
     {
         this.StopSpeech();
-        var readQuestion = !restoring && snapshot.IsQuestion && this.AutoSpeakQuestions &&
-            !this.Messages.Any(m => m.Workflow?.Snapshot is { IsQuestion: true } prior &&
-                prior.RunId == snapshot.RunId && prior.RequestId == snapshot.RequestId);
         // Не подставляем ID нового запроса в ответ со старой кнопки. Повторную доставку
         // одного и того же вопроса, в том числе при закрытии мастера, показываем один раз.
         var previous = this.Messages.LastOrDefault(m => m.Workflow is { } card &&
@@ -129,6 +126,5 @@ public sealed partial class ChatViewModel
         var item = new ChatMessageItem(ChatMessageKind.Workflow, title, card.Text) { Workflow = card };
         this.AddMessage(item);
         this.PromptFocusRequested?.Invoke();
-        if (readQuestion) this.ToggleSpeech(item);
     }
 }

@@ -1,164 +1,562 @@
-# Tandem · Swiss Blue
+---
+version: alpha
+name: Swiss Editorial
+description: "Дизайн-система для SaaS-панелей и аналитических экранов в светлой и тёмной теме: карточки на холодном фоне, один синий акцент, крупные цифры."
+colors:
+  primary: "#0066CC"
+  canvas: "#EEF0F4"
+  surface: "#FFFFFF"
+  surface-raised: "#FFFFFF"
+  surface-subtle: "#FAFAFA"
+  surface-sunken: "#F2F2F2"
+  ink: "#1A1A1A"
+  ink-muted: "#5C6370"
+  border: "#E0E0E0"
+  border-control: "#7D838C"
+  neutral-900: "#1A1A1A"
+  neutral-500: "#808080"
+  neutral-100: "#F2F2F2"
+  neutral-50: "#FAFAFA"
+  neutral-0: "#FFFFFF"
+  primary-100: "#E6F1FB"
+  primary-300: "#3388E6"
+  primary-500: "#0066CC"
+  primary-600: "#0059B8"
+  primary-700: "#004488"
+  success-100: "#E6F8EA"
+  success-300: "#5CD67D"
+  success-500: "#28A745"
+  success-700: "#1E7E34"
+  warning-100: "#FFF4D1"
+  warning-300: "#FFD54F"
+  warning-500: "#FFC107"
+  warning-700: "#CC9A00"
+  warning-900: "#5C4300"
+  danger-100: "#FDECEE"
+  danger-300: "#FF6B75"
+  danger-500: "#DC3545"
+  danger-700: "#C82333"
+  on-primary: "#FFFFFF"
+  on-danger: "#FFFFFF"
+  on-warning: "#5C4300"
+  inverse: "#1A1A1A"
+  on-inverse: "#FFFFFF"
+  data-blue: "#2758AA"
+  data-teal: "#2FA0B0"
+  data-coral: "#F28875"
+  data-green: "#6FB674"
+  data-amber: "#FAC869"
+  scrim: "rgba(26, 26, 26, 0.48)"
+  dark:
+    canvas: "#0F1318"
+    surface: "#181D24"
+    surface-raised: "#1F252E"
+    surface-subtle: "#1C2129"
+    surface-sunken: "#262D37"
+    ink: "#EEF1F5"
+    ink-muted: "#A6B0BD"
+    border: "#2E3641"
+    border-control: "#7F8A99"
+    neutral-500: "#848D99"
+    primary-100: "#14304F"
+    primary-300: "#3A7CC4"
+    primary-500: "#5CA8FF"
+    primary-600: "#7BB8FF"
+    primary-700: "#9CCAFF"
+    success-100: "#12301C"
+    success-300: "#2F7D45"
+    success-500: "#3FBF5F"
+    success-700: "#6FDC8C"
+    warning-100: "#38300F"
+    warning-900: "#FFDC7A"
+    danger-100: "#3D1A1E"
+    danger-300: "#B04A54"
+    danger-500: "#FF7B84"
+    danger-700: "#FFA0A6"
+    on-primary: "#06182B"
+    on-danger: "#2A0508"
+    inverse: "#E6EAF0"
+    on-inverse: "#1A1A1A"
+    data-blue: "#5B8EE6"
+    data-teal: "#3FB4C4"
+    scrim: "rgba(0, 0, 0, 0.64)"
+typography:
+  display:
+    fontFamily: Manrope
+    fontSize: 64px
+    fontWeight: 800
+    lineHeight: 72px
+    letterSpacing: -0.03em
+  h1:
+    fontFamily: Manrope
+    fontSize: 40px
+    fontWeight: 700
+    lineHeight: 48px
+    letterSpacing: -0.02em
+  h2:
+    fontFamily: Manrope
+    fontSize: 32px
+    fontWeight: 700
+    lineHeight: 40px
+    letterSpacing: -0.02em
+  h3:
+    fontFamily: Manrope
+    fontSize: 20px
+    fontWeight: 600
+    lineHeight: 28px
+    letterSpacing: -0.01em
+  body:
+    fontFamily: Manrope
+    fontSize: 16px
+    fontWeight: 400
+    lineHeight: 24px
+  body-sm:
+    fontFamily: Manrope
+    fontSize: 14px
+    fontWeight: 400
+    lineHeight: 20px
+  label:
+    fontFamily: Manrope
+    fontSize: 14px
+    fontWeight: 600
+    lineHeight: 20px
+  caption:
+    fontFamily: Manrope
+    fontSize: 12px
+    fontWeight: 400
+    lineHeight: 18px
+  overline:
+    fontFamily: Manrope
+    fontSize: 12px
+    fontWeight: 700
+    lineHeight: 16px
+    letterSpacing: 0.06em
+  metric:
+    fontFamily: Manrope
+    fontSize: 36px
+    fontWeight: 600
+    lineHeight: 40px
+    letterSpacing: -0.02em
+  metric-sm:
+    fontFamily: Manrope
+    fontSize: 24px
+    fontWeight: 600
+    lineHeight: 32px
+    letterSpacing: -0.01em
+rounded:
+  none: 0px
+  sm: 4px
+  md: 8px
+  lg: 12px
+  full: 999px
+spacing:
+  space-1: 4px
+  space-2: 8px
+  space-3: 12px
+  space-4: 16px
+  space-6: 24px
+  space-8: 32px
+  control-sm: 32px
+  control-md: 40px
+  control-lg: 48px
+  nav-width: 256px
+  nav-rail: 76px
+  nav-item: 44px
+  nav-icon: 26px
+  nav-badge: 20px
+  bar-height: 72px
+  border-width-1: 1px
+  border-width-2: 2px
+elevation:
+  elevation-1: "0 1px 3px rgba(16, 24, 40, 0.08)"
+  elevation-2: "0 6px 16px rgba(16, 24, 40, 0.10)"
+  elevation-3: "0 16px 40px rgba(16, 24, 40, 0.18)"
+  glow-primary: "0 4px 12px rgba(0, 102, 204, 0.28)"
+  glow-danger: "0 4px 12px rgba(220, 53, 69, 0.28)"
+  focus-ring: "0 0 0 2px #ffffff, 0 0 0 4px #0066cc"
+  dark:
+    elevation-1: "0 1px 3px rgba(0, 0, 0, 0.40)"
+    elevation-2: "0 6px 16px rgba(0, 0, 0, 0.45)"
+    elevation-3: "0 16px 40px rgba(0, 0, 0, 0.60)"
+    glow-primary: "0 4px 12px rgba(92, 168, 255, 0.18)"
+    glow-danger: "0 4px 12px rgba(255, 123, 132, 0.18)"
+    focus-ring: "0 0 0 2px #181d24, 0 0 0 4px #5ca8ff"
+motion:
+  state-change:
+    duration: 150ms
+    timingFunction: ease
+  progress-fill:
+    duration: 300ms
+    timingFunction: ease
+  spinner-turn:
+    duration: 800ms
+    timingFunction: linear
+  skeleton-shimmer:
+    duration: 1400ms
+    timingFunction: ease
+components:
+  button-primary:
+    backgroundColor: "{colors.primary-500}"
+    textColor: "{colors.on-primary}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    height: 40px
+    padding: 0 16px
+  button-primary-hover:
+    backgroundColor: "{colors.primary-600}"
+    textColor: "{colors.on-primary}"
+  button-primary-active:
+    backgroundColor: "{colors.primary-700}"
+    textColor: "{colors.on-primary}"
+  button-secondary:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.primary-500}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    height: 40px
+    padding: 0 16px
+  button-secondary-hover:
+    backgroundColor: "{colors.primary-100}"
+    textColor: "{colors.primary-500}"
+  button-ghost:
+    textColor: "{colors.primary-500}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    height: 40px
+    padding: 0 16px
+  button-ghost-hover:
+    backgroundColor: "{colors.primary-100}"
+    textColor: "{colors.primary-500}"
+  button-danger:
+    backgroundColor: "{colors.danger-500}"
+    textColor: "{colors.on-danger}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    height: 40px
+    padding: 0 16px
+  button-danger-hover:
+    backgroundColor: "{colors.danger-700}"
+    textColor: "{colors.on-danger}"
+  button-warning:
+    backgroundColor: "{colors.warning-500}"
+    textColor: "{colors.on-warning}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    height: 40px
+    padding: 0 16px
+  button-disabled:
+    backgroundColor: "{colors.surface-sunken}"
+    textColor: "{colors.neutral-500}"
+  icon-button:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.md}"
+    size: 40px
+  input:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.md}"
+    height: 40px
+    padding: 0 12px
+  input-disabled:
+    backgroundColor: "{colors.surface-sunken}"
+    textColor: "{colors.neutral-500}"
+  checkbox:
+    backgroundColor: "{colors.surface}"
+    rounded: "{rounded.sm}"
+    size: 18px
+  checkbox-checked:
+    backgroundColor: "{colors.primary-500}"
+    textColor: "{colors.on-primary}"
+  switch:
+    backgroundColor: "{colors.border-control}"
+    rounded: "{rounded.full}"
+    width: 36px
+    height: 20px
+  switch-on:
+    backgroundColor: "{colors.primary-500}"
+  tab:
+    textColor: "{colors.ink-muted}"
+    typography: "{typography.label}"
+    padding: 12px 0
+  tab-selected:
+    textColor: "{colors.primary-500}"
+  page-button:
+    textColor: "{colors.ink}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    size: 32px
+  page-button-current:
+    backgroundColor: "{colors.primary-500}"
+    textColor: "{colors.on-primary}"
+  card:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.lg}"
+    padding: 24px
+  stat-card:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    typography: "{typography.metric}"
+    rounded: "{rounded.lg}"
+    padding: 16px 24px
+  list-item:
+    textColor: "{colors.ink}"
+    typography: "{typography.body-sm}"
+    padding: 12px 24px
+  badge:
+    backgroundColor: "{colors.surface-sunken}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.full}"
+    height: 24px
+    padding: 0 8px
+  badge-info:
+    backgroundColor: "{colors.primary-100}"
+    textColor: "{colors.primary-700}"
+  badge-success:
+    backgroundColor: "{colors.success-100}"
+    textColor: "{colors.success-700}"
+  badge-warning:
+    backgroundColor: "{colors.warning-100}"
+    textColor: "{colors.warning-900}"
+  badge-danger:
+    backgroundColor: "{colors.danger-100}"
+    textColor: "{colors.danger-700}"
+  avatar:
+    backgroundColor: "{colors.primary-500}"
+    textColor: "{colors.on-primary}"
+    rounded: "{rounded.full}"
+    size: 40px
+  tooltip:
+    backgroundColor: "{colors.inverse}"
+    textColor: "{colors.on-inverse}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.sm}"
+    padding: 6px 10px
+  progress-track:
+    backgroundColor: "{colors.surface-sunken}"
+    rounded: "{rounded.full}"
+    height: 8px
+  progress-bar:
+    backgroundColor: "{colors.data-blue}"
+    rounded: "{rounded.full}"
+  toast:
+    backgroundColor: "{colors.surface-raised}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.md}"
+    padding: 12px 16px
+    width: 340px
+  toast-success:
+    backgroundColor: "{colors.success-100}"
+    textColor: "{colors.ink}"
+  alert-warning:
+    backgroundColor: "{colors.warning-100}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.md}"
+    padding: 12px 16px
+  modal:
+    backgroundColor: "{colors.surface-raised}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.lg}"
+    padding: 24px
+    width: 400px
+  skeleton:
+    backgroundColor: "{colors.surface-sunken}"
+    rounded: "{rounded.sm}"
+    height: 12px
+  empty-state-icon:
+    backgroundColor: "{colors.primary-100}"
+    textColor: "{colors.primary-500}"
+    rounded: "{rounded.lg}"
+    size: 56px
+  sidebar:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    width: 256px
+  sidebar-rail:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    width: 76px
+  sidebar-item:
+    textColor: "{colors.ink}"
+    rounded: "{rounded.md}"
+    height: 44px
+    padding: 0 12px 0 9px
+  sidebar-item-current:
+    backgroundColor: "{colors.primary-100}"
+    textColor: "{colors.primary-700}"
+  sidebar-badge:
+    backgroundColor: "{colors.primary-100}"
+    textColor: "{colors.primary-700}"
+    rounded: "{rounded.full}"
+    height: 20px
+  top-bar:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    height: 72px
+    padding: 0 24px
+  account-menu:
+    backgroundColor: "{colors.surface-raised}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.lg}"
+    width: 256px
+---
 
-Swiss Blue — выбранный первый вариант интерфейса. В одной схеме есть два режима, светлый и тёмный. У них одинаковая сетка, положение команд и смысл выделения. При смене освещения пользователь узнаёт нужные элементы на прежних местах.
+# Swiss Editorial
 
-[Рабочие токены](design.json) · [Светлый эталон](docs/mockups/tandem/swiss-blue/light-wide.png) · [Тёмный эталон](docs/mockups/tandem/swiss-blue/dark-wide.png) · [Компактный светлый](docs/mockups/tandem/swiss-blue/light-compact.png) · [Компактный тёмный](docs/mockups/tandem/swiss-blue/dark-compact.png)
+## Overview
 
-## Включение и совместимость
+Система для SaaS-панелей и аналитических экранов. Характер строгий и спокойный: швейцарская сетка, много воздуха, один синий акцент и крупные цифры. Две темы: светлая (основная) и тёмная.
 
-1. В меню **Вид → Тема** выберите **Swiss Blue**. Та же схема доступна в **Настройки → Вид → Цветовая схема**.
-2. В том же меню выберите **Светлая**, **Тёмная** или **Как в системе**. В настройках подтвердите изменения кнопкой **Применить** либо **ОК**. Открытые формы обновляются сразу.
-3. Для сравнения с эталоном используйте масштаб 100 %, шрифт 14, строку 26, панели равной ширины, без боковой панели и дополнительных пользовательских кнопок. Включите полосы дисков, командную строку и ряд F3–F8. Содержимое дисков, отметки и сохранённые настройки влияют на результат.
+- Экран собирается из карточек `surface` на фоне `canvas`. В светлой теме карточка белая, а фон серый; в тёмной карточка светлее фона.
+- Акцент один: `primary-500`. Он отмечает главное действие, выбранное состояние и ссылки. Заголовки и декоративные плашки им не красят.
+- Иерархию задают размер и насыщенность шрифта. Цвет несёт смысл: статус, выбор, ряд данных.
+- На одном экране одна основная кнопка. Остальные действия контурные и текстовые.
 
-У нового профиля `ThemeName = null` означает Swiss Blue, `Theme = System` следует за ОС. Явный идентификатор `swiss-blue` также работает. Ранее выбранные схемы и заданные пользователем размеры сохраняются. Например, при сохранённой высоте 22 список останется высотой 22. Выбор Stone сохраняет `stone`. Формат старых [файлов тем](docs/themes.md) сохранён. Неизвестная или повреждённая внешняя схема вызывает уведомление и возврат к Stone.
+## Colors
 
-## Как устроена тема
+Значения светлой темы лежат в `colors` во вступительном блоке, тёмной — в `colors.dark`; чего там нет, совпадает со светлой. Ключ `primary` повторяет `primary-500`.
 
-- **Источник для сборки** — корневой [design.json](design.json). Исходная версия совпадает с [выбранным макетом](docs/mockups/tandem/swiss-blue/DESIGN.json). Файл встроен ресурсом `Tandem.Core.Themes.swiss-blue.json` через [Tandem.Core.csproj](src/Tandem.Core/Tandem.Core.csproj). После изменения встроенных токенов пересоберите приложение. Старые PNG остаются эталонами для сравнения.
-- [BuiltInThemes](src/Tandem.Core/Themes/BuiltInThemes.cs) читает стандартные разделы через `ThemeParser`. Для Swiss Blue также загружаются `preview.colors`, `preview.layout`, размеры индикаторов, зазоров, переключателя, фокуса и внутренних полей. Название `preview` сохранено для совместимости с галереей. В `preview.components` записаны ещё и правила поведения и формы. Их реализуют шаблоны и код представлений. Изменение описательной строки вроде `shape` само по себе не перестраивает шаблон.
-- [ThemeCatalog](src/Tandem.Core/Themes/ThemeCatalog.cs) показывает Swiss Blue первой. Идентификатор зарезервирован за встроенной схемой. Для своей схемы выбирайте другое имя файла. За недостающие базовые значения старых файлов отвечает Stone, за новые роли — таблица подстановок в [ThemeService](src/Tandem.App/Services/ThemeService.cs). Например, `path` получает `accent`, а `button` получает `bar`. При каждом переключении обе палитры заполняются заново.
-- `ThemeService` создаёт словари для `ThemeVariant.Light` и `ThemeVariant.Dark`. Для `ink-muted` это цвет `Tandem.Color.InkMuted` и кисть `Tandem.InkMuted`. [ThemeResourceMap](src/Tandem.App/Services/ThemeResourceMap.cs) сопоставляет роли с ключами старых представлений и Fluent. В AXAML используйте `DynamicResource`, а в C# — `Bind` и `GetResourceObservable`. Так уже созданный элемент получит новые кисти при переключении темы.
-- [App.axaml](src/Tandem.App/App.axaml) подключает [общие стили](src/Tandem.App/Styles/SwissBlue.axaml) после Fluent и AvaloniaEdit. Базовые контролы Avalonia сохраняют клавиатурное управление, автоматизацию, фокус, редактирование и прокрутку. Шаблон выбора, строки файлов, иконки, шапка панелей и нижняя полоса команд реализованы в Tandem. Все окна наследуют общие стили, включая окна из C# и новые формы.
+| Роль | Токены | Правило |
+| --- | --- | --- |
+| Фон и поверхности | `canvas`, `surface`, `surface-subtle`, `surface-sunken` | `canvas` под карточками; `surface` для карточек, полей, окон; `surface-subtle` для чётных строк; `surface-sunken` для отключённых элементов и дорожек |
+| Текст | `ink`, `ink-muted` | `ink` для основного текста, `ink-muted` для подписей, плейсхолдеров и иконок |
+| Границы | `border`, `border-control` | `border` для карточек и разделителей; `border-control` для контуров полей, флажков и выключенного переключателя |
+| Акцент | `primary-100` … `primary-700` | 500 в покое, 600 под курсором, 700 при нажатии, 100 как подложка, 300 как обводка |
+| Статусы | `success-*`, `warning-*`, `danger-*` | Шаг 100 — подложка, 300 и 500 — заливки и обводки, 700 (у warning 900) — текст |
+| Данные | `data-blue`, `data-teal`, `data-coral`, `data-green`, `data-amber` | Ряды графиков именно в этом порядке, не больше пяти на графике |
+| Затемнение | `scrim` | Только под модальным окном |
 
-## Цвета
+- `neutral-500` не годится для текста: только отключённые элементы и неактивные индикаторы.
+- На `primary-500` и `danger-500` текст только `on-primary` и `on-danger`. На `warning-500` и `warning-300` текст `on-warning`. Тултип — `inverse` с текстом `on-inverse`, всплывающее — `surface-raised`.
+- Текст статуса: `success-700`, `danger-700`, `warning-900`, `primary-700` на своих подложках `-100`. Шаги 300 и 500 как текст на белом не используются.
+- Статус всегда пишется словом и цветом вместе. Рост и падение сопровождаются стрелкой и знаком числа.
+- `data-coral`, `data-green` и `data-amber` светлые: ими рисуют столбцы, полосы и секторы, но не тонкие линии и не текст. Каждому ряду нужна подпись.
+- Контраст текста на его фоне не ниже 4,5:1, контуров и значимых иконок не ниже 3:1.
 
-Используйте имя роли по назначению. Даже если две роли сейчас совпадают по значению, они могут расходиться во второй палитре. Цвет текста проверяйте вместе с поверхностью, на которой он находится.
+### Темы
 
-| Роль | Светлая | Тёмная | Применение |
-|---|---|---|---|
-| `surface` | `#FFFFFF` | `#393F46` | Рабочая поверхность и фон списка |
-| `surface-raised` | `#EBEEF3` | `#484D57` | Шапки колонок и приподнятые области |
-| `bar` | `#F3F5F9` | `#414751` | Панели инструментов и строка состояния |
-| `bar-hover` | `#E2EAF6` | `#505969` | Наведение на обычный элемент |
-| `bar-pressed` | `#D4E4F7` | `#364459` | Нажатие |
-| `field` | `#FFFFFF` | `#2D343B` | Ввод и неотмеченный индикатор |
-| `line` | `#D4DAE4` | `#59616C` | Разделитель, граница кнопки |
-| `edge` | `#788497` | `#9FAAB9` | Рамка ввода, контур курсора и бегунок |
-| `ink` | `#151F2E` | `#F5F8FF` | Имена файлов и основной текст |
-| `ink-muted` | `#4D5B70` | `#D3D9E2` | Вторичные данные, подсказки и подписи |
-| `ink-disabled` | `#778396` | `#A5AFBD` | Недоступные значения и команды |
-| `accent` | `#0065CE` | `#49A3E6` | Основная кнопка, индикатор диска и логотип |
-| `on-accent` | `#FFFFFF` | `#111C26` | Текст и значок основной кнопки |
-| `cursor` | `#D8EAFF` | `#294E6B` | Строка под курсором активной панели |
-| `focus` | `#005DC1` | `#6FBEFF` | Фокус ввода, выделение текста и включённый индикатор |
-| `on-focus` | `#FFFFFF` | `#121A25` | Галочка, точка и текст выделенного фрагмента |
-| `folder` | `#106BC7` | `#75BFFF` | Папки и переход вверх |
-| `file` | `#62728A` | `#B3C4D5` | Файлы без специального типа |
-| `syntax` | `#005AB9` | `#92CBFF` | Синтаксис и специальные фрагменты текста |
-| `link` | `#005DBE` | `#A4D7FF` | Активная вкладка, сортировка и клавиша |
-| `path` | `#0065CE` | `#4075A0` | Лента пути активной панели |
-| `on-path` | `#FFFFFF` | `#FFFFFF` | Текст, стрелки и значки на активном пути |
-| `marked` | `#763AB3` | `#E3BAFF` | Текст отмеченных файлов и галочки |
-| `marked-bg` | `#F4EFFF` | `#493D5B` | Фон отметки |
-| `success` | `#087444` | `#75E3AE` | Успешное завершение |
-| `warning` | `#855000` | `#FFC66D` | Предупреждение или риск потери данных |
-| `danger` | `#B22238` | `#FFC5CC` | Удаление, отмена операции и ошибки |
-| `hidden` | `#774A8F` | `#C9A7DD` | Скрытая запись |
-| `track` | `#CDD8E6` | `#232C34` | Основание индикатора заполнения диска |
-| `keycap` | `#E5F0FF` | `#2C3D50` | Подложка обозначения клавиши |
-| `button` | `#FFFFFF` | `#4B525D` | Обычная кнопка и F3–F8 |
-| `workspace` | `#EBEEF3` | `#484D57` | Рабочая область за панелями |
-| `doc` | `#2769BA` | `#88BFFC` | Документы |
-| `archive` | `#A46503` | `#F8C466` | Архивы |
-| `image` | `#8553C4` | `#D0ABFF` | Изображения |
-| `code` | `#007670` | `#64DECE` | Код и структурированные данные |
-| `media` | `#BC3B62` | `#FF9FB6` | Мультимедиа |
-| `shadow` | `#210E2340` | `#42000000` | Тень кнопки в формате #AARRGGBB |
+- Тему включает атрибут `data-theme="light"` или `data-theme="dark"` на `<html>`. Компоненты менять не нужно: они берут цвета только из токенов.
+- Не пишите цвета числом и не ссылайтесь на `neutral-*` напрямую: они не меняются с темой, кроме `neutral-500`. Берите роли: `surface`, `ink`, `border`, `inverse`.
+- В тёмной теме акценты светлее, поэтому текст на них тёмный. Он уже заложен в `on-primary` и `on-danger`; не подставляйте белый.
+- Глубину в тёмной теме показывает светлота поверхности: `canvas` → `surface` → `surface-raised`. Тени лишь дополняют её.
+- Шаг `-100` в тёмной теме — тёмная подложка, `-700` (у warning `-900`) — светлый текст на ней. Роли шагов те же, что в светлой.
+- По умолчанию следуйте теме устройства и дайте человеку выбор: светлая, тёмная, как в системе.
 
-В тёмном режиме у пути белая надпись на приглушённом синем фоне. У яркой основной кнопки тёмная надпись. Эти пары сохраняют читаемость и разделяют навигацию и действие. Для обычного текста ориентир контраста составляет 4,5∶1, для значимых графических индикаторов — 3∶1. Выбор дополнительно передаётся галочкой, границей или подчёркиванием. Цвета для правил пользователя, перетаскивания и подсветки различий имеют собственные словари в App.axaml.
+## Typography
 
-## Шрифт, ритм и геометрия
+Одна гарнитура: Manrope (Google Fonts), начертания 400, 500, 600, 700, 800. Запасной стек: `system-ui, -apple-system, "Segoe UI", sans-serif`.
 
-Все размеры ниже приведены в логических единицах Avalonia (DIP). Значение `14px` в JSON читается как 14 DIP. Масштаб экрана применяется один раз при отрисовке. Для интерфейса используется встроенный Inter, для кода — Menlo, Consolas и системные моноширинные подстановки.
+| Стиль | Размер / интерлиньяж | Вес | Где |
+| --- | --- | --- | --- |
+| `display` | 64 / 72 | 800 | Обложки и пустые экраны, один раз на странице |
+| `h1` | 40 / 48 | 700 | Заголовок страницы |
+| `h2` | 32 / 40 | 700 | Заголовок раздела |
+| `h3` | 20 / 28 | 600 | Заголовок карточки и модального окна |
+| `body` | 16 / 24 | 400 | Длинный текст и описания |
+| `body-sm` | 14 / 20 | 400 | Текст интерфейса: поля, строки списков, тосты |
+| `label` | 14 / 20 | 600 | Подписи кнопок, полей, вкладок |
+| `caption` | 12 / 18 | 400 | Пояснения, подписи осей |
+| `overline` | 12 / 16 | 700 | Прописные рубрики над группами |
+| `metric` | 36 / 40 | 600 | Главное число карточки показателя |
+| `metric-sm` | 24 / 32 | 600 | Второстепенные числа, значение в кольце |
 
-| Стиль | Размер / строка | Вес | Задача |
-|---|---|---|---|
-| `dialog-tab` | 16 / 24 | 600 | Вкладки окон. В настройках размер 14 оставляет место для шести русских заголовков |
-| `dialog-text` | 14 / 20 | 400 | Поля, пояснения и команды |
-| `item` | 14 / 26 | 400 | Имя файла. Папки и текущая строка выделяются насыщенностью |
-| `data` | 12 / 18 | 400 | Размер, дата, права, подписи дисков |
-| `caption` | 13 / 18 | 600 | Заголовки групп, компактные имена и подписи |
-| `code` | 13 / 20 | 400 | Текст кода и вывод консоли |
+- Цифрам в столбцах и карточках включается `font-variant-numeric: tabular-nums`.
+- `overline` набирается прописными и не заменяет заголовок карточки.
 
-- Шаг сетки 4. Шкала отступов — 4, 8, 12, 16, 24, 28, 32. Между связанными элементами оставляйте 8, от края файловой панели — 12, между панелями — 4.
-- Радиусы поля и кнопки 5, индикатора 4, всплывающей поверхности 8. Списки занимают всю доступную область и имеют прямые края. Внешнее скругление окна рисует ОС.
-- Высота обычной кнопки и поля от 32. Строка сочетания клавиш в спецификации 38. Однострочное значение центрируйте по вертикали. Многострочное поле начинается сверху. Внутри поля закладывайте 8 по горизонтали и 4 по вертикали, для кнопок числа оставляйте отдельные места.
-- Получайте размеры через `Tandem.Size.ControlHeight`, `Tandem.Size.FieldHeight`, `Tandem.CornerRadius.RadiusButton`, `Tandem.FontSize.DialogText` и другие ресурсы того же семейства. Для геометрии шаблонов служат `Tandem.IndicatorMargin`, `Tandem.InputPadding` и `Tandem.FocusThickness`.
+## Layout
 
-## Главное окно
+- Отступы только из шкалы: `space-1` 4, `space-2` 8, `space-3` 12, `space-4` 16, `space-6` 24, `space-8` 32 px.
+- Поля карточки `space-6`. Шапка карточки `space-4` по вертикали и `space-6` по горизонтали.
+- Между карточками показателей `space-4`, между разделами `space-6`. Внутри группы элементов `space-2` или `space-3`, между подписью и полем `space-1`.
+- Страница — AppShell: 8 колонок, промежуток `space-4`, поля `space-6`, макет 1440 × 1024. Показатели по 2 колонки, графики и списки 4 + 4 или 5 + 3. На телефоне всё складывается в одну колонку.
+- Высота элементов управления: `control-sm` 32, `control-md` 40 (по умолчанию), `control-lg` 48 px.
 
-| Область | 1200 × 750 | 640 × 400 | Назначение |
-|---|---|---|---|
-| Заголовок macOS | 36 | 28 | По центру логотип и название. Системные кнопки и перетаскивание остаются доступны |
-| Диск | 40 | 29 | Том, свободное место и полоса заполнения. Узкая панель показывает числа |
-| Вкладки | 34 | 26 | Подчёркивание текущей, булавка закреплённой, закрытие и новая вкладка |
-| Путь | 34 | 28 | У активной панели синий фон. У соседней нейтральный. Звезда открывает избранное |
-| Шапка списка | 30 | 24 | Стрелка указывает сортировку, заголовки совпадают с колонками |
-| Строка | 26 | 23 | Плотность по умолчанию. При крупном шрифте строка сохраняет место для текста |
-| Статус | 30 | 24 | Число отмеченных записей и сумма размеров |
-| Командная строка | 32 | 26 | Моноширинный путь и поле. У сокращённого пути есть подсказка с полным адресом |
-| Команды F3–F8 | 34 | 27 | В широком окне значок, действие, клавиша. В узком клавиша идёт первой |
+### Навигация
 
-[MainWindow](src/Tandem.App/Views/MainWindow.axaml) переключает нижние полосы при ширине меньше 960. Каждая [панель](src/Tandem.App/Views/PanelView.axaml) адаптируется по собственной ширине. Это важно при перетаскивании разделителя и открытии боковой панели.
+- Основное меню — Sidebar слева, во всю высоту окна. Три режима: раскрытое `nav-width` 256 от 1200px, свёрнутое `nav-rail` 76 на 768–1199px, выезжающая панель 256 до 767px.
+- Ритм меню: поле `space-4`, пункт `nav-item` 44, иконка `nav-icon` 26, слева от неё 9 (половина разницы 44 и 26), до подписи `space-3`, между пунктами `space-1`, между разделами `space-6`.
+- Иконки стоят на одной оси, 38px от края, и в раскрытом, и в свёрнутом меню. Не меняйте поля по отдельности: ось сдвинется.
+- Шапка меню, верхняя панель и блок аккаунта одной высоты, `bar-height` 72, линии под ними совпадают.
+- Кнопка сворачивания стоит в верхней панели слева и на телефоне открывает ту же панель.
+- Текущая страница — подложка `primary-100` и текст `primary-700`, без цветной полосы сбоку.
+- Личное (профиль, тема, выход) живёт в AccountMenu внизу меню, а не среди страниц.
 
-В полной раскладке остаток получает имя, ширины расширения, размера, даты и прав по умолчанию равны 53, 87, 119 и 74. При ширине панели менее 478 DIP расширение присоединяется к имени, права и время скрываются. На узкой панели сокращаются второстепенные колонки, сначала дата, затем размер. Настройки ширины при этом сохраняются. Числа прижаты вправо. При длинном имени оставляйте расширение видимым.
+## Elevation & Depth
 
-В [списке](src/Tandem.App/Views/FileListView.axaml) текущая строка имеет синюю полосу 3 DIP, строка в соседней панели обведена. Фиолетовая галочка отличает отметку от движения курсора. Бегунок видимой шириной 4 имеет расширенную область захвата. [SwissIcon](src/Tandem.App/Views/SwissIcon.cs) рисует векторы в координатах 16 × 16 и используется также генератором макетов. Действия F3–F8 получают сочетания из действующей раскладки. Если сочетание удалено, плашка скрывается.
+Тени лежат в ключе `elevation` вступительного блока.
 
-## Контролы и состояния
+- `elevation-1` — карточки в покое. `elevation-2` — карточка под курсором, тултипы, выпадающие списки. `elevation-3` — тосты и модальные окна.
+- `glow-primary` и `glow-danger` — мягкое цветное свечение только под залитыми кнопками.
+- `focus-ring` — видимый фокус с клавиатуры: зазор 2 px цвета поверхности и сплошное кольцо `primary-500` 2 px. У полей ввода вместо него граница `primary-500` и ореол `primary-100`.
+- Глубину показывают тень и граница вместе: у карточки всегда есть граница `border-width-1` цветом `border`.
 
-| Компонент | Настройка и причина |
-|---|---|
-| Обычная кнопка | Фон `button`, текст `ink`, рамка `line`. Тень отделяет команду от полосы. При наведении появляется `bar-hover`, при нажатии `bar-pressed` |
-| Основная команда | `IsDefault="True"` назначает Enter и акцентную заливку. Класс `primary` даёт акцент без изменения клавиатурного поведения. Для наведения используются `focus` и `on-focus` |
-| Опасная команда | Класс `danger` выделяет подпись и значок удаления. В диалоге необратимой операции оставляйте безопасную кнопку по умолчанию. Смысл последствий укажите в тексте |
-| Плоская кнопка | Класс `flat` для навигации панелей. Щелчок сохраняет фокус файлового списка. Кнопки диалога должны оставаться доступны через Tab |
-| Поля | `field` и `edge` в покое. Подсказка `ink-muted`. Фокус имеет рамку 2 DIP. Состояние `:error` или класс `error` использует `danger`. Объяснение ошибки располагайте у поля |
-| Выбор | Общий шаблон CheckBox и RadioButton с индикатором 16 × 16 и зазором 8. У флажка галочка или черта, у радиокнопки точка внутри круга. У ToggleSwitch дорожка 32 × 18 с таким же зазором. Длинная подпись переносится внутри своей колонки |
-| Число, список, дата | Кнопки изменения числа имеют собственную ширину 26. Не занимайте её текстом. Отключённая команда или поле использует `ink-disabled` и приподнятую поверхность. Сохраняйте видимыми значение и подпись |
-| Меню, вкладки, подсказки | У выбранной вкладки есть подчёркивание, у строки меню фон наведения. Подсказка использует `surface-raised`, `ink`, `edge` и отступы 8 × 4. Системное меню macOS оформляет сама ОС |
-| Статус и обратная связь | Используйте `success`, `warning`, `danger` с пояснением. Индикатор готовности использует `accent` на `track`. Время и количество обработанных элементов должны читаться отдельно от индикатора |
+## Shapes
 
-## Формы приложения
+- `rounded.md` (8 px) — кнопки, поля, тосты, баннеры. `rounded.lg` (12 px) — карточки и модальные окна. `rounded.sm` (4 px) — флажки, тултипы, мелкие плашки. `rounded.full` — бейджи, переключатель, полосы прогресса, аватары. `rounded.none` — таблицы и элементы, прижатые к краю.
+- Граница по умолчанию `border-width-1`. `border-width-2` цветом `primary-500` — только выбранная вкладка и контур фокуса.
+- Пунктирная граница отмечает зону загрузки файлов и больше ничего.
+- Иконки контурные, 24×24, линия 2 px со скруглёнными концами, цвет `currentColor`. В кнопках и полях 16 px, в тостах и баннерах 20 px, в боковом меню 26 px, в пустых состояниях 28 px. Собственного набора иконок в системе нет.
 
-- [Настройки](src/Tandem.App/Views/Settings/SettingsWindow.axaml) используют общие поля, вкладки и нижнюю строку действий. Вкладки охватывают клавиши, внешний вид, столбцы, кнопки, правку и SSH. Для длинного содержимого предусмотрена прокрутка внутри страницы.
-- В [поиске](src/Tandem.App/Views/Search/SearchWindow.axaml) фильтры прокручиваются независимо от команд и результатов. Поля поиска по содержимому показывают зависимость от флажка. В [файловых диалогах](src/Tandem.App/Views/Dialogs/) общий каркас задаёт отступы и порядок кнопок. При конфликте имён отделяйте данные о файлах от решения о замене.
-- Окна [редактора](src/Tandem.App/Views/Editing/), [просмотра](src/Tandem.App/Views/Viewing/) и [инструментов](src/Tandem.App/Views/Tools/) получают палитру окна, полей, списков, выделения и команд. Сравнение сохраняет отдельные заливки добавленных, изменённых и удалённых фрагментов. При переименовании и синхронизации предварительный результат остаётся рядом с действием.
-- В [сетевых формах](src/Tandem.App/Views/Net/) заголовки, рамки, команды и поля следуют режиму окна. Область вывода SSH имеет отдельную тёмную область темы, чтобы цветовые коды терминала сохраняли смысл. Встроенные изображения, содержимое документов и цвета файлов из пользовательских правил сохраняются.
-- Окна сообщений, информации о программе, прогресса и отдельного вывода команд используют те же ресурсы. Для новых окон без специальных требований достаточно наследования от `Window` и стандартной разметки.
+## Motion & Micro-interaction
 
-## Как добавить форму
+- Смена цвета, границы и тени длится `state-change` (150 ms). Других анимаций у элементов управления нет.
+- Наведение сдвигает заливку на шаг в сторону большего контраста с подписью: `primary-500` → `primary-600`, `danger-500` → `danger-700`, `warning-500` → `warning-300`. Контурные и текстовые кнопки получают подложку `primary-100`.
+- Отключённый элемент: заливка `surface-sunken`, граница `border`, текст `neutral-500`, без тени и без реакции на курсор.
+- Загрузка: спиннер внутри кнопки, подпись остаётся («Сохраняем…»).
+- При системной настройке уменьшения движения спиннер и блик скелетона останавливаются.
 
-1. Используйте существующий класс окна и подходящий контрол. Для типовой файловой операции возьмите [DialogWindow](src/Tandem.App/Views/Dialogs/DialogWindow.cs). Разместите подписи и поля в сетке, команды вынесите из прокручиваемой части.
-2. Для текста используйте ключи в `Strings.resx` и `Strings.ru.resx`. Не собирайте перевод из отдельных слов. Пользовательские пути и имена показывайте через `TextBlock`, чтобы подчёркивание в имени сохранилось.
-3. Выберите одну главную команду. Введите `IsCancel` для выхода по Esc, `IsDefault` для ожидаемого действия Enter. Не дублируйте рамку или отступ у каждого поля вручную. Исправления повторяющихся состояний вносите в общий стиль.
-4. Если роли нет, добавьте значения для обеих палитр в `design.json`, задайте совместимую подстановку в `ThemeService`, обновите таблицу и тест. Оформление и доступность не должны зависеть от разбора текста заголовка или языка.
+## Voice & Content Strategy
 
-Пример фрагмента формы использует ключи переводов из существующего окна поиска. Объявите пространство имён `xmlns:loc="using:Tandem.App.Resources"` на корневом элементе.
+- Обращение на «вы», без восклицательных знаков и эмодзи.
+- Заголовки и кнопки пишутся с прописной буквы только в начале: «Сохранить изменения».
+- Кнопка называет действие глаголом: «Создать проект», «Удалить», «Отмена».
+- Ошибка говорит, что не так и как исправить: «Неверный формат почты. Пример: name@company.uz».
+- Числа пишутся с разделителем разрядов и единицей: «48 921 $», «5,2 %». Изменение — со стрелкой: «▲ 12 %».
 
-```xml
-<Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="8" Margin="16">
-    <TextBlock Text="{loc:Tr Key=Search_Names}" />
-    <TextBox Grid.Row="1" Text="{Binding NameMasks}"
-             AutomationProperties.Name="{loc:Tr Key=Search_Names}" />
-    <Button Grid.Row="2" x:Name="StartButton" HorizontalAlignment="Right"
-            Classes="primary" Content="{loc:Tr Key=Search_Start}" />
-</Grid>
-```
+## Components
 
-В [коде окна поиска](src/Tandem.App/Views/Search/SearchWindow.axaml.cs) обработчик `StartButton.Click` вызывает `Search.StartAsync()`. Для новых форм с готовой командой модели представления используйте свойство `Command`.
+Компоненты реализованы CSS-классами с префиксом `se-` в файле `components/bundle.css` дизайн-системы; скрипты и React не нужны. Ключ `components` вступительного блока описывает их основные значения.
 
-## Проверка
+| Группа | Компонент | Классы | Назначение |
+| --- | --- | --- | --- |
+| Действия | Button | `se-btn` + `--primary`, `--secondary`, `--ghost`, `--danger`, `--warning`, `--sm`, `--lg` | Запускает действие |
+| Действия | IconButton | `se-btn se-btn--icon` | Квадратная кнопка с одной иконкой, обязателен `aria-label` |
+| Ввод | TextField | `se-field`, `se-label`, `se-input`, `se-help`, `se-field--error` | Поле с подписью и пояснением |
+| Ввод | Select | `se-select`, `se-select--sm` | Выбор одного из пяти и более вариантов |
+| Ввод | Checkbox | `se-check` | Независимый выбор |
+| Ввод | Radio | `se-check` с `type="radio"` | Один из двух–четырёх вариантов |
+| Ввод | Switch | `se-switch` | Мгновенное включение настройки |
+| Навигация | Tabs | `se-tabs`, `se-tab` | Равноправные разделы одного экрана |
+| Навигация | Breadcrumbs | `se-breadcrumbs` | Путь до текущей страницы |
+| Навигация | Pagination | `se-pagination`, `se-page` | Страницы длинного списка |
+| Навигация | Sidebar | `se-nav`, `se-nav--rail`, `se-nav__item`, `se-nav__badge` | Основное меню: раскрытое, свёрнутое, выезжающее |
+| Навигация | AccountMenu | `se-menu` | Личные действия и выход |
+| Навигация | AppShell | `se-app`, `se-topbar`, `se-content`, `se-grid`, `se-col-2`…`se-col-6` | Каркас страницы с сеткой |
+| Данные | Card | `se-card`, `__header`, `__title`, `__body`, `__footer` | Белая поверхность для связанного содержимого |
+| Данные | StatCard | `se-stat`, `se-trend--up`, `se-trend--down` | Одно ключевое число и его изменение |
+| Данные | ListItem | `se-list`, `se-list__item`, `se-dot` | Строка с маркером, названием и значением |
+| Данные | Badge | `se-badge` + `--info`, `--success`, `--warning`, `--danger`, `--dot` | Одно-два слова статуса |
+| Данные | Avatar | `se-avatar`, `se-avatar__status` | Человек: фото, инициалы или силуэт |
+| Данные | Tooltip | `se-tooltip`, атрибут `data-se-tooltip` | Короткое пояснение по наведению и фокусу |
+| Данные | Progress | `se-progress`, `se-progress__bar` | Доля от целого полосой |
+| Данные | Meter | `se-meter` | Одна доля от ста процентов кольцом |
+| Обратная связь | Toast | `se-toast` + тон | Сообщение о результате, исчезает само |
+| Обратная связь | AlertBanner | `se-alert` + тон | Постоянное сообщение внутри страницы |
+| Обратная связь | Modal | `se-scrim`, `se-modal` | Подтверждение необратимого действия |
+| Обратная связь | Spinner | `se-spinner` | Ожидание неизвестной длительности |
+| Обратная связь | Skeleton | `se-skeleton` | Заглушка формы будущего содержимого |
+| Обратная связь | EmptyState | `se-empty` | Почему данных нет и какой первый шаг |
 
-Из корня проекта с .NET 11 запустите обычную Release-сборку и тесты. Для визуальной сверки задайте папку вывода. Эта переменная нужна только для сохранения PNG.
+## Do's and Don'ts
 
-```sh
-dotnet build Tandem.slnx -c Release
-TANDEM_RENDER_DIR=/tmp/tandem-swiss-review dotnet test tests/Tandem.App.Tests -c Release \
-  --filter 'FullyQualifiedName~SwissBlueWindowTests|FullyQualifiedName~SwissFormLayoutTests'
-dotnet test Tandem.slnx -c Release
-```
-
-[SwissBlueWindowTests](tests/Tandem.App.Tests/Views/SwissBlueWindowTests.cs) запускает рабочее окно на временной файловой системе. [SwissFormLayoutTests](tests/Tandem.App.Tests/Views/SwissFormLayoutTests.cs) проверяет формы, фокус, подписи, индикаторы и числа. Отрисовка использует Skia, HarfBuzz и тот же Inter, что и приложение. Снимки в таком режиме не содержат системных кнопок macOS. В живом окне проверьте перетаскивание за заголовок, смену темы через меню и возврат из диалога.
-
-При просмотре сравните оба режима открытого окна, 1200 × 750 и 640 × 400, настройки от 720 × 420, поиск от 560 × 360. Проверьте длинное имя файла, обе панели, нажатие и наведение, отключённые кнопки, доступность полей с клавиатуры и крупный шрифт. При добавлении новой формы расширяйте эти сценарии. Для воспроизведения исходных статичных эталонов используйте отдельно [инструкцию галереи](docs/mockups/tandem/README.md).
+- Кладите карточки на `canvas`; не кладите карточку на фон её же цвета и не вкладывайте карточки глубже одного уровня.
+- Оставляйте на экране одну основную кнопку; не ставьте две рядом и не красьте кнопки вручную.
+- Берите отступы и радиусы только из шкал; не вводите промежуточные значения.
+- Пишите статус словом и цветом; не полагайтесь на один цвет, особенно для роста и падения.
+- Сохраняйте видимый фокус; не убирайте его без замены.
+- Используйте `ink-muted` для вторичного текста; не используйте для текста `neutral-500` и шаги 300 и 500 статусных цветов.
+- Подписывайте каждый ряд графика; не показывайте больше пяти рядов.
+- Не используйте эмодзи, цветные пиктограммы, градиенты и тени вне токенов `elevation`.

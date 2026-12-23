@@ -46,7 +46,7 @@ public sealed class SessionsViewModel : ObservableObject, IDisposable
     private string toDateText = string.Empty;
     private string databasePath = string.Empty;
     private string statusMessage = string.Empty;
-    private string reportHeader = "Выберите сессию слева для просмотра детализации.";
+    private string reportHeader = "Выберите сессию для просмотра детализации.";
     private string tokenStructurePieMermaid = string.Empty;
     private string breakdownPieMermaid = string.Empty;
     private Bitmap? tokenStructurePieBitmap;
@@ -288,24 +288,11 @@ public sealed class SessionsViewModel : ObservableObject, IDisposable
     /// <summary>Открывает вкладку «Детализация токенов» для указанной сессии (активной или архивной).</summary>
     public void OpenTokenDetailsForSession(string sessionId, string directoryPath)
     {
-        this.Refresh();
+        this.Refresh(sessionId, directoryPath);
 
         var match = this.Sessions.FirstOrDefault(s =>
             string.Equals(s.Name, sessionId, StringComparison.OrdinalIgnoreCase)
             || string.Equals(s.DirectoryPath, directoryPath, StringComparison.OrdinalIgnoreCase));
-
-        if (match is null && !string.IsNullOrWhiteSpace(sessionId))
-        {
-            var isCurrent = this.runtime is not null
-                && string.Equals(this.runtime.CurrentSessionName, sessionId, StringComparison.OrdinalIgnoreCase);
-            match = new SessionListEntry(
-                sessionId,
-                directoryPath,
-                NextSessionName: null,
-                IsCurrent: isCurrent,
-                CanResume: this.runtime is { IsHarnessMode: false } && !isCurrent && Directory.Exists(directoryPath));
-            this.Sessions.Insert(0, match);
-        }
 
         if (match is not null)
         {
@@ -324,7 +311,9 @@ public sealed class SessionsViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Обновляет список сессий на диске и историю из SQLite.</summary>
-    public void Refresh()
+    public void Refresh() => this.Refresh(null, null);
+
+    private void Refresh(string? sessionId, string? directoryPath)
     {
         var previousName = this.selectedSession?.Name;
         this.Sessions.Clear();
@@ -334,13 +323,27 @@ public sealed class SessionsViewModel : ObservableObject, IDisposable
         }
 
         var currentName = this.runtime.Session is FreehandSession fs ? Path.GetFileName(fs.Directory) : null;
-        var all = SessionDetails.ListSessions(this.runtime.SessionsRoot);
-        for (var i = all.Count - 1; i >= 0; i--)
+        var entries = new List<SessionListEntry>();
+        foreach (var (dir, next) in SessionDetails.ListSessions(this.runtime.SessionsRoot))
         {
-            var (dir, next) = all[i];
             var name = Path.GetFileName(dir);
             var isCurrent = string.Equals(name, currentName, StringComparison.OrdinalIgnoreCase);
-            this.Sessions.Add(new SessionListEntry(name, dir, next, isCurrent, !this.runtime.IsHarnessMode && !isCurrent));
+            entries.Add(new SessionListEntry(name, dir, next, isCurrent, !this.runtime.IsHarnessMode && !isCurrent));
+        }
+
+        if (!string.IsNullOrWhiteSpace(sessionId) && directoryPath is not null
+            && !entries.Any(s => string.Equals(s.Name, sessionId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(s.DirectoryPath, directoryPath, StringComparison.OrdinalIgnoreCase)))
+        {
+            var isCurrent = string.Equals(sessionId, currentName, StringComparison.OrdinalIgnoreCase);
+            entries.Add(new SessionListEntry(sessionId, directoryPath, null, isCurrent,
+                !this.runtime.IsHarnessMode && !isCurrent && Directory.Exists(directoryPath)));
+        }
+
+        var order = this.GetSessionOrder();
+        foreach (var entry in entries.OrderByDescending(s => order(s.Name)))
+        {
+            this.Sessions.Add(entry);
         }
 
         if (this.Sessions.Count > 0)
@@ -353,7 +356,19 @@ public sealed class SessionsViewModel : ObservableObject, IDisposable
             this.SelectedSession = null;
         }
 
-        this.LoadHistory();
+        this.LoadHistory(order);
+    }
+
+    // В имени каталога время указано до секунды. Для чатов используем точность и
+    // порядок вставки из SQLite, как в основной истории, включая архивные чаты.
+    private Func<string, (DateTime CreatedAt, int Rank)> GetSessionOrder()
+    {
+        var known = this.runtime!.ChatSessions.ListAll(includeArchived: true)
+            .Select((record, index) => (record.SessionId, record.CreatedAt, Rank: -index))
+            .ToDictionary(s => s.SessionId, s => (s.CreatedAt, s.Rank), StringComparer.Ordinal);
+        return id => known.TryGetValue(id, out var order)
+            ? order
+            : (SessionDetails.GetSessionStart(id) ?? DateTime.MinValue, int.MinValue);
     }
 
     /// <summary>Строит Mermaid-код круговой диаграммы структуры токенов (вход без кэша, кэш, выход).</summary>
@@ -766,7 +781,9 @@ public sealed class SessionsViewModel : ObservableObject, IDisposable
         this.OnPropertyChanged(nameof(this.HasAnyPieChart));
     }
 
-    private void LoadHistory()
+    private void LoadHistory() => this.LoadHistory(null);
+
+    private void LoadHistory(Func<string, (DateTime CreatedAt, int Rank)>? order)
     {
         this.HistorySessions.Clear();
         this.HistoryTools.Clear();
@@ -803,7 +820,8 @@ public sealed class SessionsViewModel : ObservableObject, IDisposable
         try
         {
             var store = new SessionDetailsStore(this.runtime.DetailsDatabasePath);
-            foreach (var row in store.History(from, to))
+            order ??= this.GetSessionOrder();
+            foreach (var row in store.History(from, to).OrderByDescending(s => order(s.Name)).ThenBy(s => s.Name, StringComparer.Ordinal))
             {
                 this.HistorySessions.Add(row);
             }

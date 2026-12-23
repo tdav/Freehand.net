@@ -4,33 +4,32 @@
              x:Class="Freehand.Agents.Avalonia.Views.VoiceView"
              x:DataType="vm:VoiceViewModel">
   <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{DynamicResource Swiss.Workspace}">
-    <StackPanel Margin="4" Spacing="4">
-
-      <Border Classes="pane" Padding="12">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-          <StackPanel Spacing="4">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <TextBlock Text="Локальный голосовой ввод (MyASR / GigaAM)" Classes="dialog-tab" />
-              <Border Classes="keycap" VerticalAlignment="Center"><TextBlock Text="Alt+D" /></Border>
-            </StackPanel>
-            <TextBlock Classes="data">
-              <Run Text="Активная модель: " />
-              <Run Text="{Binding CurrentModelId}" />
-              <Run Text=" · Микрофон: " />
-              <Run Text="{Binding CurrentMicName}" />
-            </TextBlock>
-            <TextBlock Classes="data">
-              <Run Text="Каталог моделей: " />
-              <Run Text="{Binding ModelsRoot}" />
-            </TextBlock>
-          </StackPanel>
-          <Button Grid.Column="1" Content="Обновить устройства" Command="{Binding RefreshCommand}" VerticalAlignment="Center" />
-        </Grid>
+    <StackPanel Margin="24" Spacing="16">
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Text="Голосовой ввод" Classes="h3" TextWrapping="Wrap" />
+            <Border Grid.Column="1" Classes="keycap" VerticalAlignment="Center"><TextBlock Text="Alt+D" /></Border>
+          </Grid>
+          <TextBlock TextWrapping="Wrap">
+            <Run Text="Модель " /><Run Text="{Binding CurrentModelId}" />
+            <Run Text=" · Микрофон " /><Run Text="{Binding CurrentMicName}" />
+          </TextBlock>
+          <SelectableTextBlock Classes="code" TextWrapping="Wrap" Text="{Binding ModelsRoot}" />
+          <Button Content="Обновить устройства" Command="{Binding RefreshCommand}" />
+        </StackPanel>
+      </Border>
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Озвучка · Supertonic TTS" Classes="h3" TextWrapping="Wrap"/>
+          <TextBlock Text="Нажмите «Озвучить» на карточке вопроса или ответа в чате. Воспроизведение запускается только вручную."
+                     TextWrapping="Wrap" Foreground="{DynamicResource Swiss.InkMuted}" />
+        </StackPanel>
       </Border>
 
-      <Border Classes="pane" Padding="12" IsVisible="{Binding IsDownloading}">
+      <Border Classes="card" IsVisible="{Binding IsDownloading}">
         <StackPanel Spacing="6">
-          <TextBlock Text="{Binding StatusMessage}" Classes="caption" Foreground="{DynamicResource Swiss.Link}" />
+          <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" Classes="caption" Foreground="{DynamicResource Swiss.Link}" />
           <ProgressBar Minimum="0" Maximum="100" Value="{Binding DownloadProgressPercent}" Height="8" />
         </StackPanel>
       </Border>
@@ -43,10 +42,10 @@
           <ItemsControl ItemsSource="{Binding Microphones}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:MicDeviceViewItem">
-                <Border BorderBrush="{DynamicResource Swiss.Line}" BorderThickness="0,0,0,1" Padding="12,8">
+                <Border BorderBrush="{DynamicResource Swiss.Line}" BorderThickness="0,0,0,1" Padding="16,12">
                   <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                     <TextBlock Text="●" Foreground="{DynamicResource Swiss.Success}" IsVisible="{Binding IsCurrent}" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Text="{Binding FriendlyName}" Classes="item" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding FriendlyName}" TextWrapping="Wrap" Classes="item" VerticalAlignment="Center" />
                     <Button Grid.Column="2"
                             Content="Выбрать"
                             IsEnabled="{Binding !IsCurrent}"
@@ -68,18 +67,15 @@
           <ItemsControl ItemsSource="{Binding Models}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:VoiceModelViewItem">
-                <Border BorderBrush="{DynamicResource Swiss.Line}" BorderThickness="0,0,0,1" Padding="12,8">
-                  <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                <Border BorderBrush="{DynamicResource Swiss.Line}" BorderThickness="0,0,0,1" Padding="16,12">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                     <TextBlock Text="●" Foreground="{DynamicResource Swiss.Success}" IsVisible="{Binding IsCurrent}" VerticalAlignment="Center" />
                     <StackPanel Grid.Column="1" Spacing="2">
-                      <TextBlock Text="{Binding DisplayName}" Classes="item" FontWeight="SemiBold" />
-                      <TextBlock Text="{Binding Id}" Classes="code" Foreground="{DynamicResource Swiss.InkMuted}" />
+                      <TextBlock Text="{Binding DisplayName}" TextWrapping="Wrap" Classes="item" FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding Id}" Classes="code" TextWrapping="Wrap" Foreground="{DynamicResource Swiss.InkMuted}" />
+                      <TextBlock Text="{Binding StatusLabel}" Classes="caption" TextWrapping="Wrap" />
                     </StackPanel>
-                    <Border Grid.Column="2" Classes="pill" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding StatusLabel}" Classes="data" />
-                    </Border>
-                    <Button Grid.Column="3"
-                            Classes="primary"
+                    <Button Grid.Column="2"
                             Content="{Binding ActionLabel}"
                             IsEnabled="{Binding !IsCurrent}"
                             Command="{Binding $parent[UserControl].((vm:VoiceViewModel)DataContext).SelectModelCommand}"
@@ -96,7 +92,7 @@
       <Border Classes="pane"
               Padding="12,6"
               IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-        <TextBlock Text="{Binding StatusMessage}" Classes="data" Foreground="{DynamicResource Swiss.Ink}" />
+        <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" Classes="data" Foreground="{DynamicResource Swiss.Ink}" />
       </Border>
     </StackPanel>
   </ScrollViewer>

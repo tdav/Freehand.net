@@ -38,8 +38,8 @@ public sealed class ChatSessionStore
             updated_at        TEXT NOT NULL,
             archived_at       TEXT NULL
         );
-        CREATE INDEX IF NOT EXISTS idx_chat_sessions_updated_at
-            ON chat_sessions (updated_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_chat_sessions_created_at
+            ON chat_sessions (created_at);
         """;
 
     private readonly string connectionString;
@@ -78,12 +78,6 @@ public sealed class ChatSessionStore
             using var alter = connection.CreateCommand();
             alter.CommandText = "ALTER TABLE chat_sessions ADD COLUMN archived_at TEXT NULL;";
             alter.ExecuteNonQuery();
-        }
-
-        using (var idx = connection.CreateCommand())
-        {
-            idx.CommandText = "CREATE INDEX IF NOT EXISTS idx_chat_sessions_archived_updated ON chat_sessions (archived_at, updated_at DESC);";
-            idx.ExecuteNonQuery();
         }
     }
 
@@ -133,22 +127,23 @@ public sealed class ChatSessionStore
         return reader.Read() ? ReadRecord(reader) : null;
     }
 
-    /// <summary>Возвращает сохранённые дочерние сессии в порядке последнего обновления (по умолчанию только активные, без архива).</summary>
+    /// <summary>Возвращает чаты от новых к старым по времени создания, по умолчанию без архива.</summary>
     public List<ChatSessionRecord> ListAll(bool includeArchived = false)
     {
         using var connection = this.Open();
         using var command = connection.CreateCommand();
+        // При совпадении миллисекунд rowid отражает порядок вставки. UPSERT сохраняет оба ключа.
         command.CommandText = includeArchived
             ? """
               SELECT session_id, title, directory_path, working_directory, created_at, updated_at, archived_at
               FROM chat_sessions
-              ORDER BY updated_at DESC, created_at DESC;
+              ORDER BY created_at DESC, rowid DESC;
               """
             : """
               SELECT session_id, title, directory_path, working_directory, created_at, updated_at, archived_at
               FROM chat_sessions
               WHERE archived_at IS NULL
-              ORDER BY updated_at DESC, created_at DESC;
+              ORDER BY created_at DESC, rowid DESC;
               """;
         using var reader = command.ExecuteReader();
         var list = new List<ChatSessionRecord>();
@@ -160,7 +155,7 @@ public sealed class ChatSessionStore
         return list;
     }
 
-    /// <summary>Возвращает архивные дочерние сессии чата (новые архивированные сверху).</summary>
+    /// <summary>Возвращает архивные чаты от новых к старым по времени создания.</summary>
     public List<ChatSessionRecord> ListArchived()
     {
         using var connection = this.Open();
@@ -169,7 +164,7 @@ public sealed class ChatSessionStore
             SELECT session_id, title, directory_path, working_directory, created_at, updated_at, archived_at
             FROM chat_sessions
             WHERE archived_at IS NOT NULL
-            ORDER BY archived_at DESC, updated_at DESC;
+            ORDER BY created_at DESC, rowid DESC;
             """;
         using var reader = command.ExecuteReader();
         var list = new List<ChatSessionRecord>();

@@ -19,14 +19,14 @@ using Xunit;
 
 namespace Freehand.Avalonia.Tests;
 
-/// <summary>Полный набор функциональных, Headless UI и визуальных Skia-тестов Avalonia App Host (Swiss Blue).</summary>
+/// <summary>Полный набор функциональных, Headless UI и визуальных Skia-тестов Freehand Desktop.</summary>
 public sealed class AvaloniaHostTests
 {
     private static HeadlessUnitTestSession Session =>
         HeadlessUnitTestSession.GetOrStartForAssembly(typeof(AvaloniaHostTests).Assembly);
 
     [Fact]
-    public async Task SwissBlueTheme_LoadsAllTokensAndSwitchesModes()
+    public async Task SwissEditorial_LoadsAllTokensAndSwitchesModes()
     {
         var ok = await Session.Dispatch(
             async () =>
@@ -35,33 +35,29 @@ public sealed class AvaloniaHostTests
                 await using var vm = await CreateInitializedViewModelAsync(ws, new ScriptedChatClient());
                 var app = Assert.IsType<App>(Application.Current);
 
-                // Проверяем загрузку дизайн-системы Swiss Blue из встроенного design.json.
-                Assert.Equal("Swiss Blue", app.ThemeService.ThemeName);
-                Assert.True(app.ThemeService.LoadedColorRoleCount >= 38);
-
-                // Проверяем точные HEX-токены Светлой и Тёмной палитр (единый тёплый ультрамарин #436096).
+                Assert.Equal("Swiss Editorial", app.ThemeService.ThemeName);
+                Assert.Equal(43, app.ThemeService.LoadedColorRoleCount);
                 AssertColorToken(app, "Swiss.Color.Surface", ThemeVariant.Light, "#FFFFFF");
-                AssertColorToken(app, "Swiss.Color.Surface", ThemeVariant.Dark, "#3A3C42");
-                AssertColorToken(app, "Swiss.Color.Workspace", ThemeVariant.Light, "#ECEBE8");
-                AssertColorToken(app, "Swiss.Color.Workspace", ThemeVariant.Dark, "#4B4D54");
-                AssertColorToken(app, "Swiss.Color.Bar", ThemeVariant.Light, "#F5F4F2");
-                AssertColorToken(app, "Swiss.Color.Bar", ThemeVariant.Dark, "#42444B");
-                AssertColorToken(app, "Swiss.Color.Accent", ThemeVariant.Light, "#436096");
-                AssertColorToken(app, "Swiss.Color.Accent", ThemeVariant.Dark, "#436096");
-                AssertColorToken(app, "Swiss.Color.Path", ThemeVariant.Light, "#436096");
-                AssertColorToken(app, "Swiss.Color.Path", ThemeVariant.Dark, "#436096");
-                AssertColorToken(app, "Swiss.Color.Danger", ThemeVariant.Light, "#B22238");
-                AssertColorToken(app, "Swiss.Color.Danger", ThemeVariant.Dark, "#FFC5CC");
+                AssertColorToken(app, "Swiss.Color.Surface", ThemeVariant.Dark, "#181D24");
+                AssertColorToken(app, "Swiss.Color.Workspace", ThemeVariant.Light, "#EEF0F4");
+                AssertColorToken(app, "Swiss.Color.Workspace", ThemeVariant.Dark, "#0F1318");
+                AssertColorToken(app, "Swiss.Color.Accent", ThemeVariant.Light, "#0066CC");
+                AssertColorToken(app, "Swiss.Color.Accent", ThemeVariant.Dark, "#5CA8FF");
+                AssertColorToken(app, "Swiss.Color.Primary100", ThemeVariant.Light, "#E6F1FB");
+                AssertColorToken(app, "Swiss.Color.Primary100", ThemeVariant.Dark, "#14304F");
+                AssertColorToken(app, "Swiss.Color.OnPrimary", ThemeVariant.Dark, "#06182B");
+                AssertColorToken(app, "Swiss.Color.Danger", ThemeVariant.Light, "#C82333");
+                AssertColorToken(app, "Swiss.Color.Danger", ThemeVariant.Dark, "#FFA0A6");
 
                 // Геометрия и типографика из design.json.
                 Assert.True(app.TryFindResource("Swiss.Size.ControlHeight", ThemeVariant.Light, out var ctrlH));
-                Assert.Equal(32.0, Assert.IsType<double>(ctrlH));
+                Assert.Equal(40.0, Assert.IsType<double>(ctrlH));
                 Assert.True(app.TryFindResource("Swiss.Size.RowHeight", ThemeVariant.Light, out var rowH));
-                Assert.Equal(26.0, Assert.IsType<double>(rowH));
+                Assert.Equal(44.0, Assert.IsType<double>(rowH));
                 Assert.True(app.TryFindResource("Swiss.FontSize.DialogText", ThemeVariant.Light, out var fontSize));
                 Assert.Equal(14.0, Assert.IsType<double>(fontSize));
                 Assert.True(app.TryFindResource("Swiss.Radius.RadiusButton", ThemeVariant.Light, out var btnRadius));
-                Assert.Equal(new CornerRadius(5), Assert.IsType<CornerRadius>(btnRadius));
+                Assert.Equal(new CornerRadius(8), Assert.IsType<CornerRadius>(btnRadius));
 
                 // Цикл переключения режимов: System -> Light -> Dark -> System.
                 Assert.Equal(ThemeMode.System, vm.CurrentThemeMode);
@@ -85,7 +81,40 @@ public sealed class AvaloniaHostTests
     }
 
     [Fact]
-    public async Task DrawerPage_TogglesViaShortcutAndCommand_AndRendersAll7Views()
+    public async Task Theme_PreviewCanBeCancelled_AndOnlyAppliedModeSurvivesRestart()
+    {
+        await Session.Dispatch(
+            async () =>
+            {
+                using var ws = new TestWorkspace();
+                await using (var vm = await CreateInitializedViewModelAsync(ws, new ScriptedChatClient()))
+                {
+                    vm.SetThemeModeCommand.Execute(ThemeMode.Light);
+                    Assert.True(vm.Theme.HasChanges);
+                    vm.Theme.CancelCommand.Execute(null);
+                    Assert.True(vm.Theme.IsSystem);
+                    Assert.False(vm.Theme.HasChanges);
+
+                    vm.SetThemeModeCommand.Execute(ThemeMode.Dark);
+                    vm.Theme.SaveCommand.Execute(null);
+                    Assert.False(vm.Theme.HasChanges);
+                    vm.SetThemeModeCommand.Execute(ThemeMode.Light);
+                    Assert.True(vm.Theme.HasChanges);
+                }
+
+                await using var fresh = await CreateInitializedViewModelAsync(ws, new ScriptedChatClient());
+                Assert.True(fresh.Theme.IsDark);
+                Assert.Equal(ThemeMode.Dark, fresh.CurrentThemeMode);
+                Assert.Equal(ThemeVariant.Dark, Application.Current!.RequestedThemeVariant);
+                fresh.SetThemeMode(ThemeMode.System);
+                fresh.Theme.SaveCommand.Execute(null);
+                return true;
+            },
+            TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task Drawer_HasNoChatItem_AndOpensEverySettingsSection()
     {
         var ok = await Session.Dispatch(
             async () =>
@@ -116,7 +145,11 @@ public sealed class AvaloniaHostTests
                 // Проверяем, что каждый из 7 разделов реально инстанцирует своё представление.
                 var expectedViews = new Dictionary<DrawerSection, Type>
                 {
-                    [DrawerSection.Chat] = typeof(ChatView),
+                    [DrawerSection.Memory] = typeof(EnvironmentView),
+                    [DrawerSection.Cache] = typeof(EnvironmentView),
+                    [DrawerSection.Sandbox] = typeof(EnvironmentView),
+                    [DrawerSection.Logs] = typeof(EnvironmentView),
+                    [DrawerSection.Theme] = typeof(ThemeView),
                     [DrawerSection.Models] = typeof(ModelsView),
                     [DrawerSection.Sessions] = typeof(SessionsView),
                     [DrawerSection.Mcp] = typeof(McpView),
@@ -125,19 +158,43 @@ public sealed class AvaloniaHostTests
                     [DrawerSection.Environment] = typeof(EnvironmentView),
                 };
 
-                Assert.Equal(7, vm.NavigationItems.Count);
+                Assert.Equal(11, vm.NavigationItems.Count);
+                Assert.Equal(256, drawer.OpenPaneLength);
+                Assert.Equal(76, drawer.CompactPaneLength);
+                Assert.Contains(window.GetVisualDescendants(), v => v is ChatView);
+                Assert.DoesNotContain(vm.NavigationItems, item => item.Section == DrawerSection.Chat);
+                Assert.Same(vm.NewSessionCommand, window.FindControl<Button>("NewSessionButton")!.Command);
+                window.FindControl<Button>("SettingsButton")!.Command!.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(vm.IsSettingsOpen);
+                Assert.False(vm.IsHooksPanelVisible);
+                Assert.Equal(DrawerSection.Environment, vm.SelectedNavItem.Section);
+                Assert.Equal(new[] { "Режим и промпт", "Модели", "Память", "Кэширование", "MCP",
+                    "Скиллы", "Песочница", "Хуки и логи", "Сессии", "Голос", "Тема" },
+                    vm.NavigationItems.Select(item => item.Title));
                 foreach (var nav in vm.NavigationItems)
                 {
                     vm.SelectSectionCommand.Execute(nav);
                     Dispatcher.UIThread.RunJobs();
                     window.UpdateLayout();
-                    Assert.Equal(nav.Title, vm.ActiveSectionTitle);
+                    Assert.Equal("Настройки", vm.ActiveSectionTitle);
+                    Assert.Equal(nav.Title, window.FindControl<TextBlock>("SettingsHeading")!.Text);
                     Assert.True(nav.IsSelected);
                     var viewType = expectedViews[nav.Section];
                     Assert.Contains(window.GetVisualDescendants(), v => v.GetType() == viewType);
                 }
 
-                // Проверяем узкое окно 640x400 (адаптация в Overlay ниже 760 DIP).
+                vm.ToggleSettingsCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                Assert.False(vm.IsSettingsOpen);
+                Assert.True(vm.IsHooksPanelVisible);
+                Assert.Same(vm.Chat, vm.CurrentSectionViewModel);
+                window.Width = 1024;
+                Dispatcher.UIThread.RunJobs();
+                Assert.False(drawer.IsPaneOpen);
+                Assert.Equal(SplitViewDisplayMode.CompactOverlay, drawer.DisplayMode);
+
+                // На узком экране панель выезжает поверх содержимого.
                 window.Width = 640;
                 window.Height = 400;
                 Dispatcher.UIThread.RunJobs();
@@ -444,7 +501,7 @@ public sealed class AvaloniaHostTests
                 using var ws = new TestWorkspace();
                 var client = new ScriptedChatClient();
                 client.EnqueueReply(
-                    "Все 7 разделов Drawer Menu, токены Swiss Blue и оба режима освещения готовы к работе.",
+                    "Все 11 разделов настроек, токены Swiss Editorial и оба режима освещения готовы к работе.",
                     thinking: "Проверяю соответствие цветовых ролей surface, bar, path, on-path и keycap.",
                     input: 4200,
                     cached: 1200,
@@ -480,6 +537,18 @@ public sealed class AvaloniaHostTests
                 }
 
                 // 1. Светлая тема 1200x750 — Чат.
+                vm.SetThemeMode(ThemeMode.Light);
+                vm.SelectSection(DrawerSection.Environment);
+                Capture("settings-light.png");
+                vm.SetThemeMode(ThemeMode.Dark);
+                Capture("settings-dark.png");
+                foreach (var section in vm.NavigationItems)
+                {
+                    vm.SelectSection(section.Section);
+                    Capture($"settings-{section.Section}.png");
+                }
+
+                vm.SelectSection(DrawerSection.Chat);
                 vm.SetThemeMode(ThemeMode.Light);
                 Capture("01-chat-light-1200x750.png");
 
@@ -577,7 +646,7 @@ public sealed class AvaloniaHostTests
                 Capture("workflow-plan");
                 Assert.False(vm.Chat.IsBusy);
                 Assert.True(vm.Chat.SendCommand.CanExecute(null));
-                Assert.Equal(7, vm.NavigationItems.Count);
+                Assert.Equal(11, vm.NavigationItems.Count);
                 var approve = Assert.Single(first.Actions, a => a.Command == "/approve");
                 var returnAction = Assert.Single(first.Actions, a => a.Command.Trim() == "/return");
                 await returnAction.Invoke.ExecuteAsync(null);
@@ -806,7 +875,7 @@ public sealed class AvaloniaHostTests
     }
 
     [Fact]
-    public async Task WorkflowSpeech_OnlyNewQuestionsAreAutomatic_AndHistoryCanReplayWithoutChangingInterview()
+    public async Task WorkflowSpeech_QuestionsAreSilentUntilPressed_AndHistoryCanReplayWithoutChangingInterview()
     {
         var ok = await Session.Dispatch(
             async () =>
@@ -828,17 +897,22 @@ public sealed class AvaloniaHostTests
                 Dispatcher.UIThread.RunJobs();
 
                 var chat = Assert.Single(window.GetVisualDescendants().OfType<ChatView>());
-                var auto = chat.FindControl<CheckBox>("AutoSpeakQuestionsBox")!;
-                Assert.True(auto.IsEffectivelyVisible && auto.IsChecked == true);
+                Assert.Null(chat.FindControl<CheckBox>("AutoSpeakQuestionsBox"));
+                Assert.Null(chat.FindControl<ContentControl>("QuestionSpeech"));
                 Assert.True(chat.FindControl<TextBox>("PromptInputBox")!.IsFocused);
                 var question = vm.Chat.Messages.Last(m => m.IsWorkflow);
-                var call = Assert.Single(output.Calls);
-                Assert.Equal("[gameplay] Какие действия нужны игроку?", call.Text);
+                Assert.Empty(output.Calls);
                 Assert.False(vm.Chat.IsBusy);
                 vm.Chat.InputText = "Черновик ответа";
                 var requestId = vm.Chat.CurrentWorkflow!.Snapshot.RequestId;
-                Button SpeechButton(ChatMessageItem item) => Assert.Single(chat.GetVisualDescendants().OfType<Button>(),
-                    b => b.Name == "SpeechButton" && b.DataContext == item && b.IsEffectivelyVisible);
+                Button SpeechButton(ChatMessageItem item)
+                {
+                    var button = Assert.Single(chat.GetVisualDescendants().OfType<Button>(),
+                        b => b.Name == "SpeechButton" && b.DataContext == item && b.IsEffectivelyVisible);
+                    Assert.Contains(button.GetVisualAncestors(),
+                        parent => parent is Border { Name: "WorkflowMessageCard" } card && card.DataContext == item);
+                    return button;
+                }
                 void PressSpeech(ChatMessageItem item)
                 {
                     var button = SpeechButton(item);
@@ -848,7 +922,8 @@ public sealed class AvaloniaHostTests
                     Dispatcher.UIThread.RunJobs();
                 }
 
-                Assert.Equal("Остановить звук", SpeechButton(question).Content);
+                Assert.Equal("Озвучить", SpeechButton(question).Content);
+                Assert.Equal("Озвучить", SpeechButton(plan).Content);
                 if (Environment.GetEnvironmentVariable("FREEHAND_UI_RENDER_DIR") is { Length: > 0 } dir)
                 {
                     window.UpdateLayout();
@@ -858,6 +933,11 @@ public sealed class AvaloniaHostTests
                     frame.Save(Path.Combine(dir, "workflow-speech.png"), PngBitmapEncoderOptions.Default);
                 }
 
+                PressSpeech(question);
+                var call = Assert.Single(output.Calls);
+                Assert.Equal("[gameplay] Какие действия нужны игроку?", call.Text);
+                Assert.Equal("Остановить звук", SpeechButton(question).Content);
+                Assert.False(vm.Chat.IsBusy);
                 PressSpeech(question);
                 Assert.True(call.Token.IsCancellationRequested);
                 Assert.Equal("Озвучить", SpeechButton(question).Content);
@@ -876,17 +956,23 @@ public sealed class AvaloniaHostTests
                 Dispatcher.UIThread.RunJobs();
                 Assert.True(output.Calls[2].Token.IsCancellationRequested);
                 Assert.Equal(3, output.Calls.Count);
-                auto.IsChecked = false;
-                Assert.False(vm.Chat.AutoSpeakQuestions);
+                var restored = vm.Chat.Messages.Last(m => m.IsWorkflow);
+                Assert.Equal("Озвучить", SpeechButton(restored).Content);
                 await vm.Chat.SendCommand.ExecuteAsync(null);
                 Dispatcher.UIThread.RunJobs();
                 Assert.Contains("[acceptance]", vm.Chat.CurrentWorkflow!.Text);
                 Assert.Equal(3, output.Calls.Count);
-                PressSpeech(vm.Chat.Messages.Last(m => m.IsWorkflow));
+                var next = vm.Chat.Messages.Last(m => m.IsWorkflow);
+                Assert.Equal("Озвучить", SpeechButton(next).Content);
+                Assert.Equal("Озвучить", SpeechButton(restored).Content);
+                PressSpeech(next);
+                Assert.Contains("[acceptance]", output.Calls[3].Text);
                 await vm.Chat.SubmitPromptAsync("Клетки образуют организм");
+                Dispatcher.UIThread.RunJobs();
                 Assert.True(output.Calls[3].Token.IsCancellationRequested);
                 Assert.Equal(4, output.Calls.Count);
                 Assert.Contains("Решения интервью", vm.Chat.CurrentWorkflow!.Text);
+                Assert.Equal("Озвучить", SpeechButton(vm.Chat.Messages.Last(m => m.IsWorkflow)).Content);
                 window.Close();
                 return true;
             },

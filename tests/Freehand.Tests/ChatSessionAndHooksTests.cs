@@ -63,8 +63,8 @@ public sealed class ChatSessionAndHooksTests
             Assert.Equal("Обновлённая первая", updated.Title);
             Assert.Equal(@"C:\Works_AI\ProjA\Sub\Net", updated.WorkingDirectory);
 
-            var reordered = chatStore.ListAll();
-            Assert.Equal("sess-1", reordered[0].SessionId);
+            Assert.Equal(t3, updated.UpdatedAt);
+            Assert.Equal("sess-2", chatStore.ListAll()[0].SessionId);
 
             Assert.True(chatStore.Delete("sess-2"));
             Assert.Null(chatStore.Get("sess-2"));

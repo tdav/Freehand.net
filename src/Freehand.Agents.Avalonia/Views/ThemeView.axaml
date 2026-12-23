@@ -1,0 +1,111 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Freehand.Agents.Avalonia.ViewModels"
+             xmlns:services="using:Freehand.Agents.Avalonia.Services"
+             x:Class="Freehand.Agents.Avalonia.Views.ThemeView"
+             x:DataType="vm:ThemeSettingsViewModel">
+  <UserControl.Resources>
+    <DataTemplate x:Key="ThemeSample">
+      <Border Height="88" BorderBrush="{DynamicResource Swiss.Border}" BorderThickness="1"
+              CornerRadius="{DynamicResource Swiss.Radius.Md}" ClipToBounds="True" Background="{DynamicResource Swiss.Canvas}">
+        <Grid ColumnDefinitions="*,3*" RowDefinitions="16,*">
+          <Border Grid.RowSpan="2" Background="{DynamicResource Swiss.Surface}" BorderBrush="{DynamicResource Swiss.Border}" BorderThickness="0,0,1,0" />
+          <Border Grid.Column="1" Background="{DynamicResource Swiss.Surface}" />
+          <StackPanel Grid.Column="1" Grid.Row="1" Margin="12" Spacing="8">
+            <Border Width="40" Height="4" CornerRadius="4" HorizontalAlignment="Left" Background="{DynamicResource Swiss.InkMuted}" />
+            <Border Height="36" CornerRadius="4" Background="{DynamicResource Swiss.Surface}">
+              <Border Width="24" Height="8" Margin="8" CornerRadius="4" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="{DynamicResource Swiss.Primary500}" />
+            </Border>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="Button.choice">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Padding" Value="12"/>
+      <Setter Property="CornerRadius" Value="{DynamicResource Swiss.Radius.Lg}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Border}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Swiss.Ink}"/>
+      <Setter Property="Background" Value="{DynamicResource Swiss.Surface}"/>
+    </Style>
+    <Style Selector="Button.choice.active">
+      <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Primary500}" />
+      <Setter Property="Background" Value="{DynamicResource Swiss.Primary100}" />
+      <Setter Property="Foreground" Value="{DynamicResource Swiss.Primary700}" />
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="*,Auto">
+    <ScrollViewer>
+      <StackPanel Margin="24" Spacing="24">
+        <WrapPanel ItemSpacing="16" LineSpacing="16">
+          <Button Width="176" Name="ThemeSystem" Classes="choice" Classes.active="{Binding IsSystem}"
+                  AutomationProperties.Name="Как в системе"
+                  Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SetThemeModeCommand}"
+                  CommandParameter="{x:Static services:ThemeMode.System}">
+            <StackPanel Spacing="12">
+              <ThemeVariantScope>
+                <ContentControl Content="Preview" ContentTemplate="{StaticResource ThemeSample}" HorizontalContentAlignment="Stretch"/>
+              </ThemeVariantScope>
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4">
+                <Path Data="M2,8 L6,12 L14,4" Width="16" Height="16" StrokeThickness="2" Stroke="{DynamicResource Swiss.Primary700}"
+                      IsVisible="{Binding IsSystem}" VerticalAlignment="Center" />
+                <TextBlock Text="Как в системе" VerticalAlignment="Center" />
+              </StackPanel>
+            </StackPanel>
+          </Button>
+          <Button Width="176" Name="ThemeLight" Classes="choice" Classes.active="{Binding IsLight}"
+                  AutomationProperties.Name="Светлая"
+                  Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SetThemeModeCommand}"
+                  CommandParameter="{x:Static services:ThemeMode.Light}">
+            <StackPanel Spacing="12">
+              <ThemeVariantScope RequestedThemeVariant="Light">
+                <ContentControl Content="Preview" ContentTemplate="{StaticResource ThemeSample}" HorizontalContentAlignment="Stretch"/>
+              </ThemeVariantScope>
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4">
+                <Path Data="M2,8 L6,12 L14,4" Width="16" Height="16" StrokeThickness="2" Stroke="{DynamicResource Swiss.Primary700}"
+                      IsVisible="{Binding IsLight}" VerticalAlignment="Center" />
+                <TextBlock Text="Светлая" VerticalAlignment="Center" />
+              </StackPanel>
+            </StackPanel>
+          </Button>
+          <Button Width="176" Name="ThemeDark" Classes="choice" Classes.active="{Binding IsDark}"
+                  AutomationProperties.Name="Тёмная"
+                  Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SetThemeModeCommand}"
+                  CommandParameter="{x:Static services:ThemeMode.Dark}">
+            <StackPanel Spacing="12">
+              <ThemeVariantScope RequestedThemeVariant="Dark">
+                <ContentControl Content="Preview" ContentTemplate="{StaticResource ThemeSample}" HorizontalContentAlignment="Stretch"/>
+              </ThemeVariantScope>
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4">
+                <Path Data="M2,8 L6,12 L14,4" Width="16" Height="16" StrokeThickness="2" Stroke="{DynamicResource Swiss.Primary700}"
+                      IsVisible="{Binding IsDark}" VerticalAlignment="Center" />
+                <TextBlock Text="Тёмная" VerticalAlignment="Center" />
+              </StackPanel>
+            </StackPanel>
+          </Button>
+        </WrapPanel>
+        <TextBlock Classes="h3" Text="Предпросмотр" />
+        <Border Classes="card">
+          <StackPanel Spacing="12">
+            <TextBlock Text="2/9 · Интервью" FontWeight="SemiBold" />
+            <TextBlock Text="Какие действия нужны игроку?" TextWrapping="Wrap" />
+            <Button Content="Вернуться в чат" Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ToggleSettingsCommand}"
+                    Classes="ghost" HorizontalAlignment="Right" />
+          </StackPanel>
+        </Border>
+        <TextBlock Text="В режиме «Как в системе» оформление меняется вместе с темой устройства."
+                   TextWrapping="Wrap" Foreground="{DynamicResource Swiss.InkMuted}" />
+      </StackPanel>
+    </ScrollViewer>
+    <Border Grid.Row="1" Padding="24,16" BorderBrush="{DynamicResource Swiss.Border}" BorderThickness="0,1,0,0" Background="{DynamicResource Swiss.Surface}">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <TextBlock Classes="caption" Text="{Binding StatusMessage}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Content="Отменить" Command="{Binding CancelCommand}" />
+        <Button Grid.Column="2" Classes="primary" Name="SaveTheme" Content="Применить" Command="{Binding SaveCommand}" />
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

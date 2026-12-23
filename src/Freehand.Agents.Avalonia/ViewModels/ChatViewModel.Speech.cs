@@ -9,25 +9,10 @@ public sealed partial class ChatViewModel
     private readonly ISpeechOutput? speechOutput;
     private CancellationTokenSource? speechCancellation;
     private ChatMessageItem? speaking;
-    private bool autoSpeakQuestions = true;
     private bool chatVisible = true;
 
     public IRelayCommand<ChatMessageItem> ToggleSpeechCommand { get; }
     public bool HasSpeechOutput => this.speechOutput is not null;
-    public bool ShowAutoSpeechSetting => this.HasSpeechOutput && this.runtime?.Settings.Workflow.Enabled == true;
-
-    public bool AutoSpeakQuestions
-    {
-        get => this.autoSpeakQuestions;
-        set
-        {
-            if (this.SetProperty(ref this.autoSpeakQuestions, value) && !value &&
-                this.speaking?.Workflow?.Snapshot.IsQuestion == true)
-            {
-                this.StopSpeech();
-            }
-        }
-    }
 
     internal void SetChatVisible(bool visible)
     {

@@ -1,276 +1,1952 @@
 {
-  "name": "Swiss Blue",
-  "version": 1,
+  "$schema": "https://www.designtokens.org/schemas/2025.10/format.json",
+  "$description": "Swiss Editorial — light and dark design tokens (W3C Design Tokens format). Usage notes are in Russian.",
   "color": {
-    "themes": [
-      {
-        "id": "light",
-        "name": "Светлая"
+    "$type": "color",
+    "canvas": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9333,
+          0.9412,
+          0.9569
+        ],
+        "hex": "#eef0f4"
       },
-      {
-        "id": "dark",
-        "name": "Тёмная"
-      }
-    ],
-    "tokens": [
-      { "name": "surface", "value": { "light": "#FFFFFF", "dark": "#3A3C42" } },
-      { "name": "surface-raised", "value": { "light": "#ECEBE8", "dark": "#4B4D54" } },
-      { "name": "bar", "value": { "light": "#F5F4F2", "dark": "#42444B" } },
-      { "name": "bar-hover", "value": { "light": "#E8EDF6", "dark": "#4D525E" } },
-      { "name": "bar-pressed", "value": { "light": "#DCE4F2", "dark": "#364259" } },
-      { "name": "field", "value": { "light": "#FFFFFF", "dark": "#2E3036" } },
-      { "name": "line", "value": { "light": "#DCDAD5", "dark": "#5B5D66" } },
-      { "name": "edge", "value": { "light": "#7D838F", "dark": "#9CA2AE" } },
-      { "name": "ink", "value": { "light": "#1B202B", "dark": "#F6F7FB" } },
-      { "name": "ink-muted", "value": { "light": "#515866", "dark": "#D3D6DF" } },
-      { "name": "ink-disabled", "value": { "light": "#7D8491", "dark": "#A4A9B5" } },
-      { "name": "accent", "value": { "light": "#436096", "dark": "#436096" } },
-      { "name": "on-accent", "value": { "light": "#FFFFFF", "dark": "#FFFFFF" } },
-      { "name": "cursor", "value": { "light": "#E3E9F4", "dark": "#2E3E5C" } },
-      { "name": "focus", "value": { "light": "#385282", "dark": "#5B7AB5" } },
-      { "name": "on-focus", "value": { "light": "#FFFFFF", "dark": "#FFFFFF" } },
-      { "name": "folder", "value": { "light": "#436096", "dark": "#8DA9DE" } },
-      { "name": "file", "value": { "light": "#647084", "dark": "#B4C0D2" } },
-      { "name": "syntax", "value": { "light": "#3A568C", "dark": "#9CB6E8" } }
-    ]
-  },
-  "type": {
-    "families": {
-      "ui": "\"Inter\", \"Segoe UI\", system-ui, sans-serif",
-      "mono": "\"Menlo\", \"Consolas\", monospace"
+      "$description": "Фон страницы под карточками. На нём читаются ink, ink-muted и primary-500."
     },
-    "groups": [
-      {
-        "family": "ui",
-        "styles": [
-          {
-            "name": "dialog-tab",
-            "fontSize": "16px",
-            "lineHeight": "24px",
-            "fontWeight": 600
-          },
-          {
-            "name": "dialog-text",
-            "fontSize": "14px",
-            "lineHeight": "20px",
-            "fontWeight": 400
-          },
-          {
-            "name": "item",
-            "fontSize": "14px",
-            "lineHeight": "26px",
-            "fontWeight": 400
-          },
-          {
-            "name": "data",
-            "fontSize": "12px",
-            "lineHeight": "18px",
-            "fontWeight": 400,
-            "family": "ui"
-          },
-          {
-            "name": "caption",
-            "fontSize": "13px",
-            "lineHeight": "18px",
-            "fontWeight": 600
-          }
-        ]
+    "surface": {
+      "$value": "{color.neutral-0}",
+      "$description": "Карточки, поля ввода, модальные окна, тосты."
+    },
+    "surface-raised": {
+      "$value": "{color.neutral-0}",
+      "$description": "Всплывающие поверхности: модальные окна, тосты, меню, блик скелетона. В тёмной теме светлее surface."
+    },
+    "surface-subtle": {
+      "$value": "{color.neutral-50}",
+      "$description": "Чётные строки списков и таблиц, спокойные вложенные блоки."
+    },
+    "surface-sunken": {
+      "$value": "{color.neutral-100}",
+      "$description": "Отключённые элементы, дорожка прогресса, скелетон, нейтральный бейдж."
+    },
+    "ink": {
+      "$value": "{color.neutral-900}",
+      "$description": "Основной текст и заголовки на canvas, surface, surface-subtle, surface-sunken и на подложках -100."
+    },
+    "ink-muted": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.3608,
+          0.3882,
+          0.4392
+        ],
+        "hex": "#5c6370"
       },
-      {
-        "family": "mono",
-        "styles": [
-          {
-            "name": "code",
-            "fontSize": "13px",
-            "lineHeight": "20px",
-            "fontWeight": 400
-          }
-        ]
+      "$description": "Вторичный текст, подписи, плейсхолдеры, иконки. Читается на canvas, surface, surface-subtle, surface-sunken и подложках -100 (не ниже 5,2:1)."
+    },
+    "border": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8784,
+          0.8784,
+          0.8784
+        ],
+        "hex": "#e0e0e0"
+      },
+      "$description": "Граница карточек, разделители строк, сетка графиков. Декоративная, смысла не несёт."
+    },
+    "border-control": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4902,
+          0.5137,
+          0.549
+        ],
+        "hex": "#7d838c"
+      },
+      "$description": "Контур полей, чекбоксов, радиокнопок, дорожка выключенного переключателя. 3,8:1 на surface и 3,3:1 на canvas."
+    },
+    "neutral-900": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.102,
+          0.102,
+          0.102
+        ],
+        "hex": "#1a1a1a"
+      },
+      "$description": "Самый тёмный нейтральный. Основа ink и inverse в светлой теме."
+    },
+    "neutral-500": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.502,
+          0.502,
+          0.502
+        ],
+        "hex": "#808080"
+      },
+      "$description": "Текст и значки отключённых элементов, статус «не в сети». На белом 3,9:1 — для обычного текста не использовать."
+    },
+    "neutral-100": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.949,
+          0.949,
+          0.949
+        ],
+        "hex": "#f2f2f2"
+      },
+      "$description": "Светло-серая заливка. Основа surface-sunken."
+    },
+    "neutral-50": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9804,
+          0.9804,
+          0.9804
+        ],
+        "hex": "#fafafa"
+      },
+      "$description": "Почти белая заливка. Основа surface-subtle."
+    },
+    "neutral-0": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "hex": "#ffffff"
+      },
+      "$description": "Белый. Основа surface, текст на тёмном тултипе."
+    },
+    "primary-100": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.902,
+          0.9451,
+          0.9843
+        ],
+        "hex": "#e6f1fb"
+      },
+      "$description": "Подложка наведения у контурных и текстовых кнопок, ореол фокуса поля, фон информационного баннера и бейджа."
+    },
+    "primary-300": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2,
+          0.5333,
+          0.902
+        ],
+        "hex": "#3388e6"
+      },
+      "$description": "Обводка информационных бейджей и баннеров, декоративные акценты. Белый текст на ней не читается."
+    },
+    "primary-500": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0,
+          0.4,
+          0.8
+        ],
+        "hex": "#0066cc"
+      },
+      "$description": "Главный акцент: заливка основной кнопки, ссылки, выбранная вкладка, включённый переключатель, кольцо фокуса. Как текст читается на surface, canvas и primary-100."
+    },
+    "primary-600": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0,
+          0.349,
+          0.7216
+        ],
+        "hex": "#0059b8"
+      },
+      "$description": "Основная кнопка под курсором."
+    },
+    "primary-700": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0,
+          0.2667,
+          0.5333
+        ],
+        "hex": "#004488"
+      },
+      "$description": "Нажатая основная кнопка, текст на primary-100."
+    },
+    "success-100": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.902,
+          0.9725,
+          0.9176
+        ],
+        "hex": "#e6f8ea"
+      },
+      "$description": "Подложка успешного тоста, баннера и бейджа."
+    },
+    "success-300": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.3608,
+          0.8392,
+          0.4902
+        ],
+        "hex": "#5cd67d"
+      },
+      "$description": "Обводка успешных тостов и бейджей."
+    },
+    "success-500": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1569,
+          0.6549,
+          0.2706
+        ],
+        "hex": "#28a745"
+      },
+      "$description": "Заливки и индикаторы успеха: точка «в сети», столбцы. Как текст на белом не читается (3,1:1)."
+    },
+    "success-700": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1176,
+          0.4941,
+          0.2039
+        ],
+        "hex": "#1e7e34"
+      },
+      "$description": "Текст и иконки успеха, рост показателя. Читается на surface, canvas и success-100."
+    },
+    "warning-100": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          0.9569,
+          0.8196
+        ],
+        "hex": "#fff4d1"
+      },
+      "$description": "Подложка предупреждающего баннера, тоста и бейджа."
+    },
+    "warning-300": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          0.8353,
+          0.3098
+        ],
+        "hex": "#ffd54f"
+      },
+      "$description": "Предупреждающая кнопка под курсором."
+    },
+    "warning-500": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          0.7569,
+          0.0275
+        ],
+        "hex": "#ffc107"
+      },
+      "$description": "Заливка предупреждающей кнопки, обводка баннера, статус «отошёл». Текст на ней — только on-warning."
+    },
+    "warning-700": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8,
+          0.6039,
+          0.0
+        ],
+        "hex": "#cc9a00"
+      },
+      "$description": "Декоративные акценты предупреждения на белом. Не для текста."
+    },
+    "warning-900": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.3608,
+          0.2627,
+          0.0
+        ],
+        "hex": "#5c4300"
+      },
+      "$description": "Текст и иконки на warning-100. На заливках warning-500 и warning-300 берите on-warning."
+    },
+    "danger-100": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9922,
+          0.9255,
+          0.9333
+        ],
+        "hex": "#fdecee"
+      },
+      "$description": "Подложка баннера, тоста и бейджа ошибки, ореол фокуса поля с ошибкой."
+    },
+    "danger-300": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          0.4196,
+          0.4588
+        ],
+        "hex": "#ff6b75"
+      },
+      "$description": "Обводка бейджей и баннеров ошибки."
+    },
+    "danger-500": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8627,
+          0.2078,
+          0.2706
+        ],
+        "hex": "#dc3545"
+      },
+      "$description": "Заливка разрушающей кнопки, граница поля с ошибкой. Текст на ней — on-danger (4,5:1)."
+    },
+    "danger-700": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.7843,
+          0.1373,
+          0.2
+        ],
+        "hex": "#c82333"
+      },
+      "$description": "Разрушающая кнопка под курсором, текст ошибки, падение показателя. Читается на surface, canvas и danger-100."
+    },
+    "on-primary": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "hex": "#ffffff"
+      },
+      "$description": "Текст и иконки на primary-500, primary-600, primary-700."
+    },
+    "on-danger": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "hex": "#ffffff"
+      },
+      "$description": "Текст и иконки на danger-500 и danger-700."
+    },
+    "on-warning": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.3608,
+          0.2627,
+          0.0
+        ],
+        "hex": "#5c4300"
+      },
+      "$description": "Текст и иконки на warning-500 и warning-300 в обеих темах."
+    },
+    "inverse": {
+      "$value": "{color.neutral-900}",
+      "$description": "Фон тултипа: тёмный в светлой теме, светлый в тёмной."
+    },
+    "on-inverse": {
+      "$value": "{color.neutral-0}",
+      "$description": "Текст на inverse."
+    },
+    "data-blue": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1529,
+          0.3451,
+          0.6667
+        ],
+        "hex": "#2758aa"
+      },
+      "$description": "Первый ряд данных на графиках, полосы и кольца по умолчанию."
+    },
+    "data-teal": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1843,
+          0.6275,
+          0.6902
+        ],
+        "hex": "#2fa0b0"
+      },
+      "$description": "Второй ряд данных."
+    },
+    "data-coral": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.949,
+          0.5333,
+          0.4588
+        ],
+        "hex": "#f28875"
+      },
+      "$description": "Третий ряд данных. Светлый: только заливки столбцов и секторов, всегда с подписью."
+    },
+    "data-green": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4353,
+          0.7137,
+          0.4549
+        ],
+        "hex": "#6fb674"
+      },
+      "$description": "Четвёртый ряд данных. Светлый: только заливки, всегда с подписью."
+    },
+    "data-amber": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9804,
+          0.7843,
+          0.4118
+        ],
+        "hex": "#fac869"
+      },
+      "$description": "Пятый ряд данных. Светлый: только заливки, всегда с подписью."
+    },
+    "scrim": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.102,
+          0.102,
+          0.102
+        ],
+        "alpha": 0.48,
+        "hex": "#1a1a1a"
+      },
+      "$description": "Затемнение страницы под модальным окном."
+    }
+  },
+  "typography": {
+    "$type": "typography",
+    "display": {
+      "$value": {
+        "fontFamily": "{fontFamily.sans}",
+        "fontSize": {
+          "value": 64,
+          "unit": "px"
+        },
+        "fontWeight": 800,
+        "lineHeight": 1.125,
+        "letterSpacing": {
+          "value": -1.92,
+          "unit": "px"
+        }
+      },
+      "$description": "Обложки и пустые экраны. Один раз на странице.",
+      "$extensions": {
+        "swiss-editorial": {
+          "lineHeightPx": "72px",
+          "letterSpacingEm": "-0.03em"
+        }
       }
-    ]
+    },
+    "h1": {
+      "$value": {
+        "fontFamily": "{fontFamily.sans}",
+        "fontSize": {
+          "value": 40,
+          "unit": "px"
+        },
+        "fontWeight": 700,
+        "lineHeight": 1.2,
+        "letterSpacing": {
+          "value": -0.8,
+          "unit": "px"
+        }
+      },
+      "$description": "Заголовок страницы.",
+      "$extensions": {
+        "swiss-editorial": {
+          "lineHeightPx": "48px",
+          "letterSpacingEm": "-0.02em"
+        }
+      }
+    },
+    "h2": {
+      "$value": {
+        "fontFamily": "{fontFamily.sans}",
+        "fontSize": {
+          "value": 32,
+          "unit": "px"
+        },
+        "fontWeight": 700,
+        "lineHeight": 1.25,
+        "letterSpacing": {
+          "value": -0.64,
+          "unit": "px"
+        }
+      },
+      "$description": "Заголовок раздела.",
+      "$extensions": {
+        "swiss-editorial": {
+          "lineHeightPx": "40px",
+          "letterSpacingEm": "-0.02em"
+        }
+      }
+    },
+    "h3": {
+      "$value": {
+        "fontFamily": "{fontFamily.sans}",
+        "fontSize": {
+          "value": 20,
+          "unit": "px"
+        },
+        "fontWeight": 600,
+        "lineHeight": 1.4,
+        "letterSpacing": {
+          "value": -0.2,
+          "unit": "px"
+        }
+      },
+      "$description": "Заголовок карточки и модального окна.",
+      "$extensions": {
+        "swiss-editorial": {
+          "lineHeightPx": "28px",
+          "letterSpacingEm": "-0.01em"
+        }
+      }
+    },
+    "body": {
+      "$value": {
+        "fontFamily": "{fontFamily.sans}",
+        "fontSize": {
+          "value": 16,
+          "unit": "px"
+        },
+        "fontWeight": 400,
+        "lineHeight": 1.5,
+        "letterSpacing": {
+          "value": 0,
+          "unit": "px"
+        }
+      },
+      "$description": "Длинный текст и описания.",
+      "$extensions": {
+        "swiss-editorial": {
+          "lineHeightPx": "24px",
+          "letterSpacingEm": "0"
+        }
+      }
+    },
+    "body-sm": {
+      "$value": {
+        "fontFamily": "{fontFamily.sans}",
+        "fontSize": {
+          "value": 14,
+          "unit": "px"
+        },
+        "fontWeight": 400,
+        "lineHeight": 1.4286,
+        "letterSpacing": {
+          "value": 0,
+          "unit": "px"
+        }
+      },
+      "$description": "Текст интерфейса: поля, строки списков, тосты.",
+      "$extensions": {
+        "swiss-editorial": {
+          "lineHeightPx": "20px",
+          "letterSpacingEm": "0"
+        }
+      }
+    },
+    "label": {
+      "$value": {
+        "fontFamily": "{fontFamily.sans}",
+        "fontSize": {
+          "value": 14,
+          "unit": "px"
+        },
+        "fontWeight": 600,
+        "lineHeight": 1.4286,
+        "letterSpacing": {
+          "value": 0,
+          "unit": "px"
+        }
+      },
+      "$description": "Подписи кнопок, полей, вкладок.",
+      "$extensions": {
+        "swiss-editorial": {
+          "lineHeightPx": "20px",
+          "letterSpacingEm": "0"
+        }
+      }
+    },
+    "caption": {
+      "$value": {
+        "fontFamily": "{fontFamily.sans}",
+        "fontSize": {
+          "value": 12,
+          "unit": "px"
+        },
+        "fontWeight": 400,
+        "lineHeight": 1.5,
+        "letterSpacing": {
+          "value": 0,
+          "unit": "px"
+        }
+      },
+      "$description": "Пояснения, подписи осей, вспомогательный текст.",
+      "$extensions": {
+        "swiss-editorial": {
+          "lineHeightPx": "18px",
+          "letterSpacingEm": "0"
+        }
+      }
+    },
+    "overline": {
+      "$value": {
+        "fontFamily": "{fontFamily.sans}",
+        "fontSize": {
+          "value": 12,
+          "unit": "px"
+        },
+        "fontWeight": 700,
+        "lineHeight": 1.3333,
+        "letterSpacing": {
+          "value": 0.72,
+          "unit": "px"
+        }
+      },
+      "$description": "Прописные рубрики над группами. Набирать прописными.",
+      "$extensions": {
+        "swiss-editorial": {
+          "lineHeightPx": "16px",
+          "letterSpacingEm": "0.06em"
+        }
+      }
+    },
+    "metric": {
+      "$value": {
+        "fontFamily": "{fontFamily.sans}",
+        "fontSize": {
+          "value": 36,
+          "unit": "px"
+        },
+        "fontWeight": 600,
+        "lineHeight": 1.1111,
+        "letterSpacing": {
+          "value": -0.72,
+          "unit": "px"
+        }
+      },
+      "$description": "Главное число карточки показателя.",
+      "$extensions": {
+        "swiss-editorial": {
+          "lineHeightPx": "40px",
+          "letterSpacingEm": "-0.02em"
+        }
+      }
+    },
+    "metric-sm": {
+      "$value": {
+        "fontFamily": "{fontFamily.sans}",
+        "fontSize": {
+          "value": 24,
+          "unit": "px"
+        },
+        "fontWeight": 600,
+        "lineHeight": 1.3333,
+        "letterSpacing": {
+          "value": -0.24,
+          "unit": "px"
+        }
+      },
+      "$description": "Второстепенные числа, значение в кольце.",
+      "$extensions": {
+        "swiss-editorial": {
+          "lineHeightPx": "32px",
+          "letterSpacingEm": "-0.01em"
+        }
+      }
+    }
   },
   "spacing": {
-    "tokens": [
-      { "name": "space-1", "value": "4px" },
-      { "name": "space-2", "value": "8px" },
-      { "name": "space-3", "value": "12px" },
-      { "name": "space-4", "value": "16px" },
-      { "name": "space-6", "value": "24px" },
-      { "name": "space-7", "value": "28px" },
-      { "name": "space-8", "value": "32px" }
-    ]
-  },
-  "size": {
-    "tokens": [
-      { "name": "row-height", "value": "26px" },
-      { "name": "fkey-height", "value": "34px" },
-      { "name": "control-height", "value": "32px" },
-      { "name": "field-height", "value": "32px" },
-      { "name": "shortcut-row-height", "value": "38px" },
-      { "name": "pane-gap", "value": "4px" }
-    ]
+    "$type": "dimension",
+    "space-1": {
+      "$value": {
+        "value": 4,
+        "unit": "px"
+      },
+      "$description": "Между подписью и полем, внутри мелких элементов."
+    },
+    "space-2": {
+      "$value": {
+        "value": 8,
+        "unit": "px"
+      },
+      "$description": "Между иконкой и текстом, между кнопками в группе."
+    },
+    "space-3": {
+      "$value": {
+        "value": 12,
+        "unit": "px"
+      },
+      "$description": "Поля полей ввода, строки списка по вертикали."
+    },
+    "space-4": {
+      "$value": {
+        "value": 16,
+        "unit": "px"
+      },
+      "$description": "Поля кнопок, шапка карточки по вертикали, зазор между карточками показателей."
+    },
+    "space-6": {
+      "$value": {
+        "value": 24,
+        "unit": "px"
+      },
+      "$description": "Поля карточки, шаг сетки страницы, зазор между разделами."
+    },
+    "space-8": {
+      "$value": {
+        "value": 32,
+        "unit": "px"
+      },
+      "$description": "Поля пустого состояния, отступы между крупными блоками страницы."
+    }
   },
   "radius": {
-    "tokens": [
-      { "name": "radius-field", "value": "5px" },
-      { "name": "radius-button", "value": "5px" },
-      { "name": "radius-control", "value": "4px" },
-      { "name": "radius-window", "value": "8px" }
-    ]
+    "$type": "dimension",
+    "radius-none": {
+      "$value": {
+        "value": 0,
+        "unit": "px"
+      },
+      "$description": "Таблицы и элементы, прижатые к краю контейнера."
+    },
+    "radius-sm": {
+      "$value": {
+        "value": 4,
+        "unit": "px"
+      },
+      "$description": "Чекбоксы, тултипы, скелетон, мелкие плашки."
+    },
+    "radius-md": {
+      "$value": {
+        "value": 8,
+        "unit": "px"
+      },
+      "$description": "Кнопки, поля ввода, тосты, баннеры, страницы пагинации."
+    },
+    "radius-lg": {
+      "$value": {
+        "value": 12,
+        "unit": "px"
+      },
+      "$description": "Карточки, модальные окна, плашка иконки пустого состояния."
+    },
+    "radius-full": {
+      "$value": {
+        "value": 999,
+        "unit": "px"
+      },
+      "$description": "Бейджи, переключатель, полосы прогресса."
+    }
   },
-  "preview": {
-    "colors": {
-      "link": { "light": "#3A568C", "dark": "#9CB6E8" },
-      "path": { "light": "#436096", "dark": "#436096" },
-      "on-path": { "light": "#FFFFFF", "dark": "#FFFFFF" },
-      "marked": { "light": "#763AB3", "dark": "#E3BAFF" },
-      "marked-bg": { "light": "#F4EFFF", "dark": "#493D5B" },
-      "success": { "light": "#087444", "dark": "#75E3AE" },
-      "warning": { "light": "#855000", "dark": "#FFC66D" },
-      "danger": { "light": "#B22238", "dark": "#FFC5CC" },
-      "hidden": { "light": "#774A8F", "dark": "#C9A7DD" },
-      "track": { "light": "#D2DAE6", "dark": "#272B33" },
-      "keycap": { "light": "#E8EEF8", "dark": "#2F3D57" },
-      "button": { "light": "#FFFFFF", "dark": "#4B4E57" },
-      "workspace": { "light": "#ECEBE8", "dark": "#4B4D54" },
-      "doc": { "light": "#436096", "dark": "#8DA9DE" },
-      "archive": { "light": "#A46503", "dark": "#F8C466" },
-      "image": { "light": "#8553C4", "dark": "#D0ABFF" },
-      "code": { "light": "#007670", "dark": "#64DECE" },
-      "media": { "light": "#BC3B62", "dark": "#FF9FB6" },
-      "shadow": { "light": "#210E2340", "dark": "#42000000" }
-    },
-    "layout": {
-      "frame": 0,
-      "paneRadius": 0,
-      "side": 12,
-      "driveHeight": 40,
-      "tabHeight": 34,
-      "pathHeight": 34,
-      "headerHeight": 30,
-      "statusHeight": 30,
-      "titleHeight": 36,
-      "compactRow": 23
-    },
-    "components": {
-      "tabs": {
-        "shape": "underline",
-        "active": "link",
-        "inactive": "ink-muted",
-        "selectedBackground": "surface",
-        "passiveText": "ink",
-        "passiveBackground": "surface"
+  "shadow": {
+    "$type": "shadow",
+    "elevation-1": {
+      "$value": {
+        "color": {
+          "colorSpace": "srgb",
+          "components": [
+            0.0627,
+            0.0941,
+            0.1569
+          ],
+          "alpha": 0.08,
+          "hex": "#101828"
+        },
+        "offsetX": {
+          "value": 0,
+          "unit": "px"
+        },
+        "offsetY": {
+          "value": 1,
+          "unit": "px"
+        },
+        "blur": {
+          "value": 3,
+          "unit": "px"
+        },
+        "spread": {
+          "value": 0,
+          "unit": "px"
+        }
       },
-      "meter": {
-        "fill": "accent",
-        "inactive": "ink-muted",
-        "background": "track",
-        "segmented": false
-      },
-      "pane": {
-        "activeBackground": "path",
-        "activeText": "on-path",
-        "inactiveBackground": "bar",
-        "inactiveText": "ink",
-        "focusWidth": 2
-      },
-      "fileRow": {
-        "shape": "band",
-        "background": "surface",
-        "current": "cursor",
-        "unfocused": "edge",
-        "marked": "marked",
-        "markedSurface": "marked-bg",
-        "markedIcon": "check",
-        "hiddenIcon": "hidden",
-        "focusWidth": 3,
-        "iconSize": 16,
-        "filledIcons": true
-      },
-      "button": {
-        "shape": "raised",
-        "default": "button",
-        "text": "ink",
-        "hover": "bar-hover",
-        "pressed": "bar-pressed",
-        "focus": "focus",
-        "disabled": "ink-disabled",
-        "primary": "accent",
-        "onPrimary": "on-accent",
-        "destructive": "danger",
-        "shortcut": "keycap",
-        "shortcutPosition": "end",
-        "iconPlacement": "leading"
-      },
-      "input": {
-        "background": "field",
-        "border": "edge",
-        "text": "ink",
-        "placeholder": "ink-muted",
-        "hoverBorder": "link",
-        "focusBorder": "focus",
-        "focusWidth": 2,
-        "selection": "focus",
-        "onSelection": "on-focus",
-        "disabled": "ink-disabled",
-        "error": "danger",
-        "padding": [
-          8,
-          4
-        ],
-        "singleLine": "center",
-        "multiline": "top"
-      },
-      "selection": {
-        "controls": [
-          "CheckBox",
-          "RadioButton",
-          "ToggleSwitch"
-        ],
-        "gap": 8,
-        "indicator": 16,
-        "switch": [
-          32,
-          18
-        ],
-        "off": "field",
-        "outline": "edge",
-        "on": "focus",
-        "glyph": "on-focus",
-        "hover": "bar-hover",
-        "disabled": "ink-disabled"
-      },
-      "menu": {
-        "background": "surface",
-        "border": "line",
-        "hover": "bar-hover",
-        "pressed": "bar-pressed",
-        "selected": "cursor",
-        "disabled": "ink-disabled",
-        "gap": 8
-      },
-      "tooltip": {
-        "background": "surface-raised",
-        "text": "ink",
-        "border": "edge",
-        "padding": [
-          8,
-          4
-        ]
-      },
-      "scrollBar": {
-        "track": "surface",
-        "thumb": "edge",
-        "hover": "link",
-        "width": 4
-      },
-      "feedback": {
-        "positive": "success",
-        "caution": "warning",
-        "error": "danger",
-        "message": "ink",
-        "hint": "ink-muted"
+      "$description": "Карточки в покое, ручка переключателя.",
+      "$extensions": {
+        "swiss-editorial": {
+          "css": "0 1px 3px rgba(16, 24, 40, 0.08)"
+        }
       }
+    },
+    "elevation-2": {
+      "$value": {
+        "color": {
+          "colorSpace": "srgb",
+          "components": [
+            0.0627,
+            0.0941,
+            0.1569
+          ],
+          "alpha": 0.1,
+          "hex": "#101828"
+        },
+        "offsetX": {
+          "value": 0,
+          "unit": "px"
+        },
+        "offsetY": {
+          "value": 6,
+          "unit": "px"
+        },
+        "blur": {
+          "value": 16,
+          "unit": "px"
+        },
+        "spread": {
+          "value": 0,
+          "unit": "px"
+        }
+      },
+      "$description": "Карточка под курсором, тултипы, выпадающие списки.",
+      "$extensions": {
+        "swiss-editorial": {
+          "css": "0 6px 16px rgba(16, 24, 40, 0.10)"
+        }
+      }
+    },
+    "elevation-3": {
+      "$value": {
+        "color": {
+          "colorSpace": "srgb",
+          "components": [
+            0.0627,
+            0.0941,
+            0.1569
+          ],
+          "alpha": 0.18,
+          "hex": "#101828"
+        },
+        "offsetX": {
+          "value": 0,
+          "unit": "px"
+        },
+        "offsetY": {
+          "value": 16,
+          "unit": "px"
+        },
+        "blur": {
+          "value": 40,
+          "unit": "px"
+        },
+        "spread": {
+          "value": 0,
+          "unit": "px"
+        }
+      },
+      "$description": "Тосты и модальные окна.",
+      "$extensions": {
+        "swiss-editorial": {
+          "css": "0 16px 40px rgba(16, 24, 40, 0.18)"
+        }
+      }
+    },
+    "glow-primary": {
+      "$value": {
+        "color": {
+          "colorSpace": "srgb",
+          "components": [
+            0.0,
+            0.4,
+            0.8
+          ],
+          "alpha": 0.28,
+          "hex": "#0066cc"
+        },
+        "offsetX": {
+          "value": 0,
+          "unit": "px"
+        },
+        "offsetY": {
+          "value": 4,
+          "unit": "px"
+        },
+        "blur": {
+          "value": 12,
+          "unit": "px"
+        },
+        "spread": {
+          "value": 0,
+          "unit": "px"
+        }
+      },
+      "$description": "Свечение под основной кнопкой.",
+      "$extensions": {
+        "swiss-editorial": {
+          "css": "0 4px 12px rgba(0, 102, 204, 0.28)"
+        }
+      }
+    },
+    "glow-danger": {
+      "$value": {
+        "color": {
+          "colorSpace": "srgb",
+          "components": [
+            0.8627,
+            0.2078,
+            0.2706
+          ],
+          "alpha": 0.28,
+          "hex": "#dc3545"
+        },
+        "offsetX": {
+          "value": 0,
+          "unit": "px"
+        },
+        "offsetY": {
+          "value": 4,
+          "unit": "px"
+        },
+        "blur": {
+          "value": 12,
+          "unit": "px"
+        },
+        "spread": {
+          "value": 0,
+          "unit": "px"
+        }
+      },
+      "$description": "Свечение под разрушающей кнопкой.",
+      "$extensions": {
+        "swiss-editorial": {
+          "css": "0 4px 12px rgba(220, 53, 69, 0.28)"
+        }
+      }
+    },
+    "focus-ring": {
+      "$value": [
+        {
+          "color": {
+            "colorSpace": "srgb",
+            "components": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "hex": "#ffffff"
+          },
+          "offsetX": {
+            "value": 0,
+            "unit": "px"
+          },
+          "offsetY": {
+            "value": 0,
+            "unit": "px"
+          },
+          "blur": {
+            "value": 0,
+            "unit": "px"
+          },
+          "spread": {
+            "value": 2,
+            "unit": "px"
+          }
+        },
+        {
+          "color": {
+            "colorSpace": "srgb",
+            "components": [
+              0.0,
+              0.4,
+              0.8
+            ],
+            "hex": "#0066cc"
+          },
+          "offsetX": {
+            "value": 0,
+            "unit": "px"
+          },
+          "offsetY": {
+            "value": 0,
+            "unit": "px"
+          },
+          "blur": {
+            "value": 0,
+            "unit": "px"
+          },
+          "spread": {
+            "value": 4,
+            "unit": "px"
+          }
+        }
+      ],
+      "$description": "Видимый фокус с клавиатуры: белый зазор 2px и кольцо primary-500 2px.",
+      "$extensions": {
+        "swiss-editorial": {
+          "css": "0 0 0 2px #ffffff, 0 0 0 4px #0066cc"
+        }
+      }
+    }
+  },
+  "borderWidth": {
+    "$type": "dimension",
+    "border-width-1": {
+      "$value": {
+        "value": 1,
+        "unit": "px"
+      },
+      "$description": "Граница по умолчанию: карточки, поля, разделители."
+    },
+    "border-width-2": {
+      "$value": {
+        "value": 2,
+        "unit": "px"
+      },
+      "$description": "Выбранная вкладка и контур фокуса."
+    }
+  },
+  "size": {
+    "$type": "dimension",
+    "control-sm": {
+      "$value": {
+        "value": 32,
+        "unit": "px"
+      },
+      "$description": "Высота компактных кнопок, выпадающих списков в шапке карточки, страниц пагинации."
+    },
+    "control-md": {
+      "$value": {
+        "value": 40,
+        "unit": "px"
+      },
+      "$description": "Высота кнопок и полей по умолчанию."
+    },
+    "control-lg": {
+      "$value": {
+        "value": 48,
+        "unit": "px"
+      },
+      "$description": "Высота крупных кнопок на пустых экранах и в формах входа."
+    },
+    "nav-width": {
+      "$value": {
+        "value": 256,
+        "unit": "px"
+      },
+      "$description": "Ширина раскрытого бокового меню и выезжающей панели на телефоне, ширина меню аккаунта."
+    },
+    "nav-rail": {
+      "$value": {
+        "value": 76,
+        "unit": "px"
+      },
+      "$description": "Ширина свёрнутого меню: поле 16 + пункт 44 + поле 16. Иконки остаются на той же вертикали."
+    },
+    "nav-item": {
+      "$value": {
+        "value": 44,
+        "unit": "px"
+      },
+      "$description": "Высота пункта бокового меню и меню аккаунта, сторона пункта в свёрнутом меню."
+    },
+    "nav-icon": {
+      "$value": {
+        "value": 26,
+        "unit": "px"
+      },
+      "$description": "Иконка пункта бокового меню и меню аккаунта. Поле слева от неё — (nav-item − nav-icon) / 2 = 9, поэтому она стоит по центру свёрнутого пункта."
+    },
+    "nav-badge": {
+      "$value": {
+        "value": 20,
+        "unit": "px"
+      },
+      "$description": "Высота и наименьшая ширина счётчика в меню."
+    },
+    "bar-height": {
+      "$value": {
+        "value": 72,
+        "unit": "px"
+      },
+      "$description": "Высота шапки меню, верхней панели страницы и блока аккаунта. Линии под шапками совпадают."
+    }
+  },
+  "fontFamily": {
+    "$type": "fontFamily",
+    "sans": {
+      "$value": [
+        "Manrope",
+        "system-ui",
+        "-apple-system",
+        "Segoe UI",
+        "sans-serif"
+      ],
+      "$description": "Единственная гарнитура системы. Google Fonts, начертания 400, 500, 600, 700, 800."
+    }
+  },
+  "duration": {
+    "$type": "duration",
+    "state-change": {
+      "$value": {
+        "value": 150,
+        "unit": "ms"
+      },
+      "$description": "Смена цвета, границы и тени у элементов управления."
+    },
+    "progress-fill": {
+      "$value": {
+        "value": 300,
+        "unit": "ms"
+      },
+      "$description": "Изменение ширины полосы прогресса."
+    },
+    "spinner-turn": {
+      "$value": {
+        "value": 800,
+        "unit": "ms"
+      },
+      "$description": "Один оборот спиннера, линейно."
+    },
+    "skeleton-shimmer": {
+      "$value": {
+        "value": 1400,
+        "unit": "ms"
+      },
+      "$description": "Один проход блика по скелетону."
+    }
+  },
+  "color-dark": {
+    "$type": "color",
+    "$description": "Значения тёмной темы. Токены, которых здесь нет, совпадают со светлой.",
+    "canvas": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0588,
+          0.0745,
+          0.0941
+        ],
+        "hex": "#0f1318"
+      },
+      "$description": "Фон страницы под карточками. На нём читаются ink, ink-muted и primary-500."
+    },
+    "surface": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0941,
+          0.1137,
+          0.1412
+        ],
+        "hex": "#181d24"
+      },
+      "$description": "Карточки, поля ввода, модальные окна, тосты."
+    },
+    "surface-raised": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1216,
+          0.1451,
+          0.1804
+        ],
+        "hex": "#1f252e"
+      },
+      "$description": "Всплывающие поверхности: модальные окна, тосты, меню, блик скелетона. В тёмной теме светлее surface."
+    },
+    "surface-subtle": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1098,
+          0.1294,
+          0.1608
+        ],
+        "hex": "#1c2129"
+      },
+      "$description": "Чётные строки списков и таблиц, спокойные вложенные блоки."
+    },
+    "surface-sunken": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.149,
+          0.1765,
+          0.2157
+        ],
+        "hex": "#262d37"
+      },
+      "$description": "Отключённые элементы, дорожка прогресса, скелетон, нейтральный бейдж."
+    },
+    "ink": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9333,
+          0.9451,
+          0.9608
+        ],
+        "hex": "#eef1f5"
+      },
+      "$description": "Основной текст и заголовки на canvas, surface, surface-subtle, surface-sunken и на подложках -100."
+    },
+    "ink-muted": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.651,
+          0.6902,
+          0.7412
+        ],
+        "hex": "#a6b0bd"
+      },
+      "$description": "Вторичный текст, подписи, плейсхолдеры, иконки. Читается на canvas, surface, surface-subtle, surface-sunken и подложках -100 (не ниже 5,2:1)."
+    },
+    "border": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1804,
+          0.2118,
+          0.2549
+        ],
+        "hex": "#2e3641"
+      },
+      "$description": "Граница карточек, разделители строк, сетка графиков. Декоративная, смысла не несёт."
+    },
+    "border-control": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.498,
+          0.5412,
+          0.6
+        ],
+        "hex": "#7f8a99"
+      },
+      "$description": "Контур полей, чекбоксов, радиокнопок, дорожка выключенного переключателя. 3,8:1 на surface и 3,3:1 на canvas."
+    },
+    "neutral-500": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.5176,
+          0.5529,
+          0.6
+        ],
+        "hex": "#848d99"
+      },
+      "$description": "Текст и значки отключённых элементов, статус «не в сети». На белом 3,9:1 — для обычного текста не использовать."
+    },
+    "primary-100": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0784,
+          0.1882,
+          0.3098
+        ],
+        "hex": "#14304f"
+      },
+      "$description": "Подложка наведения у контурных и текстовых кнопок, ореол фокуса поля, фон информационного баннера и бейджа."
+    },
+    "primary-300": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2275,
+          0.4863,
+          0.7686
+        ],
+        "hex": "#3a7cc4"
+      },
+      "$description": "Обводка информационных бейджей и баннеров, декоративные акценты. Белый текст на ней не читается."
+    },
+    "primary-500": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.3608,
+          0.6588,
+          1.0
+        ],
+        "hex": "#5ca8ff"
+      },
+      "$description": "Главный акцент: заливка основной кнопки, ссылки, выбранная вкладка, включённый переключатель, кольцо фокуса. Как текст читается на surface, canvas и primary-100."
+    },
+    "primary-600": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4824,
+          0.7216,
+          1.0
+        ],
+        "hex": "#7bb8ff"
+      },
+      "$description": "Основная кнопка под курсором."
+    },
+    "primary-700": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.6118,
+          0.7922,
+          1.0
+        ],
+        "hex": "#9ccaff"
+      },
+      "$description": "Нажатая основная кнопка, текст на primary-100."
+    },
+    "success-100": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0706,
+          0.1882,
+          0.1098
+        ],
+        "hex": "#12301c"
+      },
+      "$description": "Подложка успешного тоста, баннера и бейджа."
+    },
+    "success-300": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1843,
+          0.4902,
+          0.2706
+        ],
+        "hex": "#2f7d45"
+      },
+      "$description": "Обводка успешных тостов и бейджей."
+    },
+    "success-500": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2471,
+          0.749,
+          0.3725
+        ],
+        "hex": "#3fbf5f"
+      },
+      "$description": "Заливки и индикаторы успеха: точка «в сети», столбцы. Как текст на белом не читается (3,1:1)."
+    },
+    "success-700": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4353,
+          0.8627,
+          0.549
+        ],
+        "hex": "#6fdc8c"
+      },
+      "$description": "Текст и иконки успеха, рост показателя. Читается на surface, canvas и success-100."
+    },
+    "warning-100": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2196,
+          0.1882,
+          0.0588
+        ],
+        "hex": "#38300f"
+      },
+      "$description": "Подложка предупреждающего баннера, тоста и бейджа."
+    },
+    "warning-900": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          0.8627,
+          0.4784
+        ],
+        "hex": "#ffdc7a"
+      },
+      "$description": "Текст и иконки на warning-100. На заливках warning-500 и warning-300 берите on-warning."
+    },
+    "danger-100": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2392,
+          0.102,
+          0.1176
+        ],
+        "hex": "#3d1a1e"
+      },
+      "$description": "Подложка баннера, тоста и бейджа ошибки, ореол фокуса поля с ошибкой."
+    },
+    "danger-300": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.6902,
+          0.2902,
+          0.3294
+        ],
+        "hex": "#b04a54"
+      },
+      "$description": "Обводка бейджей и баннеров ошибки."
+    },
+    "danger-500": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          0.4824,
+          0.5176
+        ],
+        "hex": "#ff7b84"
+      },
+      "$description": "Заливка разрушающей кнопки, граница поля с ошибкой. Текст на ней — on-danger (4,5:1)."
+    },
+    "danger-700": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1.0,
+          0.6275,
+          0.651
+        ],
+        "hex": "#ffa0a6"
+      },
+      "$description": "Разрушающая кнопка под курсором, текст ошибки, падение показателя. Читается на surface, canvas и danger-100."
+    },
+    "on-primary": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0235,
+          0.0941,
+          0.1686
+        ],
+        "hex": "#06182b"
+      },
+      "$description": "Текст и иконки на primary-500, primary-600, primary-700."
+    },
+    "on-danger": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1647,
+          0.0196,
+          0.0314
+        ],
+        "hex": "#2a0508"
+      },
+      "$description": "Текст и иконки на danger-500 и danger-700."
+    },
+    "inverse": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.902,
+          0.9176,
+          0.9412
+        ],
+        "hex": "#e6eaf0"
+      },
+      "$description": "Фон тултипа: тёмный в светлой теме, светлый в тёмной."
+    },
+    "on-inverse": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.102,
+          0.102,
+          0.102
+        ],
+        "hex": "#1a1a1a"
+      },
+      "$description": "Текст на inverse."
+    },
+    "data-blue": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.3569,
+          0.5569,
+          0.902
+        ],
+        "hex": "#5b8ee6"
+      },
+      "$description": "Первый ряд данных на графиках, полосы и кольца по умолчанию."
+    },
+    "data-teal": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.2471,
+          0.7059,
+          0.7686
+        ],
+        "hex": "#3fb4c4"
+      },
+      "$description": "Второй ряд данных."
+    },
+    "scrim": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "alpha": 0.64,
+        "hex": "#000000"
+      },
+      "$description": "Затемнение страницы под модальным окном."
+    }
+  },
+  "shadow-dark": {
+    "$type": "shadow",
+    "elevation-1": {
+      "$value": {
+        "color": {
+          "colorSpace": "srgb",
+          "components": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "alpha": 0.4,
+          "hex": "#000000"
+        },
+        "offsetX": {
+          "value": 0,
+          "unit": "px"
+        },
+        "offsetY": {
+          "value": 1,
+          "unit": "px"
+        },
+        "blur": {
+          "value": 3,
+          "unit": "px"
+        },
+        "spread": {
+          "value": 0,
+          "unit": "px"
+        }
+      },
+      "$description": "Карточки в покое, ручка переключателя."
+    },
+    "elevation-2": {
+      "$value": {
+        "color": {
+          "colorSpace": "srgb",
+          "components": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "alpha": 0.45,
+          "hex": "#000000"
+        },
+        "offsetX": {
+          "value": 0,
+          "unit": "px"
+        },
+        "offsetY": {
+          "value": 6,
+          "unit": "px"
+        },
+        "blur": {
+          "value": 16,
+          "unit": "px"
+        },
+        "spread": {
+          "value": 0,
+          "unit": "px"
+        }
+      },
+      "$description": "Карточка под курсором, тултипы, выпадающие списки."
+    },
+    "elevation-3": {
+      "$value": {
+        "color": {
+          "colorSpace": "srgb",
+          "components": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "alpha": 0.6,
+          "hex": "#000000"
+        },
+        "offsetX": {
+          "value": 0,
+          "unit": "px"
+        },
+        "offsetY": {
+          "value": 16,
+          "unit": "px"
+        },
+        "blur": {
+          "value": 40,
+          "unit": "px"
+        },
+        "spread": {
+          "value": 0,
+          "unit": "px"
+        }
+      },
+      "$description": "Тосты и модальные окна."
+    },
+    "glow-primary": {
+      "$value": {
+        "color": {
+          "colorSpace": "srgb",
+          "components": [
+            0.3608,
+            0.6588,
+            1.0
+          ],
+          "alpha": 0.18,
+          "hex": "#5ca8ff"
+        },
+        "offsetX": {
+          "value": 0,
+          "unit": "px"
+        },
+        "offsetY": {
+          "value": 4,
+          "unit": "px"
+        },
+        "blur": {
+          "value": 12,
+          "unit": "px"
+        },
+        "spread": {
+          "value": 0,
+          "unit": "px"
+        }
+      },
+      "$description": "Свечение под основной кнопкой."
+    },
+    "glow-danger": {
+      "$value": {
+        "color": {
+          "colorSpace": "srgb",
+          "components": [
+            1.0,
+            0.4824,
+            0.5176
+          ],
+          "alpha": 0.18,
+          "hex": "#ff7b84"
+        },
+        "offsetX": {
+          "value": 0,
+          "unit": "px"
+        },
+        "offsetY": {
+          "value": 4,
+          "unit": "px"
+        },
+        "blur": {
+          "value": 12,
+          "unit": "px"
+        },
+        "spread": {
+          "value": 0,
+          "unit": "px"
+        }
+      },
+      "$description": "Свечение под разрушающей кнопкой."
+    },
+    "focus-ring": {
+      "$value": [
+        {
+          "color": {
+            "colorSpace": "srgb",
+            "components": [
+              0.0941,
+              0.1137,
+              0.1412
+            ],
+            "hex": "#181d24"
+          },
+          "offsetX": {
+            "value": 0,
+            "unit": "px"
+          },
+          "offsetY": {
+            "value": 0,
+            "unit": "px"
+          },
+          "blur": {
+            "value": 0,
+            "unit": "px"
+          },
+          "spread": {
+            "value": 2,
+            "unit": "px"
+          }
+        },
+        {
+          "color": {
+            "colorSpace": "srgb",
+            "components": [
+              0.3608,
+              0.6588,
+              1.0
+            ],
+            "hex": "#5ca8ff"
+          },
+          "offsetX": {
+            "value": 0,
+            "unit": "px"
+          },
+          "offsetY": {
+            "value": 0,
+            "unit": "px"
+          },
+          "blur": {
+            "value": 0,
+            "unit": "px"
+          },
+          "spread": {
+            "value": 4,
+            "unit": "px"
+          }
+        }
+      ],
+      "$description": "Видимый фокус с клавиатуры: белый зазор 2px и кольцо primary-500 2px."
+    }
+  },
+  "$extensions": {
+    "swiss-editorial": {
+      "name": "Swiss Editorial",
+      "version": 2,
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "stylesheet": "components/bundle.css",
+      "classPrefix": "se-",
+      "components": [
+        {
+          "name": "Button",
+          "group": "Действия",
+          "classes": "se-btn",
+          "summary": "Кнопка запускает действие. На экране одна основная кнопка; остальные действия — контурные и текстовые."
+        },
+        {
+          "name": "IconButton",
+          "group": "Действия",
+          "classes": "se-btn se-btn--icon",
+          "summary": "Квадратная кнопка с одной иконкой для частых действий в шапках карточек, строках списков и панелях инструментов."
+        },
+        {
+          "name": "TextField",
+          "group": "Ввод",
+          "classes": "se-field, se-input",
+          "summary": "Поле для одной строки текста или многострочного комментария, с подписью и пояснением."
+        },
+        {
+          "name": "Select",
+          "group": "Ввод",
+          "classes": "se-select",
+          "summary": "Выпадающий список для выбора одного значения из пяти и более вариантов."
+        },
+        {
+          "name": "Checkbox",
+          "group": "Ввод",
+          "classes": "se-check",
+          "summary": "Флажок для независимого выбора: один пункт или несколько из списка."
+        },
+        {
+          "name": "Radio",
+          "group": "Ввод",
+          "classes": "se-check",
+          "summary": "Радиокнопки для выбора одного варианта из двух–четырёх, когда все варианты должны быть видны сразу."
+        },
+        {
+          "name": "Switch",
+          "group": "Ввод",
+          "classes": "se-switch",
+          "summary": "Переключатель включает и выключает настройку сразу, без кнопки сохранения."
+        },
+        {
+          "name": "Tabs",
+          "group": "Навигация",
+          "classes": "se-tabs, se-tab",
+          "summary": "Вкладки переключают равноправные разделы одного экрана без перезагрузки."
+        },
+        {
+          "name": "Breadcrumbs",
+          "group": "Навигация",
+          "classes": "se-breadcrumbs",
+          "summary": "Навигационная цепочка показывает путь от главной страницы до текущей."
+        },
+        {
+          "name": "Pagination",
+          "group": "Навигация",
+          "classes": "se-pagination, se-page",
+          "summary": "Постраничная навигация по длинным спискам и таблицам."
+        },
+        {
+          "name": "Sidebar",
+          "group": "Навигация",
+          "classes": "se-nav, se-nav--rail, se-nav__item",
+          "summary": "Основное меню приложения слева: переключает страницы и живёт в трёх режимах — раскрытое, свёрнутое и выезжающее."
+        },
+        {
+          "name": "AccountMenu",
+          "group": "Навигация",
+          "classes": "se-menu",
+          "summary": "Меню аккаунта открывается из блока внизу бокового меню и собирает личные действия."
+        },
+        {
+          "name": "AppShell",
+          "group": "Навигация",
+          "classes": "se-app, se-topbar, se-content, se-grid",
+          "summary": "Каркас приложения: боковое меню, верхняя панель и область содержимого с сеткой из восьми колонок."
+        },
+        {
+          "name": "Card",
+          "group": "Данные",
+          "classes": "se-card",
+          "summary": "Карточка — белая поверхность, которая собирает связанное содержимое в один блок на фоне страницы."
+        },
+        {
+          "name": "StatCard",
+          "group": "Данные",
+          "classes": "se-stat, se-trend",
+          "summary": "Карточка показателя: одно ключевое число, его изменение и короткое пояснение."
+        },
+        {
+          "name": "ListItem",
+          "group": "Данные",
+          "classes": "se-list, se-list__item",
+          "summary": "Строка списка: маркер или аватар, название с пояснением и значение или статус справа."
+        },
+        {
+          "name": "Badge",
+          "group": "Данные",
+          "classes": "se-badge",
+          "summary": "Бейдж — одно-два слова статуса рядом с названием объекта."
+        },
+        {
+          "name": "Avatar",
+          "group": "Данные",
+          "classes": "se-avatar",
+          "summary": "Аватар обозначает человека: фотография, инициалы или силуэт, если имени нет."
+        },
+        {
+          "name": "Tooltip",
+          "group": "Данные",
+          "classes": "se-tooltip, [data-se-tooltip]",
+          "summary": "Подсказка — короткое пояснение к элементу, которое появляется при наведении и фокусе."
+        },
+        {
+          "name": "Progress",
+          "group": "Данные",
+          "classes": "se-progress",
+          "summary": "Полоса показывает долю от целого: вклад канала, заполнение квоты, ход загрузки."
+        },
+        {
+          "name": "Meter",
+          "group": "Данные",
+          "classes": "se-meter",
+          "summary": "Кольцо показывает одну долю от ста процентов с крупным числом в центре."
+        },
+        {
+          "name": "Toast",
+          "group": "Обратная связь",
+          "classes": "se-toast",
+          "summary": "Тост — короткое всплывающее сообщение о результате действия, которое исчезает само."
+        },
+        {
+          "name": "AlertBanner",
+          "group": "Обратная связь",
+          "classes": "se-alert",
+          "summary": "Баннер — постоянное сообщение внутри страницы о состоянии, которое требует внимания."
+        },
+        {
+          "name": "Modal",
+          "group": "Обратная связь",
+          "classes": "se-scrim, se-modal",
+          "summary": "Модальное окно прерывает работу, чтобы подтвердить необратимое действие или собрать короткий ввод."
+        },
+        {
+          "name": "Spinner",
+          "group": "Обратная связь",
+          "classes": "se-spinner",
+          "summary": "Индикатор ожидания для действий неизвестной длительности."
+        },
+        {
+          "name": "Skeleton",
+          "group": "Обратная связь",
+          "classes": "se-skeleton",
+          "summary": "Скелетон занимает место содержимого, пока оно загружается, и повторяет его форму."
+        },
+        {
+          "name": "EmptyState",
+          "group": "Обратная связь",
+          "classes": "se-empty",
+          "summary": "Пустое состояние объясняет, почему на экране нет данных, и предлагает первый шаг."
+        }
+      ]
     }
   }
 }

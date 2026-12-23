@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -7,7 +8,7 @@ using Freehand.Agents.Host;
 
 namespace Freehand.Agents.Avalonia.ViewModels;
 
-/// <summary>Параметры перезапуска runtime из раздела «Среда и память».</summary>
+/// <summary>Параметры перезапуска агента из настроек.</summary>
 public sealed record EnvironmentReconfigureRequest(
     string WorkingDirectory,
     bool UseHarness,
@@ -16,9 +17,10 @@ public sealed record EnvironmentReconfigureRequest(
     string? HyperlightModulePath,
     bool HooksEnabled,
     bool AutoApproveTools,
-    bool MemoryEnabled);
+    bool MemoryEnabled,
+    bool WorkflowEnabled);
 
-/// <summary>ViewModel раздела «Среда и память»: проект, режимы Harness/Hyperlight/Hooks, память MEMORY.md и кэш IMemoryCache.</summary>
+/// <summary>Параметры проекта и агентов, память, кэш, песочница и хуки.</summary>
 public sealed class EnvironmentViewModel : ObservableObject
 {
     private readonly Action<Action> dispatch;
@@ -30,6 +32,10 @@ public sealed class EnvironmentViewModel : ObservableObject
     private string errorLogFilePath = string.Empty;
     private string detailsDbPath = string.Empty;
     private bool useHarness;
+    private bool workflowEnabled;
+    private string projectPrompt = string.Empty;
+    private string savedPrompt = string.Empty;
+    private EnvironmentReconfigureRequest? savedSettings;
     private bool useHyperlight;
     private string hyperlightBackend = "python";
     private string hyperlightModulePath = string.Empty;
@@ -53,7 +59,8 @@ public sealed class EnvironmentViewModel : ObservableObject
         this.dispatch = dispatchOverride ?? (action => Dispatcher.UIThread.Post(action));
         this.HyperlightBackends = ["python", "js", "wasm"];
         this.BrowseFolderCommand = new AsyncRelayCommand(this.BrowseFolderAsync);
-        this.ApplyAndRestartCommand = new AsyncRelayCommand(this.ApplyAndRestartAsync, () => !this.IsApplying);
+        this.ApplyAndRestartCommand = new AsyncRelayCommand(this.ApplyAndRestartAsync, () => !this.IsApplying && this.HasChanges);
+        this.CancelChangesCommand = new RelayCommand(this.CancelChanges, () => !this.IsApplying && this.HasChanges);
         this.ReloadMemoryCommand = new RelayCommand(this.LoadMemoryFiles);
         this.SaveGlobalMemoryCommand = new RelayCommand(this.SaveGlobalMemory);
         this.SaveProjectMemoryCommand = new RelayCommand(this.SaveProjectMemory);
@@ -90,7 +97,13 @@ public sealed class EnvironmentViewModel : ObservableObject
     public string WorkingDirectory
     {
         get => this.workingDirectory;
-        set => this.SetProperty(ref this.workingDirectory, value);
+        set
+        {
+            if (this.SetProperty(ref this.workingDirectory, value))
+            {
+                this.LoadProjectPrompt();
+            }
+        }
     }
 
     /// <summary>Домашний каталог Freehand (<c>FREEHAND_HOME</c>).</summary>
@@ -140,6 +153,28 @@ public sealed class EnvironmentViewModel : ObservableObject
         get => this.useHarness;
         set => this.SetProperty(ref this.useHarness, value);
     }
+
+    /// <summary>Проходить девять этапов с подтверждением пользователя.</summary>
+    public bool WorkflowEnabled
+    {
+        get => this.workflowEnabled;
+        set => this.SetProperty(ref this.workflowEnabled, value);
+    }
+
+    /// <summary>Инструкции пользователя для новых задач данного проекта.</summary>
+    public string ProjectPrompt
+    {
+        get => this.projectPrompt;
+        set => this.SetProperty(ref this.projectPrompt, value ?? string.Empty);
+    }
+
+    /// <summary>Отличия формы от настроек активного агента и сохранённого текста проекта.</summary>
+    public bool HasChanges => this.savedSettings is not null &&
+        (this.ProjectPrompt != this.savedPrompt || this.RequiresRestart);
+
+    public string ApplyButtonText => this.RequiresRestart ? "Применить и перезапустить" : "Применить";
+
+    private bool RequiresRestart => this.savedSettings is not null && this.Snapshot() != this.savedSettings;
 
     /// <summary>Песочница Hyperlight (<c>execute_code</c>).</summary>
     public bool UseHyperlight
@@ -255,6 +290,7 @@ public sealed class EnvironmentViewModel : ObservableObject
             if (this.SetProperty(ref this.isApplying, value))
             {
                 this.ApplyAndRestartCommand.NotifyCanExecuteChanged();
+                this.CancelChangesCommand.NotifyCanExecuteChanged();
             }
         }
     }
@@ -264,6 +300,9 @@ public sealed class EnvironmentViewModel : ObservableObject
 
     /// <summary>Применить изменения и перезапустить агента.</summary>
     public IAsyncRelayCommand ApplyAndRestartCommand { get; }
+
+    /// <summary>Отменить правки режима работы и промпта, ещё не применённые к проекту.</summary>
+    public IRelayCommand CancelChangesCommand { get; }
 
     /// <summary>Перечитать файлы <c>MEMORY.md</c> с диска.</summary>
     public IRelayCommand ReloadMemoryCommand { get; }
@@ -289,14 +328,16 @@ public sealed class EnvironmentViewModel : ObservableObject
     /// <summary>Привязывает runtime и заполняет поля среды.</summary>
     public void AttachRuntime(FreehandRuntime nextRuntime)
     {
+        this.StatusMessage = string.Empty;
         this.runtime = nextRuntime;
-        this.WorkingDirectory = nextRuntime.WorkingDirectory;
         this.HomeDirectory = nextRuntime.HomeDirectory;
+        this.SetProperty(ref this.workingDirectory, nextRuntime.WorkingDirectory, nameof(this.WorkingDirectory));
         this.SessionName = nextRuntime.CurrentSessionName;
         this.LogsDirectory = nextRuntime.LogsDirectory;
         this.ErrorLogFilePath = nextRuntime.ErrorLogFilePath;
         this.DetailsDbPath = nextRuntime.DetailsDatabasePath;
         this.UseHarness = nextRuntime.Settings.Harness.Enabled;
+        this.WorkflowEnabled = nextRuntime.Settings.Workflow.Enabled;
         this.UseHyperlight = nextRuntime.Settings.Hyperlight.Enabled;
         this.HyperlightBackend = nextRuntime.Settings.Hyperlight.Backend;
         this.HyperlightModulePath = nextRuntime.Settings.Hyperlight.ModulePath ?? string.Empty;
@@ -304,6 +345,8 @@ public sealed class EnvironmentViewModel : ObservableObject
         this.HooksEnforce = nextRuntime.Settings.Hooks.Enforce;
         this.AutoApproveTools = nextRuntime.Settings.Harness.AutoApproveAllTools;
         this.MemoryEnabled = nextRuntime.Settings.Memory.Enabled;
+        this.savedSettings = this.Snapshot();
+        this.LoadProjectPrompt();
         this.GlobalMemoryPath = nextRuntime.Settings.Memory.GlobalPath ?? string.Empty;
         this.ProjectMemoryPath = nextRuntime.Settings.Memory.ProjectPath ?? string.Empty;
 
@@ -322,7 +365,12 @@ public sealed class EnvironmentViewModel : ObservableObject
             return;
         }
 
-        this.WorkingDirectory = this.runtime.WorkingDirectory;
+        if (this.savedSettings is { } saved && saved.WorkingDirectory != this.runtime.WorkingDirectory)
+        {
+            this.savedSettings = saved with { WorkingDirectory = this.runtime.WorkingDirectory };
+            this.WorkingDirectory = this.runtime.WorkingDirectory;
+            this.NotifyChanges();
+        }
         this.SessionName = this.runtime.CurrentSessionName;
         this.GlobalMemoryPath = this.runtime.Settings.Memory.GlobalPath ?? string.Empty;
         this.ProjectMemoryPath = this.runtime.Settings.Memory.ProjectPath ?? string.Empty;
@@ -357,9 +405,75 @@ public sealed class EnvironmentViewModel : ObservableObject
         }
     }
 
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is nameof(WorkingDirectory) or nameof(ProjectPrompt) or nameof(UseHarness)
+            or nameof(WorkflowEnabled) or nameof(UseHyperlight) or nameof(HyperlightBackend)
+            or nameof(HyperlightModulePath) or nameof(HooksEnabled) or nameof(AutoApproveTools)
+            or nameof(MemoryEnabled))
+        {
+            this.NotifyChanges();
+        }
+    }
+
+    private void NotifyChanges()
+    {
+        this.OnPropertyChanged(nameof(this.HasChanges));
+        this.OnPropertyChanged(nameof(this.ApplyButtonText));
+        this.ApplyAndRestartCommand.NotifyCanExecuteChanged();
+        this.CancelChangesCommand.NotifyCanExecuteChanged();
+    }
+
+    private EnvironmentReconfigureRequest Snapshot() => new(
+        this.WorkingDirectory,
+        this.UseHarness,
+        this.UseHyperlight,
+        this.HyperlightBackend,
+        string.IsNullOrWhiteSpace(this.HyperlightModulePath) ? null : this.HyperlightModulePath.Trim(),
+        this.HooksEnabled,
+        this.AutoApproveTools,
+        this.MemoryEnabled,
+        this.WorkflowEnabled);
+
+    private void LoadProjectPrompt()
+    {
+        this.savedPrompt = string.Empty;
+        if (this.runtime is not null && Directory.Exists(this.WorkingDirectory))
+        {
+            try
+            {
+                this.savedPrompt = ProjectPromptStore.Load(this.HomeDirectory, this.WorkingDirectory);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                this.StatusMessage = $"Не удалось прочитать промпт проекта. {ex.Message}";
+            }
+        }
+
+        this.ProjectPrompt = this.savedPrompt;
+        this.NotifyChanges();
+    }
+
+    private void CancelChanges()
+    {
+        if (this.savedSettings is not { } saved || this.IsApplying) return;
+        this.WorkingDirectory = saved.WorkingDirectory;
+        this.UseHarness = saved.UseHarness;
+        this.WorkflowEnabled = saved.WorkflowEnabled;
+        this.UseHyperlight = saved.UseHyperlight;
+        this.HyperlightBackend = saved.HyperlightBackend;
+        this.HyperlightModulePath = saved.HyperlightModulePath ?? string.Empty;
+        this.HooksEnabled = saved.HooksEnabled;
+        this.AutoApproveTools = saved.AutoApproveTools;
+        this.MemoryEnabled = saved.MemoryEnabled;
+        this.ProjectPrompt = this.savedPrompt;
+        this.StatusMessage = "Изменения отменены.";
+    }
+
     private async Task ApplyAndRestartAsync()
     {
-        if (this.ReconfigureHandler is null || this.IsApplying)
+        if (this.runtime is null || this.IsApplying || !this.HasChanges)
         {
             return;
         }
@@ -370,27 +484,42 @@ public sealed class EnvironmentViewModel : ObservableObject
             return;
         }
 
+        var restart = this.RequiresRestart;
+        var prompt = this.ProjectPrompt;
+        var savePrompt = prompt != this.savedPrompt;
         this.IsApplying = true;
-        this.StatusMessage = "Перезапуск агента с новыми параметрами…";
+        this.StatusMessage = restart ? "Перезапуск агента с новыми параметрами…" : "Сохранение промпта…";
         try
         {
-            var request = new EnvironmentReconfigureRequest(
-                Path.GetFullPath(this.WorkingDirectory),
-                this.UseHarness,
-                this.UseHyperlight,
-                this.HyperlightBackend,
-                string.IsNullOrWhiteSpace(this.HyperlightModulePath) ? null : this.HyperlightModulePath.Trim(),
-                this.HooksEnabled,
-                this.AutoApproveTools,
-                this.MemoryEnabled);
-            await this.ReconfigureHandler(request);
-            this.StatusMessage = "✓ Параметры применены, агент перезапущен.";
+            var project = Path.GetFullPath(this.WorkingDirectory);
+            if (restart)
+            {
+                if (this.ReconfigureHandler is null)
+                {
+                    this.StatusMessage = "Перезапуск агента недоступен.";
+                    return;
+                }
+
+                await this.ReconfigureHandler(this.Snapshot() with { WorkingDirectory = project });
+            }
+
+            if (savePrompt)
+            {
+                // Перезапуск повторно вызывает AttachRuntime и заполняет редактор с диска.
+                this.ProjectPrompt = prompt;
+                ProjectPromptStore.Save(this.HomeDirectory, project, prompt);
+                this.savedPrompt = string.IsNullOrWhiteSpace(prompt) ? string.Empty : prompt;
+                this.ProjectPrompt = this.savedPrompt;
+                this.NotifyChanges();
+            }
+
+            this.StatusMessage = restart ? "Параметры применены, агент перезапущен." : "Промпт сохранён для новых задач.";
         }
         catch (Exception ex)
         {
             var report = this.runtime?.RecordError(ex, "ApplyAndRestart")
                 ?? FreehandLogging.RecordStandaloneError(ex, "ApplyAndRestart", "freehand-desktop");
-            this.StatusMessage = $"Ошибка перезапуска: {ex.Message} [{report.ErrorId}]";
+            this.StatusMessage = $"Не удалось применить настройки. {ex.Message} [{report.ErrorId}]";
         }
         finally
         {

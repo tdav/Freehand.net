@@ -26,8 +26,13 @@ public enum DrawerSection
     /// <summary>Голосовой ввод (MyASR / GigaAM).</summary>
     Voice,
 
-    /// <summary>Среда, проект, память MEMORY.md, кэш IMemoryCache и хуки.</summary>
+    /// <summary>Режим агента и инструкции проекта.</summary>
     Environment,
+    Memory,
+    Cache,
+    Sandbox,
+    Logs,
+    Theme,
 }
 
 /// <summary>Пункт навигации в боковом Drawer Menu.</summary>
@@ -80,11 +85,22 @@ public sealed class DrawerNavigationItem : ObservableObject
     /// <summary>Показывать ли бейдж.</summary>
     public bool HasBadge => !string.IsNullOrWhiteSpace(this.badgeText);
 
-    /// <summary>Является ли этот пункт разделом «Чат» (под ним отображаются дочерние сессии).</summary>
-    public bool IsChatSection => this.Section == DrawerSection.Chat;
+    public string? GroupHeading => this.Section switch
+    {
+        DrawerSection.Environment => "РАБОТА АГЕНТА",
+        DrawerSection.Mcp => "ИНСТРУМЕНТЫ",
+        DrawerSection.Sessions => "ПРИЛОЖЕНИЕ",
+        _ => null,
+    };
+
+    public bool IsMode => this.Section == DrawerSection.Environment;
+    public bool IsMemory => this.Section == DrawerSection.Memory;
+    public bool IsCache => this.Section == DrawerSection.Cache;
+    public bool IsSandbox => this.Section == DrawerSection.Sandbox;
+    public bool IsLogs => this.Section == DrawerSection.Logs;
 }
 
-/// <summary>Элемент дочерней сессии чата в боковом Drawer Menu под разделом «Чат».</summary>
+/// <summary>Сессия в истории на боковой панели.</summary>
 public sealed class ChatSessionNavItem : ObservableObject
 {
     private bool isActive;
@@ -102,7 +118,6 @@ public sealed class ChatSessionNavItem : ObservableObject
     {
         this.Record = record;
         this.SessionId = record.SessionId;
-        this.DirectoryPath = record.DirectoryPath;
         this.title = record.Title;
         this.workingDirectory = record.WorkingDirectory;
         this.workingDirectoryShort = FreehandRuntime.FormatShortProjectPath(record.WorkingDirectory);
@@ -113,7 +128,26 @@ public sealed class ChatSessionNavItem : ObservableObject
     }
 
     /// <summary>Исходная запись дочерней сессии в SQLite.</summary>
-    public ChatSessionRecord Record { get; }
+    public ChatSessionRecord Record { get; private set; }
+
+    internal void Refresh(ChatSessionRecord record, bool active)
+    {
+        this.IsActive = active;
+        if (this.Record == record)
+        {
+            return;
+        }
+
+        var moved = this.DirectoryPath != record.DirectoryPath;
+        this.Record = record;
+        this.Title = record.Title;
+        this.WorkingDirectory = record.WorkingDirectory;
+        this.OnPropertyChanged(nameof(this.Record));
+        if (moved)
+        {
+            this.OnPropertyChanged(nameof(this.DirectoryPath));
+        }
+    }
 
     /// <summary>Открыть детализацию токенов и круговые диаграммы этой сессии.</summary>
     public IRelayCommand? ShowTokenDetailsCommand { get; }
@@ -128,13 +162,19 @@ public sealed class ChatSessionNavItem : ObservableObject
     public string SessionId { get; }
 
     /// <summary>Каталог файлов сессии.</summary>
-    public string DirectoryPath { get; }
+    public string DirectoryPath => this.Record.DirectoryPath;
 
     /// <summary>Отображаемое название дочерней сессии.</summary>
     public string Title
     {
         get => this.title;
-        set => this.SetProperty(ref this.title, value);
+        set
+        {
+            if (this.SetProperty(ref this.title, value))
+            {
+                this.OnPropertyChanged(nameof(this.TooltipText));
+            }
+        }
     }
 
     /// <summary>Полный путь рабочей папки проекта этой сессии.</summary>

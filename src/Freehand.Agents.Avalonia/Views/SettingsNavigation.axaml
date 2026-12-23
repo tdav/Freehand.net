@@ -1,0 +1,40 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Freehand.Agents.Avalonia.ViewModels"
+             xmlns:models="using:Freehand.Agents.Avalonia.Models"
+             x:Class="Freehand.Agents.Avalonia.Views.SettingsNavigation"
+             x:DataType="vm:MainWindowViewModel" Width="{DynamicResource Swiss.Size.NavWidth}">
+  <Border Background="{DynamicResource Swiss.Surface}" BorderBrush="{DynamicResource Swiss.Border}" BorderThickness="0,0,1,0">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <ItemsControl ItemsSource="{Binding NavigationItems}" Margin="16,0,16,24">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="models:DrawerNavigationItem">
+            <StackPanel>
+              <TextBlock Text="{Binding GroupHeading}" Margin="12,20,0,4" Classes="overline"
+                         IsVisible="{Binding GroupHeading, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <Button Classes="drawer-item" Classes.active="{Binding IsSelected}" Margin="0,4,0,0"
+                      AutomationProperties.Name="{Binding Title}" ToolTip.Tip="{Binding ShortHint}"
+                      Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectSectionCommand}"
+                      CommandParameter="{Binding}">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                  <Viewbox Width="{DynamicResource Swiss.Size.NavIcon}" Height="{DynamicResource Swiss.Size.NavIcon}">
+                    <Canvas Width="24" Height="24">
+                      <Path Data="{Binding IconGeometry}" Stroke="{Binding $parent[Button].Foreground}"
+                            StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
+                    </Canvas>
+                  </Viewbox>
+                  <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" />
+                  <Border Grid.Column="2" CornerRadius="{DynamicResource Swiss.Radius.Full}" Background="{DynamicResource Swiss.Primary100}"
+                          IsVisible="{Binding HasBadge}" Padding="8,0" VerticalAlignment="Center"
+                          Height="{DynamicResource Swiss.Size.NavBadge}" MinWidth="{DynamicResource Swiss.Size.NavBadge}">
+                    <TextBlock Text="{Binding BadgeText}" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource Swiss.Primary700}" />
+                  </Border>
+                </Grid>
+              </Button>
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </Border>
+</UserControl>

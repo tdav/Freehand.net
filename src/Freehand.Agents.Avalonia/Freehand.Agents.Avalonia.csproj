@@ -10,7 +10,6 @@
   <ItemGroup>
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />
-    <PackageReference Include="Avalonia.Fonts.Inter" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="Meziantou.Framework.Graphviz" />
@@ -24,6 +23,8 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="..\..\design.json" LogicalName="Freehand.Agents.Avalonia.design.json" />
+    <AvaloniaResource Include="Assets\Fonts\Manrope\*.ttf" />
+    <None Update="Assets\Fonts\Manrope\OFL.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\Freehand.Agents.Host\appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" />

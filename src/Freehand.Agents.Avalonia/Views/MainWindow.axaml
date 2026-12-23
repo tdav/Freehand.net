@@ -5,9 +5,10 @@
         xmlns:models="using:Freehand.Agents.Avalonia.Models"
         x:Class="Freehand.Agents.Avalonia.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
-        Title="Freehand · Swiss Blue"
-        Width="1200"
-        Height="750"
+        Title="Freehand · Swiss Editorial"
+        Width="1440"
+        Height="940"
+        WindowStartupLocation="CenterScreen"
         MinWidth="640"
         MinHeight="400"
         Background="{DynamicResource Swiss.Workspace}"
@@ -35,418 +36,213 @@
     <DataTemplate DataType="vm:EnvironmentViewModel">
       <views:EnvironmentView />
     </DataTemplate>
+    <DataTemplate DataType="vm:ThemeSettingsViewModel">
+      <views:ThemeView />
+    </DataTemplate>
   </Window.DataTemplates>
 
   <SplitView x:Name="RootDrawer"
              PanePlacement="Left"
              DisplayMode="CompactInline"
-             OpenPaneLength="236"
-             CompactPaneLength="56"
+             OpenPaneLength="{DynamicResource Swiss.Size.NavWidth}"
+             CompactPaneLength="{DynamicResource Swiss.Size.NavRail}"
              UseLightDismissOverlayMode="True"
              IsPaneOpen="{Binding IsDrawerOpen, Mode=TwoWay}"
-             PaneBackground="{DynamicResource Swiss.Bar}">
-
-    <!-- Боковое выдвижное Drawer Menu (bar + line) -->
+             PaneBackground="{DynamicResource Swiss.Surface}">
     <SplitView.Pane>
-      <Border Background="{DynamicResource Swiss.Bar}"
-              BorderBrush="{DynamicResource Swiss.Line}"
-              BorderThickness="0,0,1,0">
-        <Grid RowDefinitions="Auto,*,Auto">
-
-          <!-- Заголовок Drawer Menu -->
-          <Border Grid.Row="0"
-                  BorderBrush="{DynamicResource Swiss.Line}"
-                  BorderThickness="0,0,0,1"
-                  Padding="12,10">
-            <StackPanel Spacing="8">
-              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                <Border Width="28"
-                        Height="28"
-                        CornerRadius="{DynamicResource Swiss.Radius.RadiusControl}"
-                        Background="{DynamicResource Swiss.Accent}"
-                        VerticalAlignment="Center">
-                  <TextBlock Text="F"
-                             FontSize="15"
-                             FontWeight="Bold"
-                             Foreground="{DynamicResource Swiss.OnAccent}"
-                             HorizontalAlignment="Center"
-                             VerticalAlignment="Center" />
-                </Border>
-                <StackPanel Grid.Column="1"
-                            IsVisible="{Binding IsDrawerOpen}"
-                            VerticalAlignment="Center">
-                  <TextBlock Text="Freehand"
-                             Classes="caption"
-                             FontSize="14"
-                             Foreground="{DynamicResource Swiss.Ink}" />
-                  <TextBlock Text="{Binding ModeBadgeText}"
-                             Classes="data"
-                             Foreground="{DynamicResource Swiss.Link}" />
-                </StackPanel>
-              </Grid>
-
-              <Button Classes="primary"
-                      Command="{Binding NewSessionCommand}"
-                      HorizontalAlignment="Stretch"
-                      HorizontalContentAlignment="Center"
-                      ToolTip.Tip="Начать новую сессию (Ctrl+N)">
-                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
-                  <Viewbox Width="14" Height="14" VerticalAlignment="Center">
-                    <Canvas Width="24" Height="24">
-                      <Path Data="M12,5 V19 M5,12 H19"
-                            Fill="Transparent"
-                            Stroke="{DynamicResource Swiss.OnAccent}"
-                            StrokeThickness="2"
-                            StrokeLineCap="Square"
-                            StrokeJoin="Miter" />
-                    </Canvas>
-                  </Viewbox>
-                  <TextBlock Text="Новая сессия" IsVisible="{Binding IsDrawerOpen}" VerticalAlignment="Center" />
-                </StackPanel>
-              </Button>
-
-              <Button x:Name="ArchiveAllChatsButton"
-                      Command="{Binding ArchiveAllChatsCommand}"
-                      IsVisible="{Binding IsDrawerOpen}"
-                      HorizontalAlignment="Stretch"
-                      HorizontalContentAlignment="Center"
-                      MinHeight="28"
-                      Padding="8,2"
-                      ToolTip.Tip="Перенести все активные чаты в архив">
-                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
-                  <Viewbox Width="13" Height="13" VerticalAlignment="Center">
-                    <Canvas Width="24" Height="24">
-                      <Path Data="M3,5 H21 V9 H3 Z M5,9 V19 H19 V9 M10,13 H14"
-                            Fill="Transparent"
-                            Stroke="{DynamicResource Swiss.InkMuted}"
-                            StrokeThickness="1.8"
-                            StrokeLineCap="Square"
-                            StrokeJoin="Miter" />
-                    </Canvas>
-                  </Viewbox>
-                  <TextBlock Text="Архивировать все чаты" Classes="data" Foreground="{DynamicResource Swiss.Ink}" VerticalAlignment="Center" />
-                </StackPanel>
-              </Button>
+      <Grid RowDefinitions="Auto,Auto,*,Auto">
+        <Border Height="{DynamicResource Swiss.Size.BarHeight}" Padding="16,0"
+                BorderBrush="{DynamicResource Swiss.Border}" BorderThickness="0,0,0,1">
+          <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+            <Border Width="44" Height="44" CornerRadius="{DynamicResource Swiss.Radius.Lg}"
+                    Background="{DynamicResource Swiss.Primary100}">
+              <TextBlock Text="F" Foreground="{DynamicResource Swiss.Primary700}" FontWeight="ExtraBold" FontSize="24"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel VerticalAlignment="Center" IsVisible="{Binding IsDrawerOpen}">
+              <TextBlock Text="Freehand" Classes="h3" />
+              <TextBlock Text="{Binding ModeBadgeText}" Classes="caption" Foreground="{DynamicResource Swiss.InkMuted}" />
             </StackPanel>
-          </Border>
+          </StackPanel>
+        </Border>
 
-          <!-- Пункты навигации Drawer Menu (7 разделов + дочерние сессии под «Чат») -->
-          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,8">
-            <ItemsControl ItemsSource="{Binding NavigationItems}">
+        <Button Grid.Row="1" Name="NewSessionButton" Classes="drawer-item" Command="{Binding NewSessionCommand}"
+                Margin="16,16,16,0" ToolTip.Tip="Новая сессия (Ctrl+N)" AutomationProperties.Name="Новая сессия">
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <Viewbox Height="{DynamicResource Swiss.Size.NavIcon}" Width="{DynamicResource Swiss.Size.NavIcon}">
+              <Canvas Width="24" Height="24">
+                <Path Data="M5,12 H19 M12,5 V19" Stroke="{DynamicResource Swiss.InkMuted}" StrokeThickness="2" StrokeLineCap="Round" />
+              </Canvas>
+            </Viewbox>
+            <TextBlock Text="Новая сессия" IsVisible="{Binding IsDrawerOpen}" VerticalAlignment="Center" FontWeight="SemiBold" />
+          </StackPanel>
+        </Button>
+
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" IsVisible="{Binding IsDrawerOpen}" Margin="0,16,0,12">
+          <StackPanel Margin="16,0">
+            <TextBlock Text="НЕДАВНИЕ" Classes="overline" Margin="12,8" IsVisible="{Binding HasChatSessions}" />
+            <ItemsControl x:Name="ChatSessionsList" ItemsSource="{Binding ChatSessions}">
               <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="models:DrawerNavigationItem">
-                  <StackPanel>
-                    <Button Classes="drawer-item"
-                            Classes.active="{Binding IsSelected}"
-                            ToolTip.Tip="{Binding ShortHint}"
-                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectSectionCommand}"
-                            CommandParameter="{Binding}">
-                      <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="10">
-                        <Viewbox Width="17"
-                                 Height="17"
-                                 HorizontalAlignment="Center"
-                                 VerticalAlignment="Center">
-                          <Canvas Width="24" Height="24">
-                            <Path Data="{Binding IconGeometry}"
-                                  Fill="Transparent"
-                                  Stroke="{DynamicResource Swiss.Folder}"
-                                  StrokeThickness="1.75"
-                                  StrokeLineCap="Square"
-                                  StrokeJoin="Miter" />
-                          </Canvas>
-                        </Viewbox>
-                        <TextBlock Grid.Column="1"
-                                   Text="{Binding Title}"
-                                   Classes="item"
-                                   VerticalAlignment="Center"
-                                   IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).IsDrawerOpen}" />
-                        <Border Grid.Column="2"
-                                Classes="keycap"
-                                IsVisible="{Binding HasBadge}"
-                                VerticalAlignment="Center">
-                          <TextBlock Text="{Binding BadgeText}" />
-                        </Border>
-                      </Grid>
-                    </Button>
-
-                    <!-- Вложенный список дочерних сессий и архива под пунктом «Чат» -->
-                    <Border IsVisible="{Binding IsChatSection}"
-                            Margin="0,0,0,4">
-                      <StackPanel IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).IsDrawerOpen}">
-                        <ItemsControl x:Name="ChatSessionsList"
-                                      ItemsSource="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ChatSessions}">
-                          <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="models:ChatSessionNavItem">
-                              <Button Classes="drawer-subitem"
-                                      Classes.active="{Binding IsActive}"
-                                      ToolTip.Tip="{Binding TooltipText}"
-                                      Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectChatSessionCommand}"
-                                      CommandParameter="{Binding}">
-                                <Button.ContextMenu>
-                                  <ContextMenu>
-                                    <MenuItem Header="Детализация токенов"
-                                              Command="{Binding ShowTokenDetailsCommand}" />
-                                    <Separator />
-                                    <MenuItem Header="Архивировать"
-                                              Command="{Binding ArchiveCommand}" />
-                                  </ContextMenu>
-                                </Button.ContextMenu>
-                                <StackPanel Spacing="1">
-                                  <TextBlock Text="{Binding Title}"
-                                             FontSize="12"
-                                             Foreground="{DynamicResource Swiss.Ink}"
-                                             TextTrimming="CharacterEllipsis" />
-                                  <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <Viewbox Width="11" Height="11" VerticalAlignment="Center">
-                                      <Canvas Width="24" Height="24">
-                                        <Path Data="M3,6 H10 L12,8 H21 V19 H3 Z"
-                                              Fill="Transparent"
-                                              Stroke="{DynamicResource Swiss.InkMuted}"
-                                              StrokeThickness="1.8"
-                                              StrokeLineCap="Square"
-                                              StrokeJoin="Miter" />
-                                      </Canvas>
-                                    </Viewbox>
-                                    <TextBlock Text="{Binding WorkingDirectoryShort}"
-                                               Classes="data"
-                                               FontSize="11"
-                                               TextTrimming="CharacterEllipsis" />
-                                  </StackPanel>
-                                </StackPanel>
-                              </Button>
-                            </DataTemplate>
-                          </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-
-                        <!-- Сворачиваемый блок архивных чатов -->
-                        <StackPanel IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).HasArchivedChatSessions}"
-                                    Margin="0,4,0,0">
-                          <Button x:Name="ToggleArchivedSessionsButton"
-                                  Classes="flat"
-                                  HorizontalAlignment="Stretch"
-                                  HorizontalContentAlignment="Left"
-                                  Padding="28,3,10,3"
-                                  MinHeight="24"
-                                  Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ToggleArchivedSessionsCommand}"
-                                  ToolTip.Tip="Показать или скрыть архивные чаты">
-                            <TextBlock Text="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ArchivedSessionsHeaderText}"
-                                       Classes="caption"
-                                       FontSize="11" />
-                          </Button>
-                          <ItemsControl x:Name="ArchivedChatSessionsList"
-                                        IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).IsArchivedSessionsExpanded}"
-                                        ItemsSource="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ArchivedChatSessions}">
-                            <ItemsControl.ItemTemplate>
-                              <DataTemplate x:DataType="models:ChatSessionNavItem">
-                                <Button Classes="drawer-subitem"
-                                        Opacity="0.78"
-                                        ToolTip.Tip="ЛКМ или ПКМ — восстановить из архива или открыть детализацию токенов"
-                                        Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RestoreArchivedChatSessionCommand}"
-                                        CommandParameter="{Binding}">
-                                  <Button.ContextMenu>
-                                    <ContextMenu>
-                                      <MenuItem Header="Детализация токенов"
-                                                Command="{Binding ShowTokenDetailsCommand}" />
-                                      <Separator />
-                                      <MenuItem Header="Восстановить"
-                                                Command="{Binding RestoreCommand}" />
-                                    </ContextMenu>
-                                  </Button.ContextMenu>
-                                  <StackPanel Spacing="1">
-                                    <TextBlock Text="{Binding Title}"
-                                               FontSize="12"
-                                               Foreground="{DynamicResource Swiss.InkMuted}"
-                                               TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding WorkingDirectoryShort}"
-                                               Classes="data"
-                                               FontSize="11"
-                                               TextTrimming="CharacterEllipsis" />
-                                  </StackPanel>
-                                </Button>
-                              </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                          </ItemsControl>
-                        </StackPanel>
-                      </StackPanel>
-                    </Border>
-                  </StackPanel>
+                <DataTemplate x:DataType="models:ChatSessionNavItem">
+                  <Button Classes="drawer-subitem" Classes.active="{Binding IsActive}"
+                          ToolTip.Tip="{Binding TooltipText}"
+                          Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectChatSessionCommand}"
+                          CommandParameter="{Binding}">
+                    <Button.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Header="Детализация токенов" Command="{Binding ShowTokenDetailsCommand}" />
+                        <Separator />
+                        <MenuItem Header="Архивировать" Command="{Binding ArchiveCommand}" />
+                      </ContextMenu>
+                    </Button.ContextMenu>
+                    <StackPanel Spacing="4">
+                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding WorkingDirectoryShort}" Classes="caption"
+                                 Foreground="{DynamicResource Swiss.InkMuted}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </Button>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-          </ScrollViewer>
 
-          <!-- Подвал Drawer Menu: переключение темы Swiss Blue -->
-          <Border Grid.Row="2"
-                  BorderBrush="{DynamicResource Swiss.Line}"
-                  BorderThickness="0,1,0,0"
-                  Padding="8">
-            <Button HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Left"
-                    Command="{Binding ToggleThemeCommand}"
-                    ToolTip.Tip="Переключить режим освещения: Как в системе / Светлая / Тёмная">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <Viewbox Width="16" Height="16" VerticalAlignment="Center">
-                  <Canvas Width="24" Height="24">
-                    <Path Data="M12,3 A9,9 0 1,0 12,21 A9,9 0 1,0 12,3 M12,3 V21 M12,7 H18 M12,12 H20 M12,17 H18"
-                          Fill="Transparent"
-                          Stroke="{DynamicResource Swiss.Link}"
-                          StrokeThickness="1.75"
-                          StrokeLineCap="Square"
-                          StrokeJoin="Miter" />
-                  </Canvas>
-                </Viewbox>
-                <TextBlock Text="{Binding ThemeButtonLabel}"
-                           Classes="data"
-                           Foreground="{DynamicResource Swiss.Ink}"
-                           VerticalAlignment="Center"
-                           IsVisible="{Binding IsDrawerOpen}" />
-              </StackPanel>
-            </Button>
-          </Border>
-        </Grid>
-      </Border>
+            <StackPanel IsVisible="{Binding HasArchivedChatSessions}" Margin="0,16,0,0">
+              <Button x:Name="ToggleArchivedSessionsButton" Classes="ghost"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                      Command="{Binding ToggleArchivedSessionsCommand}" Content="{Binding ArchivedSessionsHeaderText}"
+                      ToolTip.Tip="Показать или скрыть архивные чаты" />
+              <ItemsControl x:Name="ArchivedChatSessionsList" IsVisible="{Binding IsArchivedSessionsExpanded}"
+                            ItemsSource="{Binding ArchivedChatSessions}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="models:ChatSessionNavItem">
+                    <Button Classes="drawer-subitem" ToolTip.Tip="Восстановить из архива"
+                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RestoreArchivedChatSessionCommand}"
+                            CommandParameter="{Binding}">
+                      <Button.ContextMenu>
+                        <ContextMenu>
+                          <MenuItem Header="Детализация токенов" Command="{Binding ShowTokenDetailsCommand}" />
+                          <Separator />
+                          <MenuItem Header="Восстановить" Command="{Binding RestoreCommand}" />
+                        </ContextMenu>
+                      </Button.ContextMenu>
+                      <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding WorkingDirectoryShort}" Classes="caption" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+
+        <Border Grid.Row="3" BorderBrush="{DynamicResource Swiss.Border}" BorderThickness="0,1,0,0"
+                Height="{DynamicResource Swiss.Size.BarHeight}" Padding="16,0">
+          <Button x:Name="SettingsButton" Classes="drawer-item" Classes.active="{Binding IsSettingsOpen}"
+                  Command="{Binding ToggleSettingsCommand}" VerticalAlignment="Center"
+                  AutomationProperties.Name="Настройки" ToolTip.Tip="Настройки (Ctrl+,). Вернуться к диалогу — Esc">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <Viewbox Width="{DynamicResource Swiss.Size.NavIcon}" Height="{DynamicResource Swiss.Size.NavIcon}">
+                <Canvas Width="24" Height="24">
+                  <Path Data="M10,2 H14 L14.6,4.5 L16.8,5.7 L19.2,4.9 L21.2,8.3 L19.4,10.2 V13.7 L21.2,15.7 L19.2,19.1 L16.8,18.3 L14.6,19.5 L14,22 H10 L9.4,19.5 L7.2,18.3 L4.8,19.1 L2.8,15.7 L4.6,13.7 V10.2 L2.8,8.3 L4.8,4.9 L7.2,5.7 L9.4,4.5 Z M15.5,12 A3.5,3.5 0 1 1 8.5,12 A3.5,3.5 0 1 1 15.5,12 Z"
+                        Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="2" StrokeJoin="Round" />
+                </Canvas>
+              </Viewbox>
+              <TextBlock Text="Настройки" IsVisible="{Binding IsDrawerOpen}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </Border>
+        <Border Grid.RowSpan="4" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource Swiss.Border}" IsHitTestVisible="False" />
+      </Grid>
     </SplitView.Pane>
 
-    <!-- Основное содержимое окна -->
     <SplitView.Content>
-      <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource Swiss.Workspace}">
-
-        <!-- Верхняя синяя полоса пути и активного раздела (path / on-path, 34 DIP) -->
-        <Border Grid.Row="0" Classes="path-strip">
-          <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto" ColumnSpacing="8">
-            <Button Classes="on-path"
-                    Command="{Binding ToggleDrawerCommand}"
-                    ToolTip.Tip="Свернуть/развернуть Drawer Menu (Ctrl+B)"
-                    Padding="8,2">
-              <Viewbox Width="16" Height="16" VerticalAlignment="Center">
+      <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource Swiss.Canvas}">
+        <Border Height="{DynamicResource Swiss.Size.BarHeight}" Padding="24,0"
+                Background="{DynamicResource Swiss.Surface}" BorderBrush="{DynamicResource Swiss.Border}" BorderThickness="0,0,0,1">
+          <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="12" VerticalAlignment="Center">
+            <Button Classes="icon" Command="{Binding ToggleDrawerCommand}" AutomationProperties.Name="Боковая панель"
+                    ToolTip.Tip="Свернуть или развернуть боковую панель (Ctrl+B)">
+              <Viewbox Width="20" Height="20">
                 <Canvas Width="24" Height="24">
-                  <Path Data="M4,6 H20 M4,12 H20 M4,18 H20"
-                        Fill="Transparent"
-                        Stroke="{DynamicResource Swiss.OnPath}"
-                        StrokeThickness="1.9"
-                        StrokeLineCap="Square"
-                        StrokeJoin="Miter" />
+                  <Path Data="M4,6 H20 M4,12 H20 M4,18 H20" Stroke="{DynamicResource Swiss.Ink}" StrokeThickness="2" StrokeLineCap="Round" />
                 </Canvas>
               </Viewbox>
             </Button>
+            <TextBlock Grid.Column="1" Text="{Binding ActiveSectionTitle}" Classes="h3" VerticalAlignment="Center" />
 
-            <TextBlock Grid.Column="1"
-                       Text="{Binding ActiveSectionTitle}"
-                       FontSize="14"
-                       FontWeight="SemiBold"
-                       Foreground="{DynamicResource Swiss.OnPath}"
-                       VerticalAlignment="Center" />
-
-            <!-- Кнопка выбора рабочей папки текущего проекта / сессии (1 уровень от корня или 2 последних сегмента) -->
-            <Button Grid.Column="2"
-                    x:Name="WorkingDirectoryButton"
-                    Classes="on-path"
-                    Command="{Binding ChangeWorkingDirectoryCommand}"
+            <Button Grid.Column="2" x:Name="WorkingDirectoryButton" Classes="flat" HorizontalAlignment="Left"
+                    Command="{Binding ChangeWorkingDirectoryCommand}" MaxWidth="320"
                     IsVisible="{Binding WorkingDirectoryShort, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                    ToolTip.Tip="{Binding WorkingDirectoryFull}"
-                    MaxWidth="320">
+                    ToolTip.Tip="{Binding WorkingDirectoryFull}">
               <Button.ContextMenu>
                 <ContextMenu>
-                  <MenuItem Header="Открыть с помощью проводника"
-                            Command="{Binding OpenWorkingDirectoryInExplorerCommand}" />
-                  <MenuItem Header="Копировать путь"
-                            Command="{Binding CopyWorkingDirectoryCommand}" />
+                  <MenuItem Header="Открыть с помощью проводника" Command="{Binding OpenWorkingDirectoryInExplorerCommand}" />
+                  <MenuItem Header="Копировать путь" Command="{Binding CopyWorkingDirectoryCommand}" />
                 </ContextMenu>
               </Button.ContextMenu>
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <Viewbox Width="15" Height="15" VerticalAlignment="Center">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                <Viewbox Width="16" Height="16">
                   <Canvas Width="24" Height="24">
-                    <Path Data="M3,6 H10 L12,8 H21 V19 H3 Z"
-                          Fill="Transparent"
-                          Stroke="{DynamicResource Swiss.OnPath}"
-                          StrokeThickness="1.8"
-                          StrokeLineCap="Square"
-                          StrokeJoin="Miter" />
+                    <Path Data="M3,6 H10 L12,8 H21 V19 H3 Z" Stroke="{DynamicResource Swiss.InkMuted}" StrokeThickness="2" StrokeJoin="Round" />
                   </Canvas>
                 </Viewbox>
-                <TextBlock Text="{Binding WorkingDirectoryShort}"
-                           FontSize="13"
-                           FontWeight="Medium"
-                           Foreground="{DynamicResource Swiss.OnPath}"
-                           VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis" />
-              </StackPanel>
+                <TextBlock Grid.Column="1" Text="{Binding WorkingDirectoryShort}" Foreground="{DynamicResource Swiss.InkMuted}"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              </Grid>
             </Button>
-
-            <!-- Кнопка скрытия/показа правой панели хуков -->
-            <Button Grid.Column="4"
-                    x:Name="HooksPanelToggleButton"
-                    Classes="on-path"
-                    Command="{Binding ToggleHooksPanelCommand}"
-                    ToolTip.Tip="Показать или скрыть правую панель хуков AGENT-HOOKS-0.1">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <Viewbox Width="14" Height="14" VerticalAlignment="Center">
+            <Button Grid.Column="3" x:Name="HooksPanelToggleButton" Foreground="{DynamicResource Swiss.Ink}" BorderBrush="{DynamicResource Swiss.Border}" Command="{Binding ToggleHooksPanelCommand}"
+                    ToolTip.Tip="Хуки агента">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Viewbox Width="16" Height="16">
                   <Canvas Width="24" Height="24">
-                    <Path Data="M17,5 A3,3 0 1,0 17,11 A3,3 0 1,0 17,5 M17,11 V15 A5,5 0 0,1 7,15 V13 L5,15 M7,13 L9,15"
-                          Fill="Transparent"
-                          Stroke="{DynamicResource Swiss.OnPath}"
-                          StrokeThickness="1.8"
-                          StrokeLineCap="Square"
-                          StrokeJoin="Miter" />
+                    <Path Data="M6,9 A3,3 0 1 0 5.99,9 M18,9 A3,3 0 1 0 17.99,9 M6,9 V16 M6,22 A3,3 0 1 0 5.99,22 M18,9 C18,15 6,11 6,16"
+                          Stroke="{DynamicResource Swiss.Ink}" StrokeThickness="2" />
                   </Canvas>
                 </Viewbox>
-                <TextBlock Text="{Binding HooksPanel.HeaderBadgeText}"
-                           FontSize="12"
-                           FontWeight="SemiBold"
-                           Foreground="{DynamicResource Swiss.OnPath}"
-                           VerticalAlignment="Center" />
+                <TextBlock Text="{Binding HooksPanel.HeaderBadgeText}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-
-            <Button Grid.Column="5"
-                    Classes="on-path"
-                    Command="{Binding OpenModelPickerCommand}"
-                    ToolTip.Tip="Быстрый выбор AI-модели (Ctrl+P / Ctrl+M)">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <TextBlock Text="{Binding StatusProviderModel}"
-                           FontSize="13"
-                           FontWeight="SemiBold"
-                           Foreground="{DynamicResource Swiss.OnPath}"
-                           VerticalAlignment="Center" />
-                <Border Background="#2EFFFFFF"
-                        CornerRadius="{DynamicResource Swiss.Radius.RadiusControl}"
-                        Padding="5,1"
-                        VerticalAlignment="Center">
-                  <TextBlock Text="Ctrl+P" FontSize="11" Foreground="{DynamicResource Swiss.OnPath}" />
-                </Border>
-              </StackPanel>
+            <Button Grid.Column="4" Command="{Binding OpenModelPickerCommand}"
+                    Foreground="{DynamicResource Swiss.Ink}" BorderBrush="{DynamicResource Swiss.Border}"
+                    MaxWidth="300" x:Name="ModelPickerButton" ToolTip.Tip="Быстрый выбор модели (Ctrl+P)">
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                <Viewbox Width="16" Height="16">
+                  <Canvas Width="24" Height="24">
+                    <Path Data="M2,8 L12,3 L22,8 L12,13 Z M2,12 L12,17 L22,12 M2,16 L12,21 L22,16"
+                          Stroke="{DynamicResource Swiss.Ink}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
+                  </Canvas>
+                </Viewbox>
+                <TextBlock Grid.Column="1" Text="{Binding StatusProviderModel}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <Border Grid.Column="2" x:Name="PickerKeycap" Classes="keycap"><TextBlock Text="Ctrl+P" /></Border>
+              </Grid>
             </Button>
           </Grid>
         </Border>
 
-        <!-- Рабочая область активного раздела + правая панель хуков + оверлеи -->
         <Grid Grid.Row="1">
-          <Grid x:Name="WorkspaceGrid">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="*" MinWidth="320" />
-              <ColumnDefinition Width="Auto" />
-              <ColumnDefinition Width="320" MinWidth="240" />
-            </Grid.ColumnDefinitions>
-
-            <ContentControl Grid.Column="0" Content="{Binding CurrentSectionViewModel}" />
-
-            <GridSplitter Grid.Column="1"
-                          Width="4"
-                          Background="{DynamicResource Swiss.Line}"
-                          ResizeDirection="Columns"
-                          IsVisible="{Binding IsHooksPanelOpen}" />
-
-            <views:HooksPanelView x:Name="RightHooksPanel"
-                                  Grid.Column="2"
-                                  MinWidth="240"
-                                  HorizontalAlignment="Stretch"
-                                  VerticalAlignment="Stretch"
-                                  DataContext="{Binding HooksPanel}"
-                                  IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).IsHooksPanelOpen}" />
+          <Grid x:Name="WorkspaceGrid" ColumnDefinitions="*,Auto,Auto">
+            <Grid ColumnDefinitions="Auto,*">
+              <views:SettingsNavigation x:Name="SettingsNavigation" IsVisible="{Binding IsSettingsOpen}" />
+              <Grid Grid.Column="1" RowDefinitions="Auto,*">
+                <StackPanel Margin="24,24,24,0" Spacing="4" IsVisible="{Binding IsSettingsOpen}">
+                  <TextBlock Name="SettingsHeading" Classes="h1" Text="{Binding SelectedNavItem.Title}" TextWrapping="Wrap" />
+                  <TextBlock Foreground="{DynamicResource Swiss.InkMuted}" Text="{Binding SelectedNavItem.ShortHint}"
+                             FontSize="{DynamicResource Swiss.FontSize.Body}" LineHeight="{DynamicResource Swiss.LineHeight.Body}" TextWrapping="Wrap" />
+                </StackPanel>
+                <ContentControl Name="SectionContent" Grid.Row="1" Content="{Binding CurrentSectionViewModel}"
+                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+              </Grid>
+            </Grid>
+            <GridSplitter Grid.Column="1" Width="4" Background="{DynamicResource Swiss.Border}"
+                          ResizeDirection="Columns" IsVisible="{Binding IsHooksPanelVisible}" />
+            <views:HooksPanelView x:Name="RightHooksPanel" Grid.Column="2" MinWidth="240"
+                                  HorizontalAlignment="Stretch" VerticalAlignment="Stretch" DataContext="{Binding HooksPanel}"
+                                  IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).IsHooksPanelVisible}" />
           </Grid>
 
           <!-- Оверлей загрузки -->
-          <Border Background="#55000000"
+          <Border Background="{DynamicResource Swiss.Scrim}"
                   IsVisible="{Binding IsInitializing}">
             <Border Classes="popup-surface"
                     HorizontalAlignment="Center"
@@ -461,7 +257,7 @@
           </Border>
 
           <!-- Оверлей ошибки запуска -->
-          <Border Background="#55000000"
+          <Border Background="{DynamicResource Swiss.Scrim}"
                   IsVisible="{Binding HasInitializationError}">
             <Border Classes="popup-surface"
                     HorizontalAlignment="Center"
@@ -487,7 +283,7 @@
           </Border>
 
           <!-- Быстрый пикер моделей (Ctrl+P / Ctrl+M) -->
-          <Border Background="#55000000"
+          <Border Background="{DynamicResource Swiss.Scrim}"
                   IsVisible="{Binding IsModelPickerOpen}">
             <Border Classes="popup-surface"
                     Width="560"
@@ -547,7 +343,7 @@
           </Border>
         </Grid>
 
-        <!-- Нижняя строка состояния Swiss Blue (bar, высота 30 DIP, meter на track, keycap-подсказки) -->
+        <!-- Состояние агента и расход контекста -->
         <Border Grid.Row="2" Classes="status-strip">
           <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="8">
             <TextBlock Text="{Binding StatusActivity}"

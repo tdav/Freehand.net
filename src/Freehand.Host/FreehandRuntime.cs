@@ -84,6 +84,12 @@ public sealed class FreehandStartupOptions
     /// <summary>Отключить хуки AGENT-HOOKS-0.1 (<c>--no-hooks</c>).</summary>
     public bool NoHooks { get; set; }
 
+    /// <summary>Явный выбор девятиэтапного процесса в настройках приложения.</summary>
+    public bool? WorkflowEnabled { get; set; }
+
+    /// <summary>При применении из редактора учитываем обе позиции переключателей, включая выключение.</summary>
+    public bool OverrideAgentSettings { get; set; }
+
     /// <summary>Словарь перекрытий раздела <c>Freehand</c> для <see cref="FreehandSettings.Load"/>.</summary>
     public Dictionary<string, string?> ToConfigurationOverrides()
     {
@@ -113,14 +119,19 @@ public sealed class FreehandStartupOptions
             arguments["ReasoningEffort"] = this.Thinking;
         }
 
-        if (this.UseHarness)
+        if (this.WorkflowEnabled is { } workflowEnabled)
         {
-            arguments["Harness:Enabled"] = "true";
+            arguments["Workflow:Enabled"] = workflowEnabled ? "true" : "false";
         }
 
-        if (this.UseHyperlight)
+        if (this.UseHarness || this.OverrideAgentSettings)
         {
-            arguments["Hyperlight:Enabled"] = "true";
+            arguments["Harness:Enabled"] = this.UseHarness ? "true" : "false";
+        }
+
+        if (this.UseHyperlight || this.OverrideAgentSettings)
+        {
+            arguments["Hyperlight:Enabled"] = this.UseHyperlight ? "true" : "false";
         }
 
         if (this.HyperlightBackend is not null)
@@ -128,14 +139,14 @@ public sealed class FreehandStartupOptions
             arguments["Hyperlight:Backend"] = this.HyperlightBackend;
         }
 
-        if (this.HyperlightModule is not null)
+        if (this.HyperlightModule is not null || this.OverrideAgentSettings)
         {
             arguments["Hyperlight:ModulePath"] = this.HyperlightModule;
         }
 
-        if (this.AutoApprove)
+        if (this.AutoApprove || this.OverrideAgentSettings)
         {
-            arguments["Harness:AutoApproveAllTools"] = "true";
+            arguments["Harness:AutoApproveAllTools"] = this.AutoApprove ? "true" : "false";
         }
 
         if (this.UseMcpSkills)
@@ -143,9 +154,14 @@ public sealed class FreehandStartupOptions
             arguments["Harness:EnableMcpSkills"] = "true";
         }
 
-        if (this.NoHooks)
+        if (this.NoHooks || this.OverrideAgentSettings)
         {
-            arguments["Hooks:Enabled"] = "false";
+            arguments["Hooks:Enabled"] = this.NoHooks ? "false" : "true";
+        }
+
+        if (this.OverrideAgentSettings)
+        {
+            arguments["Memory:Enabled"] = this.NoMemory ? "false" : "true";
         }
 
         return arguments;
@@ -319,6 +335,7 @@ public sealed class FreehandRuntime : IAsyncDisposable
     private readonly HyperlightExecuteCodeFunction? standaloneHyperlight;
     private readonly AIFunction? delegateTaskTool;
     private string? combinedSystemPrompt;
+    private readonly AsyncLocal<string?> taskPrompt = new();
     private readonly bool noMcp;
     private readonly bool trustProjectMcp;
     private readonly Func<McpTrustPrompt, Task<bool>>? askTrustAsync;
@@ -887,13 +904,13 @@ public sealed class FreehandRuntime : IAsyncDisposable
         var hooks = await HookStubs.CreateAsync(settings, journal, runtimeRef.Enqueue, runtimeRef.EnqueueRecord);
 
         var rawClientFactory = chatClientFactory ?? (s => s.Provider.CreateChatClient(s.Connection));
-        IChatClient ManagedClientFactory(ModelSelection sel) => coordinator.WrapClient(
+        IChatClient ManagedClientFactory(ModelSelection sel) => new ProjectPromptClient(coordinator.WrapClient(
             rawClientFactory(sel),
             () => runtimeRef.GetCurrentProfile(sel),
             flowId: "main",
             agentRole: "primary",
             onContextCompacted: (compactedMessages, _) => runtimeRef.SyncCompactedMessages(compactedMessages),
-            refreshTools: runtimeRef.RefreshCurrentSessionTools);
+            refreshTools: runtimeRef.RefreshCurrentSessionTools), runtimeRef.GetTaskPrompt);
 
         FreehandHarnessAgent? harnessAgent = null;
         AIAgent agent;
@@ -930,9 +947,10 @@ public sealed class FreehandRuntime : IAsyncDisposable
                 hooks);
         }
 
-        AgentSession session = options.SessionFile is not null && File.Exists(options.SessionFile)
+        var restoringSession = options.SessionFile is not null && File.Exists(options.SessionFile);
+        AgentSession session = restoringSession
             ? await agent.DeserializeSessionAsync(
-                JsonDocument.Parse(await File.ReadAllBytesAsync(options.SessionFile, cancellationToken)).RootElement,
+                JsonDocument.Parse(await File.ReadAllBytesAsync(options.SessionFile!, cancellationToken)).RootElement,
                 cancellationToken: cancellationToken)
             : await agent.CreateSessionAsync(cancellationToken);
 
@@ -984,12 +1002,13 @@ public sealed class FreehandRuntime : IAsyncDisposable
             if (chatSessions.Get(initialId) is null)
             {
                 var now = DateTime.Now;
+                var created = restoringSession ? SessionDetails.GetSessionStart(initialId) ?? now : now;
                 chatSessions.Upsert(new ChatSessionRecord(
                     SessionId: initialId,
-                    Title: BuildDefaultSessionTitle(now),
+                    Title: BuildDefaultSessionTitle(created),
                     DirectoryPath: initialFreehandSession.Directory,
                     WorkingDirectory: workingDirectory,
-                    CreatedAt: now,
+                    CreatedAt: created,
                     UpdatedAt: now));
             }
         }
@@ -1214,12 +1233,13 @@ public sealed class FreehandRuntime : IAsyncDisposable
             var existing = this.ChatSessions.Get(id);
             if (existing is null)
             {
+                var created = SessionDetails.GetSessionStart(id) ?? now;
                 this.ChatSessions.Upsert(new ChatSessionRecord(
                     SessionId: id,
-                    Title: BuildDefaultSessionTitle(now),
+                    Title: BuildDefaultSessionTitle(created),
                     DirectoryPath: fs.Directory,
                     WorkingDirectory: full,
-                    CreatedAt: now,
+                    CreatedAt: created,
                     UpdatedAt: now));
             }
             else
@@ -1328,17 +1348,18 @@ public sealed class FreehandRuntime : IAsyncDisposable
         }
 
         var now = DateTime.Now;
+        var created = SessionDetails.GetSessionStart(id) ?? now;
         var transcript = ReadSessionTranscript(fs.Directory);
         var firstUser = transcript.FirstOrDefault(m => m.Role == "user")?.Text;
         var title = string.IsNullOrWhiteSpace(firstUser)
-            ? BuildDefaultSessionTitle(now)
+            ? BuildDefaultSessionTitle(created)
             : FormatSessionTitleFromPrompt(firstUser);
         var record = new ChatSessionRecord(
             SessionId: id,
             Title: title,
             DirectoryPath: fs.Directory,
             WorkingDirectory: this.WorkingDirectory,
-            CreatedAt: now,
+            CreatedAt: created,
             UpdatedAt: now);
         this.ChatSessions.Upsert(record);
         return record;
@@ -1363,7 +1384,7 @@ public sealed class FreehandRuntime : IAsyncDisposable
                 Title: title,
                 DirectoryPath: fs.Directory,
                 WorkingDirectory: this.WorkingDirectory,
-                CreatedAt: now,
+                CreatedAt: SessionDetails.GetSessionStart(id) ?? now,
                 UpdatedAt: now));
         }
         else if (IsDefaultSessionTitle(existing.Title))
@@ -1711,6 +1732,8 @@ public sealed class FreehandRuntime : IAsyncDisposable
         var succeeded = true;
         try
         {
+            // Фиксируем один вариант для всех вызовов модели и подтверждений этой задачи.
+            this.taskPrompt.Value = ProjectPromptStore.Load(this.HomeDirectory, this.WorkingDirectory);
             var nextMessages = new List<ChatMessage> { new(ChatRole.User, task) };
             while (true)
             {
@@ -1900,6 +1923,7 @@ public sealed class FreehandRuntime : IAsyncDisposable
         }
         finally
         {
+            this.taskPrompt.Value = null;
             lock (this.cancelGate)
             {
                 this.runningCts = null;
@@ -2126,6 +2150,8 @@ public sealed class FreehandRuntime : IAsyncDisposable
         private FreehandRuntime? target;
 
         public void Attach(FreehandRuntime runtime) => this.target = runtime;
+
+        public string? GetTaskPrompt() => this.target?.taskPrompt.Value;
 
         public LlmEndpointProfile GetCurrentProfile(ModelSelection fallback) =>
             this.target?.CurrentSelection.ToEndpointProfile() ?? fallback.ToEndpointProfile();

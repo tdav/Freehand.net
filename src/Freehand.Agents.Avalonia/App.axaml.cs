@@ -11,16 +11,16 @@ using Freehand.Tts.Audio;
 
 namespace Freehand.Agents.Avalonia;
 
-/// <summary>Класс приложения Avalonia для Freehand Desktop App Host с темой Swiss Blue.</summary>
+/// <summary>Приложение Freehand Desktop с темой Swiss Editorial.</summary>
 public partial class App : Application
 {
-    /// <summary>Сервис дизайн-системы Swiss Blue, загруженный из встроенного <c>design.json</c>.</summary>
+    /// <summary>Сервис дизайн-системы Swiss Editorial из встроенного <c>design.json</c>.</summary>
     public SwissBlueThemeService ThemeService { get; } = new();
 
     /// <inheritdoc/>
     public override void Initialize()
     {
-        // Токены Swiss Blue загружаются в ресурсы до подключения стилей, чтобы все DynamicResource сразу разрешились.
+        // Токены загружаются до подключения стилей, чтобы все DynamicResource сразу разрешились.
         this.ThemeService.ApplyTo(this);
         AvaloniaXamlLoader.Load(this);
     }

@@ -29,6 +29,8 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
     private int isShuttingDown;
     private int disposed;
     private bool isArchivedSessionsExpanded;
+    private readonly DrawerNavigationItem chatPage = new(DrawerSection.Chat, "Чат", string.Empty, "M5,12 H19 M12,5 V19");
+    private DrawerSection lastSetting = DrawerSection.Environment;
     private DrawerNavigationItem selectedNavItem;
     private object currentSectionViewModel;
     private bool isDrawerOpen = true;
@@ -81,23 +83,39 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
         this.HooksPanel = new HooksPanelViewModel(this.dispatch);
 
         // Контурные иконки Swiss Geometric (Вариант 2) в координатной сетке 24×24.
+        this.Theme = new ThemeSettingsViewModel(this.SetThemeMode);
         this.NavigationItems =
         [
-            new DrawerNavigationItem(DrawerSection.Chat, "Чат", "Диалог с агентом", "M3,4 H21 V16 H8 L3,20 Z M7,9 H17 M7,12.5 H13"),
-            new DrawerNavigationItem(DrawerSection.Models, "Модели", "AI-модели и Thinking (Ctrl+P)", "M12,3 L21,7.5 L12,12 L3,7.5 Z M3,12 L12,16.5 L21,12 M3,16.5 L12,21 L21,16.5"),
-            new DrawerNavigationItem(DrawerSection.Sessions, "Сессии", "Детализация и история SQLite", "M3,4 H21 V20 H3 Z M3,9 H21 M9,9 V20 M13,13 H17 M13,16.5 H17"),
-            new DrawerNavigationItem(DrawerSection.Mcp, "MCP", "MCP-серверы и инструменты", "M8,7 V3 M16,7 V3 M5,7 H19 V12 A7,7 0 0,1 5,12 Z M12,19 V22"),
-            new DrawerNavigationItem(DrawerSection.Skills, "Скиллы", "Каталог навыков SKILL.md", "M13,2 L4,14 H11 L10,22 L20,10 H13 Z"),
-            new DrawerNavigationItem(DrawerSection.Voice, "Голос", "Локальный ASR (Alt+D)", "M9,6 A3,3 0 0,1 15,6 V10 A3,3 0 0,1 9,10 Z M6,10 V11 A6,6 0 0,0 18,11 V10 M12,17 V21 M8,21 H16"),
-            new DrawerNavigationItem(DrawerSection.Environment, "Среда", "Проект, MEMORY.md, IMemoryCache и хуки", "M4,7 H7 M11,7 H20 M9,5 A2,2 0 1,0 9,9 A2,2 0 1,0 9,5 M4,12 H13 M17,12 H20 M15,10 A2,2 0 1,0 15,14 A2,2 0 1,0 15,10 M4,17 H8 M12,17 H20 M10,15 A2,2 0 1,0 10,19 A2,2 0 1,0 10,15"),
+            new(DrawerSection.Environment, "Режим и промпт", "Поведение агента и инструкции для текущего проекта", "M3,6 H7 M11,6 H21 M7,4 V8 H11 V4 Z M3,12 H13 M17,12 H21 M13,10 V14 H17 V10 Z M3,18 H6 M10,18 H21 M6,16 V20 H10 V16 Z"),
+            new(DrawerSection.Models, "Модели", "Модель для чата и исполнителей", "M2,8 L12,3 L22,8 L12,13 Z M2,12 L12,17 L22,12 M2,16 L12,21 L22,16"),
+            new(DrawerSection.Memory, "Память", "Общие инструкции и память проекта в MEMORY.md", "M6,3 H20 V21 H6 A2,2 0 0 1 4,19 V5 A2,2 0 0 1 6,3 Z M4,19 A2,2 0 0 1 6,17 H20 M9,3 V17 M13,8 H16"),
+            new(DrawerSection.Cache, "Кэширование", "Данные в памяти текущего процесса", "M4,6 A8,3 0 1 0 20,6 A8,3 0 1 0 4,6 Z M4,6 V18 C4,22 20,22 20,18 V6 M4,12 C4,16 20,16 20,12"),
+            new(DrawerSection.Mcp, "MCP", "Подключения к серверам инструментов", "M8,8 V3 M16,8 V3 M4,8 H20 M6,8 V12 A6,6 0 0 0 18,12 V8 M12,18 V22"),
+            new(DrawerSection.Skills, "Скиллы", "Инструкции и навыки для задач проекта", "M14,2 L4,14 H11 L10,22 L20,10 H13 Z"),
+            new(DrawerSection.Sandbox, "Песочница", "Изолированное выполнение кода в Hyperlight", "M3,7 L12,2 L21,7 V17 L12,22 L3,17 Z M3,7 L12,12 L21,7 M12,12 V22 M7,5 L16,10"),
+            new(DrawerSection.Logs, "Хуки и логи", "События, ошибки и служебные пути", "M4,3 H20 V21 H4 Z M8,8 L11,11 L8,14 M13,15 H17"),
+            new(DrawerSection.Sessions, "Сессии", "История чатов и статистика использования", "M3,4 H21 V20 H3 Z M3,9 H21 M9,9 V20"),
+            new(DrawerSection.Voice, "Голос", "Диктовка и озвучка сообщений", "M9,6 A3,3 0 0,1 15,6 V10 A3,3 0 0,1 9,10 Z M6,10 V11 A6,6 0 0,0 18,11 V10 M12,17 V21 M8,21 H16"),
+            new(DrawerSection.Theme, "Тема", "Оформление Freehand · Swiss Editorial", "M21,12 A9,9 0 1 0 3,12 A9,9 0 1 0 21,12 Z M12,3 V21 M15,6 V18 M18,8 V16"),
         ];
-
-        this.selectedNavItem = this.NavigationItems[0];
+        this.selectedNavItem = this.chatPage;
         this.selectedNavItem.IsSelected = true;
         this.currentSectionViewModel = this.Chat;
 
         this.ToggleDrawerCommand = new RelayCommand(() => this.IsDrawerOpen = !this.IsDrawerOpen);
-        this.ToggleHooksPanelCommand = new RelayCommand(() => this.IsHooksPanelOpen = !this.IsHooksPanelOpen);
+        this.ToggleHooksPanelCommand = new RelayCommand(() =>
+        {
+            if (this.IsSettingsOpen)
+            {
+                this.SelectSection(DrawerSection.Logs);
+            }
+            else
+            {
+                this.IsHooksPanelOpen = !this.IsHooksPanelOpen;
+            }
+        });
+        this.ToggleSettingsCommand = new RelayCommand(() => this.SelectSection(
+            this.IsSettingsOpen ? DrawerSection.Chat : this.lastSetting));
         this.ToggleThemeCommand = new RelayCommand(this.CycleThemeMode);
         this.SetThemeModeCommand = new RelayCommand<ThemeMode>(this.SetThemeMode);
         this.SelectSectionCommand = new RelayCommand<DrawerNavigationItem>(this.SelectNavItem);
@@ -262,7 +280,7 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
     /// <summary>Пункты бокового Drawer Menu.</summary>
     public ObservableCollection<DrawerNavigationItem> NavigationItems { get; }
 
-    /// <summary>Дочерние сессии чата, отображаемые под пунктом «Чат» в Drawer Menu.</summary>
+    /// <summary>История сессий на боковой панели.</summary>
     public ObservableCollection<ChatSessionNavItem> ChatSessions { get; } = [];
 
     /// <summary>Архивные сессии чата (скрыты из активного списка, доступны для просмотра и восстановления).</summary>
@@ -311,7 +329,15 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
     }
 
     /// <summary>Заголовок активного раздела в верхней панели.</summary>
-    public string ActiveSectionTitle => this.selectedNavItem.Title;
+    public string ActiveSectionTitle => this.IsSettingsOpen ? "Настройки" : this.selectedNavItem.Title;
+
+    public bool IsSettingsOpen => this.selectedNavItem.Section != DrawerSection.Chat;
+
+    public bool IsHooksPanelVisible => this.IsHooksPanelOpen && !this.IsSettingsOpen;
+
+    public IRelayCommand ToggleSettingsCommand { get; }
+
+    public ThemeSettingsViewModel Theme { get; }
 
     /// <summary>Открыто ли боковое меню DrawerPage.</summary>
     public bool IsDrawerOpen
@@ -324,10 +350,16 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
     public bool IsHooksPanelOpen
     {
         get => this.isHooksPanelOpen;
-        set => this.SetProperty(ref this.isHooksPanelOpen, value);
+        set
+        {
+            if (this.SetProperty(ref this.isHooksPanelOpen, value))
+            {
+                this.OnPropertyChanged(nameof(this.IsHooksPanelVisible));
+            }
+        }
     }
 
-    /// <summary>Текущий режим темы Swiss Blue (Светлая, Тёмная или Как в системе).</summary>
+    /// <summary>Текущий режим темы Swiss Editorial (Светлая, Тёмная или Как в системе).</summary>
     public ThemeMode CurrentThemeMode
     {
         get => this.currentThemeMode;
@@ -341,7 +373,7 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
-    /// <summary>Включена ли тёмная палитра Swiss Blue.</summary>
+    /// <summary>Включена ли тёмная палитра Swiss Editorial.</summary>
     public bool IsDarkTheme => this.currentThemeMode == ThemeMode.Dark;
 
     /// <summary>Подпись кнопки переключения темы в Drawer.</summary>
@@ -511,7 +543,7 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
     /// <summary>Циклически переключить режим темы (Как в системе → Светлая → Тёмная).</summary>
     public IRelayCommand ToggleThemeCommand { get; }
 
-    /// <summary>Явно установить режим темы Swiss Blue.</summary>
+    /// <summary>Явно установить режим темы Swiss Editorial.</summary>
     public IRelayCommand<ThemeMode> SetThemeModeCommand { get; }
 
     /// <summary>Выбрать раздел Drawer Menu.</summary>
@@ -622,7 +654,7 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
     /// <summary>Переключает активный раздел Drawer Menu по типу.</summary>
     public void SelectSection(DrawerSection section)
     {
-        var item = this.NavigationItems.FirstOrDefault(i => i.Section == section);
+        var item = section == DrawerSection.Chat ? this.chatPage : this.NavigationItems.FirstOrDefault(i => i.Section == section);
         if (item is not null)
         {
             this.SelectNavItem(item);
@@ -699,10 +731,12 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
             await this.runtime.DisposeAsync();
         }
 
+        this.Theme.Load(nextRuntime.HomeDirectory);
         this.runtime = nextRuntime;
         this.Chat.AttachRuntime(nextRuntime);
         this.Models.AttachRuntime(nextRuntime);
         this.Sessions.AttachRuntime(nextRuntime);
+        this.Sessions.UpdateTheme(Application.Current?.ActualThemeVariant == ThemeVariant.Dark);
         this.Mcp.AttachRuntime(nextRuntime);
         this.Skills.AttachRuntime(nextRuntime);
         this.Voice.AttachRuntime(nextRuntime);
@@ -893,6 +927,8 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
             TrustProjectMcp = this.startupOptions.TrustProjectMcp,
             NoMemory = !request.MemoryEnabled,
             UseHarness = request.UseHarness,
+            WorkflowEnabled = request.WorkflowEnabled,
+            OverrideAgentSettings = true,
             UseHyperlight = request.UseHyperlight,
             HyperlightBackend = request.HyperlightBackend,
             HyperlightModule = request.HyperlightModulePath,
@@ -924,10 +960,18 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
             nav.IsSelected = ReferenceEquals(nav, item);
         }
 
-        this.Chat.SetChatVisible(item.Section == DrawerSection.Chat);
+        if (item.Section != DrawerSection.Chat)
+        {
+            this.lastSetting = item.Section;
+        }
+
+        this.chatPage.IsSelected = item.Section == DrawerSection.Chat;
+        this.Chat.SetChatVisible(this.chatPage.IsSelected);
         this.selectedNavItem = item;
         this.OnPropertyChanged(nameof(this.SelectedNavItem));
         this.OnPropertyChanged(nameof(this.ActiveSectionTitle));
+        this.OnPropertyChanged(nameof(this.IsSettingsOpen));
+        this.OnPropertyChanged(nameof(this.IsHooksPanelVisible));
 
         this.CurrentSectionViewModel = item.Section switch
         {
@@ -937,7 +981,9 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
             DrawerSection.Mcp => this.Mcp,
             DrawerSection.Skills => this.Skills,
             DrawerSection.Voice => this.Voice,
-            DrawerSection.Environment => this.Environment,
+            DrawerSection.Theme => this.Theme,
+            DrawerSection.Environment or DrawerSection.Memory or DrawerSection.Cache
+                or DrawerSection.Sandbox or DrawerSection.Logs => this.Environment,
             _ => this.Chat,
         };
 
@@ -952,10 +998,11 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
-    /// <summary>Применяет выбранный режим темы Swiss Blue.</summary>
+    /// <summary>Применяет выбранный режим темы Swiss Editorial.</summary>
     public void SetThemeMode(ThemeMode mode)
     {
         this.CurrentThemeMode = mode;
+        this.Theme.UpdateSelection(mode);
         SwissBlueThemeService.SetThemeMode(Application.Current, mode);
         this.Sessions.UpdateTheme(Application.Current?.ActualThemeVariant == ThemeVariant.Dark || mode == ThemeMode.Dark);
     }
@@ -1058,7 +1105,6 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
         this.RefreshChatSessions();
 
         // Обновляем бейджи в Drawer Menu.
-        this.SetNavBadge(DrawerSection.Chat, this.ChatSessions.Count > 0 ? this.ChatSessions.Count.ToString(CultureInfo.InvariantCulture) : null);
         this.SetNavBadge(DrawerSection.Mcp, this.runtime.Mcp.Statuses.Count > 0 ? $"{this.runtime.Mcp.ConnectedCount}/{this.runtime.Mcp.Statuses.Count}" : null);
         this.SetNavBadge(DrawerSection.Skills, this.runtime.Skills.Skills.Count > 0 ? this.runtime.Skills.Skills.Count.ToString(CultureInfo.InvariantCulture) : null);
         this.SetNavBadge(DrawerSection.Voice, this.Chat.IsRecordingVoice ? "REC" : null);
@@ -1066,45 +1112,52 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
 
     private void RefreshChatSessions()
     {
-        this.ChatSessions.Clear();
-        this.ArchivedChatSessions.Clear();
-        if (this.runtime is null)
-        {
-            this.OnPropertyChanged(nameof(this.HasChatSessions));
-            this.OnPropertyChanged(nameof(this.HasArchivedChatSessions));
-            this.OnPropertyChanged(nameof(this.ArchivedSessionsHeaderText));
-            this.ArchiveAllChatsCommand.NotifyCanExecuteChanged();
-            return;
-        }
-
-        var activeId = this.runtime.CurrentSessionName;
-        foreach (var record in this.runtime.ChatSessions.ListAll())
-        {
-            var isActive = string.Equals(record.SessionId, activeId, StringComparison.OrdinalIgnoreCase);
-            ChatSessionNavItem? navItem = null;
-            navItem = new ChatSessionNavItem(
-                record,
-                isActive,
-                showTokenDetailsCommand: new RelayCommand(() => this.ShowSessionTokenDetails(navItem)),
-                archiveCommand: new RelayCommand(() => _ = this.ArchiveChatSessionAsync(navItem)));
-            this.ChatSessions.Add(navItem);
-        }
-
-        foreach (var archived in this.runtime.ChatSessions.ListArchived())
-        {
-            ChatSessionNavItem? navItem = null;
-            navItem = new ChatSessionNavItem(
-                archived,
-                isActive: false,
-                showTokenDetailsCommand: new RelayCommand(() => this.ShowSessionTokenDetails(navItem)),
-                restoreCommand: new RelayCommand(() => _ = this.RestoreArchivedChatSessionAsync(navItem)));
-            this.ArchivedChatSessions.Add(navItem);
-        }
+        var records = this.runtime?.ChatSessions.ListAll(includeArchived: true) ?? [];
+        this.SyncChatSessions(this.ChatSessions, records.Where(r => !r.IsArchived), this.runtime?.CurrentSessionName);
+        this.SyncChatSessions(this.ArchivedChatSessions, records.Where(r => r.IsArchived), activeId: null);
 
         this.OnPropertyChanged(nameof(this.HasChatSessions));
         this.OnPropertyChanged(nameof(this.HasArchivedChatSessions));
         this.OnPropertyChanged(nameof(this.ArchivedSessionsHeaderText));
         this.ArchiveAllChatsCommand.NotifyCanExecuteChanged();
+    }
+
+    private void SyncChatSessions(
+        ObservableCollection<ChatSessionNavItem> items,
+        IEnumerable<ChatSessionRecord> records,
+        string? activeId)
+    {
+        // При переключении чата меняются только свойства строк. Сброс коллекции
+        // пересоздал бы кнопки и потерял позицию прокрутки и фокус.
+        var ids = records.Select(r => r.SessionId).ToHashSet(StringComparer.Ordinal);
+        for (var i = items.Count - 1; i >= 0; i--)
+        {
+            if (!ids.Contains(items[i].SessionId))
+            {
+                items.RemoveAt(i);
+            }
+        }
+
+        var index = 0;
+        foreach (var record in records)
+        {
+            var isActive = string.Equals(record.SessionId, activeId, StringComparison.OrdinalIgnoreCase);
+            if (index < items.Count && items[index].SessionId == record.SessionId)
+            {
+                items[index++].Refresh(record, isActive);
+                continue;
+            }
+
+            // Порядок уже существующих записей постоянен, так как created_at не меняется.
+            ChatSessionNavItem? navItem = null;
+            navItem = new ChatSessionNavItem(
+                record,
+                isActive,
+                showTokenDetailsCommand: new RelayCommand(() => this.ShowSessionTokenDetails(navItem)),
+                archiveCommand: record.IsArchived ? null : new RelayCommand(() => _ = this.ArchiveChatSessionAsync(navItem)),
+                restoreCommand: record.IsArchived ? new RelayCommand(() => _ = this.RestoreArchivedChatSessionAsync(navItem)) : null);
+            items.Insert(index++, navItem);
+        }
     }
 
     private void SetNavBadge(DrawerSection section, string? badge)

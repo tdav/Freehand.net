@@ -284,7 +284,7 @@ public sealed class WorkflowCard : ObservableObject
     public IAsyncRelayCommand SaveAnswerCommand { get; }
     public IRelayCommand CancelEditCommand { get; }
     public bool ShowAnswerEditor => this.SelectedAnswer is not null;
-    public bool ShowActions => !this.ShowComment && !this.ShowAnswerEditor;
+    public bool ShowActions => this.IsActive && !this.ShowComment && !this.ShowAnswerEditor;
     public IReadOnlyList<string> ReturnStages { get; } = [];
     public bool HasReturnStages => this.ReturnStages.Count > 0;
 
@@ -340,6 +340,7 @@ public sealed class WorkflowCard : ObservableObject
         {
             if (this.SetProperty(ref this.active, value))
             {
+                this.OnPropertyChanged(nameof(this.ShowActions));
                 foreach (var action in this.Actions)
                 {
                     action.Invoke.NotifyCanExecuteChanged();
@@ -378,7 +379,7 @@ public sealed class WorkflowCard : ObservableObject
 
     private Task ChooseAsync(string command)
     {
-        if (!this.IsActive || !this.ShowActions)
+        if (!this.ShowActions)
         {
             return Task.CompletedTask;
         }

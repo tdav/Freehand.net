@@ -522,7 +522,7 @@ public sealed class SkillsViewModel : ObservableObject, IDisposable
     {
         if (this.selectedSkill is null)
         {
-            this.SelectedSkillBody = "Выберите скилл слева для просмотра инструкций SKILL.md.";
+            this.SelectedSkillBody = "Выберите скилл для просмотра инструкций SKILL.md.";
             return;
         }
 

@@ -86,6 +86,5 @@ public static class Program
     /// <summary>Конфигуратор Avalonia (используется runtime и тестами).</summary>
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
         .UsePlatformDetect()
-        .WithInterFont()
         .LogToTrace();
 }

@@ -6,6 +6,7 @@ using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Freehand.Agents.Avalonia.Services;
+using Freehand.Agents.Avalonia.Models;
 using Freehand.Agents.Avalonia.ViewModels;
 using Freehand.Agents.Host;
 
@@ -45,12 +46,19 @@ public partial class MainWindow : Window
 
     private void OnWindowSizeChanged(object? sender, SizeChangedEventArgs e)
     {
-        var compact = e.NewSize.Width < 760;
+        var width = e.NewSize.Width;
+        var compact = width < 768;
         // На узком экране карточка и ввод должны оставаться читаемыми. Пользователь
         // по-прежнему может вручную открыть панель хуков кнопкой в заголовке.
         if (this.DataContext is MainWindowViewModel vm && e.NewSize.Width > 0)
         {
-            if (compact && (e.PreviousSize.Width >= 760 || e.PreviousSize.Width == 0))
+            if (e.PreviousSize.Width == 0 || (width >= 1200) != (e.PreviousSize.Width >= 1200)
+                || compact != (e.PreviousSize.Width < 768))
+            {
+                vm.IsDrawerOpen = width >= 1200;
+            }
+
+            if (compact && (e.PreviousSize.Width >= 768 || e.PreviousSize.Width == 0))
             {
                 this.restoreHooksAfterCompact = vm.IsHooksPanelOpen;
                 vm.IsHooksPanelOpen = false;
@@ -64,17 +72,23 @@ public partial class MainWindow : Window
 
         if (this.RootDrawer is not null)
         {
-            this.RootDrawer.DisplayMode = compact ? SplitViewDisplayMode.Overlay : SplitViewDisplayMode.CompactInline;
+            this.RootDrawer.DisplayMode = compact ? SplitViewDisplayMode.Overlay
+                : width < 1200 ? SplitViewDisplayMode.CompactOverlay : SplitViewDisplayMode.CompactInline;
+            this.SettingsNavigation.Width = width < 924 ? 224 : this.RootDrawer.OpenPaneLength;
+            this.SettingsHeading.Classes.Set("h1", width >= 924);
+            this.SettingsHeading.Classes.Set("h2", width < 924);
+            this.PickerKeycap.IsVisible = width >= 924;
+            this.ModelPickerButton.MaxWidth = width < 924 ? 168 : 300;
         }
 
         if (this.StatusKeycapsPanel is not null)
         {
-            this.StatusKeycapsPanel.IsVisible = e.NewSize.Width >= 980;
+            this.StatusKeycapsPanel.IsVisible = width >= 1200;
         }
 
         if (this.StatusExtrasPanel is not null)
         {
-            this.StatusExtrasPanel.IsVisible = e.NewSize.Width >= 760;
+            this.StatusExtrasPanel.IsVisible = width >= 924;
         }
     }
 
@@ -96,12 +110,26 @@ public partial class MainWindow : Window
         vm.AskMcpTrustHandler = this.AskMcpTrustAsync;
         vm.PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName == nameof(MainWindowViewModel.IsHooksPanelOpen))
+            if (args.PropertyName == nameof(MainWindowViewModel.SelectedNavItem))
             {
-                Dispatcher.UIThread.Post(() => this.UpdateHooksColumnWidth(vm.IsHooksPanelOpen));
+                if (this.RootDrawer.DisplayMode != SplitViewDisplayMode.CompactInline)
+                {
+                    vm.IsDrawerOpen = false;
+                }
+
+                // Разделы с общей моделью среды переиспользуют один и тот же ScrollViewer.
+                if (this.SectionContent.Presenter?.Child is EnvironmentView environment)
+                {
+                    environment.SettingsScroll.ScrollToHome();
+                }
+            }
+
+            if (args.PropertyName == nameof(MainWindowViewModel.IsHooksPanelVisible))
+            {
+                Dispatcher.UIThread.Post(() => this.UpdateHooksColumnWidth(vm.IsHooksPanelVisible));
             }
         };
-        this.UpdateHooksColumnWidth(vm.IsHooksPanelOpen);
+        this.UpdateHooksColumnWidth(vm.IsHooksPanelVisible);
 
         if (vm.Runtime is null)
         {
@@ -176,6 +204,27 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 return;
             }
+        }
+
+        if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.OemComma)
+        {
+            vm.ToggleSettingsCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Escape && this.RootDrawer.DisplayMode != SplitViewDisplayMode.CompactInline && vm.IsDrawerOpen)
+        {
+            vm.IsDrawerOpen = false;
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Escape && vm.IsSettingsOpen)
+        {
+            vm.SelectSection(DrawerSection.Chat);
+            e.Handled = true;
+            return;
         }
 
         // Ctrl+B — свернуть/развернуть Drawer Menu.

@@ -4,335 +4,283 @@
              xmlns:host="using:Freehand.Agents.Host"
              x:Class="Freehand.Agents.Avalonia.Views.SessionsView"
              x:DataType="vm:SessionsViewModel">
-  <Grid RowDefinitions="Auto,*,Auto" Margin="4" RowSpacing="4" Background="{DynamicResource Swiss.Workspace}">
-
-    <!-- Панель действий -->
-    <Border Grid.Row="0" Classes="pane" Padding="12,8">
-      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
-        <StackPanel Spacing="2">
-          <TextBlock Text="Детализация сессий и история SQLite" Classes="dialog-tab" />
-          <TextBlock Text="{Binding DatabasePath}" Classes="data" TextTrimming="CharacterEllipsis" />
+  <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{DynamicResource Swiss.Canvas}">
+    <StackPanel Margin="24" Spacing="16">
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <TextBlock Text="История сессий" Classes="h3" />
+          <WrapPanel ItemSpacing="8" LineSpacing="8">
+            <Button Content="Обновить" Command="{Binding RefreshCommand}" />
+            <Button Content="Индексировать все" Command="{Binding IndexAllCommand}" />
+            <Button Content="Архивировать все чаты" Command="{Binding ArchiveAllChatsCommand}" />
+            <Button Content="Открыть задачи проекта" Command="{Binding OpenTasksCommand}"
+                    IsVisible="{Binding WorkflowEnabled}" ToolTip.Tip="Выбрать задачу для продолжения в чате" />
+          </WrapPanel>
+          <SelectableTextBlock Text="{Binding DatabasePath}" TextWrapping="Wrap"
+                               FontSize="{DynamicResource Swiss.FontSize.Caption}"
+                               Foreground="{DynamicResource Swiss.InkMuted}" />
+          <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap"
+                     IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         </StackPanel>
-        <Button Grid.Column="1" Content="Обновить" Command="{Binding RefreshCommand}" VerticalAlignment="Center" />
-        <Button Grid.Column="2" Content="Индексировать все" Command="{Binding IndexAllCommand}" VerticalAlignment="Center" />
-        <Button Grid.Column="3" Content="Архивировать все чаты" Command="{Binding ArchiveAllChatsCommand}" VerticalAlignment="Center" />
-        <Button Grid.Column="4" Classes="primary" Content="Продолжить сессию" Command="{Binding ResumeSessionCommand}" VerticalAlignment="Center" />
-      </Grid>
-    </Border>
+      </Border>
 
-    <!-- Две панели с зазором pane-gap: 4 -->
-    <Grid Grid.Row="1" ColumnDefinitions="256,*" ColumnSpacing="4">
-      <Border Classes="pane">
-        <Grid RowDefinitions="Auto,Auto,*">
+      <Border Classes="pane" ClipToBounds="True">
+        <StackPanel>
           <Border Classes="raised-bar">
-            <TextBlock Text="Сессии" Classes="caption" VerticalAlignment="Center" />
+            <WrapPanel ItemSpacing="16" LineSpacing="8">
+              <TextBlock Text="Выбор сессии" Classes="h3" VerticalAlignment="Center" />
+              <Button Classes="primary" Content="Продолжить сессию" Command="{Binding ResumeSessionCommand}" />
+            </WrapPanel>
           </Border>
-          <Button Grid.Row="1" Content="Открыть задачи проекта" Command="{Binding OpenTasksCommand}"
-                  IsVisible="{Binding WorkflowEnabled}" Margin="6" HorizontalAlignment="Stretch"
-                  ToolTip.Tip="Перейти в чат и выбрать задачу для продолжения" />
-          <ListBox Grid.Row="2"
-                   ItemsSource="{Binding Sessions}"
-                   SelectedItem="{Binding SelectedSession, Mode=TwoWay}">
+          <ListBox ItemsSource="{Binding Sessions}" SelectedItem="{Binding SelectedSession, Mode=TwoWay}"
+                   MaxHeight="176" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:SessionListEntry">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <TextBlock Text="●" Foreground="{DynamicResource Swiss.Success}" IsVisible="{Binding IsCurrent}" VerticalAlignment="Center" />
-                  <TextBlock Text="{Binding Name}" Classes="code" VerticalAlignment="Center" />
-                </StackPanel>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <TextBlock Text="{Binding Name}" Classes="code" TextWrapping="Wrap" VerticalAlignment="Center" />
+                  <Border Grid.Column="1" IsVisible="{Binding IsCurrent}" VerticalAlignment="Center"
+                          CornerRadius="{DynamicResource Swiss.Radius.Full}" Background="{DynamicResource Swiss.Success100}"
+                          Padding="8,0">
+                    <TextBlock Text="Текущая" Classes="caption" Foreground="{DynamicResource Swiss.Success700}" />
+                  </Border>
+                </Grid>
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
-        </Grid>
+        </StackPanel>
       </Border>
 
-      <Border Grid.Column="1" Classes="pane">
-        <Grid RowDefinitions="Auto,*">
-          <Border Classes="raised-bar">
-            <TextBlock Text="{Binding ReportHeader}" Classes="caption" Foreground="{DynamicResource Swiss.Ink}" TextWrapping="Wrap" VerticalAlignment="Center" />
-          </Border>
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <TextBlock Text="{Binding ReportHeader}" Classes="label" TextWrapping="Wrap" />
+          <TabControl Padding="0,12,0,0" SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}">
+            <TabControl.ItemsPanel>
+              <ItemsPanelTemplate><WrapPanel ItemSpacing="4" LineSpacing="4" /></ItemsPanelTemplate>
+            </TabControl.ItemsPanel>
 
-          <TabControl Grid.Row="1"
-                      Padding="12,8"
-                      SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}">
-            <TabItem Header="Детализация токенов">
-              <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,8,0,0">
-                <StackPanel Spacing="14">
-                  <!-- Сводка до 1 токена -->
-                  <ItemsControl ItemsSource="{Binding SummaryMetrics}">
-                    <ItemsControl.ItemsPanel>
-                      <ItemsPanelTemplate>
-                        <WrapPanel Orientation="Horizontal" />
-                      </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="vm:MetricRow">
-                        <Border Classes="pill" Margin="0,0,8,8" Padding="10,6">
-                          <StackPanel Spacing="2">
-                            <TextBlock Text="{Binding Label}" Classes="data" />
-                            <TextBlock Text="{Binding Value}" Classes="caption" Foreground="{DynamicResource Swiss.Ink}" />
-                          </StackPanel>
-                        </Border>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-
-                  <!-- Круговые диаграммы (диаграммы пирога) -->
-                  <StackPanel Spacing="8">
-                    <TextBlock Text="Круговые диаграммы расхода токенов" Classes="caption" Foreground="{DynamicResource Swiss.Ink}" />
-
-                    <Border Classes="pill"
-                            Padding="12,8"
-                            IsVisible="{Binding !HasAnyPieChart}">
-                      <TextBlock Text="{Binding PieChartEmptyHint}" Classes="data" TextWrapping="Wrap" />
-                    </Border>
-
-                    <WrapPanel Orientation="Horizontal" IsVisible="{Binding HasAnyPieChart}">
-                      <Border Classes="card"
-                              Margin="0,0,12,12"
-                              Padding="10"
-                              IsVisible="{Binding HasTokenStructurePie}">
-                        <StackPanel Spacing="6">
-                          <TextBlock Text="Структура токенов (вход / кэш / выход)" Classes="caption" Foreground="{DynamicResource Swiss.Link}" />
-                          <Image x:Name="TokenStructurePieImage"
-                                 Source="{Binding TokenStructurePieBitmap}"
-                                 MaxWidth="420"
-                                 MaxHeight="300"
-                                 Stretch="Uniform"
-                                 RenderOptions.BitmapInterpolationMode="HighQuality" />
+            <TabItem Header="Токены">
+              <StackPanel Spacing="16">
+                <ItemsControl ItemsSource="{Binding SummaryMetrics}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel ItemSpacing="8" LineSpacing="8" /></ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:MetricRow">
+                      <Border Background="{DynamicResource Swiss.SurfaceSunken}" CornerRadius="{DynamicResource Swiss.Radius.Md}" Padding="12,8">
+                        <StackPanel Spacing="4">
+                          <TextBlock Text="{Binding Label}" Classes="caption" />
+                          <TextBlock Text="{Binding Value}" Classes="label" />
                         </StackPanel>
                       </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
 
-                      <Border Classes="card"
-                              Margin="0,0,12,12"
-                              Padding="10"
-                              IsVisible="{Binding HasBreakdownPie}">
-                        <StackPanel Spacing="6">
-                          <TextBlock Text="Распределение по скиллам, MCP и инструментам" Classes="caption" Foreground="{DynamicResource Swiss.Link}" />
-                          <Image x:Name="BreakdownPieImage"
-                                 Source="{Binding BreakdownPieBitmap}"
-                                 MaxWidth="460"
-                                 MaxHeight="300"
-                                 Stretch="Uniform"
-                                 RenderOptions.BitmapInterpolationMode="HighQuality" />
-                        </StackPanel>
-                      </Border>
-                    </WrapPanel>
+                <TextBlock Text="Расход токенов" Classes="h3" />
+                <TextBlock Text="{Binding PieChartEmptyHint}" TextWrapping="Wrap" Classes="caption"
+                           IsVisible="{Binding !HasAnyPieChart}" />
+                <StackPanel Spacing="16" IsVisible="{Binding HasAnyPieChart}">
+                  <StackPanel Spacing="8" IsVisible="{Binding HasTokenStructurePie}">
+                    <TextBlock Text="Структура токенов (вход, кэш, выход)" Classes="label" TextWrapping="Wrap" />
+                    <Image x:Name="TokenStructurePieImage" Source="{Binding TokenStructurePieBitmap}"
+                           MaxWidth="420" MaxHeight="300" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality" />
                   </StackPanel>
-
-                  <!-- Полная детализация до каждого скилла, MCP и инструмента -->
-                  <StackPanel Spacing="6">
-                    <TextBlock Text="Детализация по каждому скиллу, MCP и инструменту (до 1 токена)" Classes="caption" Foreground="{DynamicResource Swiss.Ink}" />
-                    <Border BorderBrush="{DynamicResource Swiss.Line}" BorderThickness="0,0,0,1" Padding="4,4" Background="{DynamicResource Swiss.SurfaceRaised}">
-                      <Grid ColumnDefinitions="82,*,120,56,96,96,104,92,56" ColumnSpacing="6">
-                        <TextBlock Text="Тип" Classes="data" FontWeight="SemiBold" />
-                        <TextBlock Grid.Column="1" Text="Скилл / MCP / Инструмент" Classes="data" FontWeight="SemiBold" />
-                        <TextBlock Grid.Column="2" Text="Сервер / Действие" Classes="data" FontWeight="SemiBold" />
-                        <TextBlock Grid.Column="3" Text="Выз." Classes="data" FontWeight="SemiBold" HorizontalAlignment="Right" />
-                        <TextBlock Grid.Column="4" Text="Вход" Classes="data" FontWeight="SemiBold" HorizontalAlignment="Right" />
-                        <TextBlock Grid.Column="5" Text="Выход" Classes="data" FontWeight="SemiBold" HorizontalAlignment="Right" />
-                        <TextBlock Grid.Column="6" Text="Всего" Classes="data" FontWeight="SemiBold" HorizontalAlignment="Right" />
-                        <TextBlock Grid.Column="7" Text="+Контекст" Classes="data" FontWeight="SemiBold" HorizontalAlignment="Right" />
-                        <TextBlock Grid.Column="8" Text="Доля" Classes="data" FontWeight="SemiBold" HorizontalAlignment="Right" />
-                      </Grid>
-                    </Border>
-                    <ItemsControl ItemsSource="{Binding TokenBreakdownRows}">
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:TokenBreakdownRow">
-                          <Border BorderBrush="{DynamicResource Swiss.Line}" BorderThickness="0,0,0,1" Padding="4,5">
-                            <Grid ColumnDefinitions="82,*,120,56,96,96,104,92,56" ColumnSpacing="6">
-                              <Border Classes="pill" Padding="5,1" HorizontalAlignment="Left" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding Category}" Classes="data" FontSize="11" />
-                              </Border>
-                              <TextBlock Grid.Column="1" Text="{Binding Name}" Classes="code" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                              <TextBlock Grid.Column="2" Text="{Binding ServerOrAction}" Classes="data" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                              <TextBlock Grid.Column="3" Text="{Binding Calls, StringFormat='{}{0:N0}'}" Classes="code" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                              <TextBlock Grid.Column="4" Text="{Binding InputTokens, StringFormat='{}{0:N0}'}" Classes="code" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                              <TextBlock Grid.Column="5" Text="{Binding OutputTokens, StringFormat='{}{0:N0}'}" Classes="code" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                              <TextBlock Grid.Column="6" Text="{Binding TotalTokens, StringFormat='{}{0:N0}'}" Classes="code" FontWeight="SemiBold" Foreground="{DynamicResource Swiss.Ink}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                              <TextBlock Grid.Column="7" Text="{Binding ContextAddedTokens, StringFormat='+{0:N0}'}" Classes="code" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                              <TextBlock Grid.Column="8" Text="{Binding SharePercentText}" Classes="data" Foreground="{DynamicResource Swiss.Link}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                            </Grid>
-                          </Border>
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                  </StackPanel>
-
-                  <!-- Ходы сессии -->
-                  <StackPanel Spacing="6">
-                    <TextBlock Text="Ходы сессии (до каждого токена)" Classes="caption" Foreground="{DynamicResource Swiss.Ink}" />
-                    <ItemsControl ItemsSource="{Binding Turns}">
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="host:TurnRow">
-                          <Border BorderBrush="{DynamicResource Swiss.Line}" BorderThickness="0,0,0,1" Padding="4,5">
-                            <Grid ColumnDefinitions="48,70,110,96,96,96,110,60" ColumnSpacing="4">
-                              <TextBlock Text="{Binding Turn, StringFormat='#{0}'}" Classes="code" />
-                              <TextBlock Grid.Column="1" Text="{Binding Time}" Classes="data" />
-                              <TextBlock Grid.Column="2" Text="{Binding ContextTokens, StringFormat='ctx {0:N0}'}" Classes="code" />
-                              <TextBlock Grid.Column="3" Text="{Binding InputDelta, StringFormat='+in {0:N0}'}" Classes="code" />
-                              <TextBlock Grid.Column="4" Text="{Binding CachedDelta, StringFormat='cache {0:N0}'}" Classes="code" />
-                              <TextBlock Grid.Column="5" Text="{Binding OutputDelta, StringFormat='+out {0:N0}'}" Classes="code" />
-                              <TextBlock Grid.Column="6" Text="{Binding InputTotal, StringFormat='Σin {0:N0}'}" Classes="data" />
-                              <TextBlock Grid.Column="7" Text="{Binding Minutes, StringFormat='{}{0:0.0}m'}" Classes="data" HorizontalAlignment="Right" />
-                            </Grid>
-                          </Border>
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                  <StackPanel Spacing="8" IsVisible="{Binding HasBreakdownPie}">
+                    <TextBlock Text="Распределение по скиллам, MCP и инструментам" Classes="label" TextWrapping="Wrap" />
+                    <Image x:Name="BreakdownPieImage" Source="{Binding BreakdownPieBitmap}"
+                           MaxWidth="460" MaxHeight="300" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality" />
                   </StackPanel>
                 </StackPanel>
-              </ScrollViewer>
+
+                <TextBlock Text="Скиллы, MCP и инструменты" Classes="h3" TextWrapping="Wrap" />
+                <ItemsControl ItemsSource="{Binding TokenBreakdownRows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:TokenBreakdownRow">
+                      <Border BorderBrush="{DynamicResource Swiss.Border}" BorderThickness="0,0,0,1" Padding="0,12">
+                        <StackPanel Spacing="4">
+                          <TextBlock Text="{Binding Category}" Classes="caption" Foreground="{DynamicResource Swiss.Primary700}" />
+                          <TextBlock Text="{Binding Name}" Classes="label" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding ServerOrAction}" Classes="caption" TextWrapping="Wrap" />
+                          <WrapPanel ItemSpacing="16" LineSpacing="4">
+                            <TextBlock Classes="caption" Text="{Binding Calls, StringFormat='Вызовов {0:N0}'}" />
+                            <TextBlock Classes="caption" Text="{Binding InputTokens, StringFormat='Вход {0:N0}'}" />
+                            <TextBlock Classes="caption" Text="{Binding OutputTokens, StringFormat='Выход {0:N0}'}" />
+                            <TextBlock Classes="caption" Text="{Binding TotalTokens, StringFormat='Всего {0:N0}'}" />
+                            <TextBlock Classes="caption" Text="{Binding ContextAddedTokens, StringFormat='Контекст +{0:N0}'}" />
+                            <TextBlock Classes="caption" Text="{Binding SharePercentText, StringFormat='Доля {0}'}" />
+                          </WrapPanel>
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="Ходы сессии" Classes="h3" />
+                <ItemsControl ItemsSource="{Binding Turns}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="host:TurnRow">
+                      <Border BorderBrush="{DynamicResource Swiss.Border}" BorderThickness="0,0,0,1" Padding="0,12">
+                        <StackPanel Spacing="4">
+                          <TextBlock Classes="label" TextWrapping="Wrap">
+                            <Run Text="{Binding Turn, StringFormat='Ход {0}'}" /><Run Text=" · " /><Run Text="{Binding Time}" />
+                          </TextBlock>
+                          <WrapPanel ItemSpacing="16" LineSpacing="4">
+                            <TextBlock Classes="caption" Text="{Binding ContextTokens, StringFormat='Контекст {0:N0}'}" />
+                            <TextBlock Classes="caption" Text="{Binding InputDelta, StringFormat='Вход +{0:N0}'}" />
+                            <TextBlock Classes="caption" Text="{Binding CachedDelta, StringFormat='Кэш {0:N0}'}" />
+                            <TextBlock Classes="caption" Text="{Binding OutputDelta, StringFormat='Выход +{0:N0}'}" />
+                            <TextBlock Classes="caption" Text="{Binding InputTotal, StringFormat='Вход всего {0:N0}'}" />
+                            <TextBlock Classes="caption" Text="{Binding Minutes, StringFormat='{}{0:0.0} мин'}" />
+                          </WrapPanel>
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
             </TabItem>
 
             <TabItem Header="Скиллы и MCP">
-              <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,8,0,0">
-                <StackPanel Spacing="12">
-                  <TextBlock Text="Инструменты (оболочка / встроенные / MCP)" Classes="caption" Foreground="{DynamicResource Swiss.Ink}" />
-                  <ItemsControl ItemsSource="{Binding Tools}">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="host:ToolRow">
-                        <Border BorderBrush="{DynamicResource Swiss.Line}" BorderThickness="0,0,0,1" Padding="4,5">
-                          <Grid ColumnDefinitions="170,100,110,80,104,104,104">
-                            <TextBlock Text="{Binding Tool}" Classes="code" />
-                            <TextBlock Grid.Column="1" Text="{Binding Kind}" Classes="data" />
-                            <TextBlock Grid.Column="2" Text="{Binding Server}" Classes="data" />
-                            <TextBlock Grid.Column="3" Text="{Binding Calls, StringFormat='выз: {0}'}" Classes="code" />
-                            <TextBlock Grid.Column="4" Text="{Binding TurnInputTokens, StringFormat='in {0:N0}'}" Classes="code" />
-                            <TextBlock Grid.Column="5" Text="{Binding TurnOutputTokens, StringFormat='out {0:N0}'}" Classes="code" />
-                            <TextBlock Grid.Column="6" Text="{Binding ContextAddedTokens, StringFormat='+ctx {0:N0}'}" Classes="code" />
-                          </Grid>
-                        </Border>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
+              <StackPanel Spacing="16">
+                <TextBlock Text="Инструменты" Classes="h3" />
+                <ItemsControl ItemsSource="{Binding Tools}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="host:ToolRow">
+                      <Border BorderBrush="{DynamicResource Swiss.Border}" BorderThickness="0,0,0,1" Padding="0,12">
+                        <StackPanel Spacing="4">
+                          <TextBlock Text="{Binding Tool}" Classes="label" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding Kind}" Classes="caption" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding Server}" Classes="caption" TextWrapping="Wrap" />
+                          <WrapPanel ItemSpacing="16" LineSpacing="4">
+                            <TextBlock Classes="caption" Text="{Binding Calls, StringFormat='Вызовов {0:N0}'}" />
+                            <TextBlock Classes="caption" Text="{Binding TurnInputTokens, StringFormat='Вход {0:N0}'}" />
+                            <TextBlock Classes="caption" Text="{Binding TurnOutputTokens, StringFormat='Выход {0:N0}'}" />
+                            <TextBlock Classes="caption" Text="{Binding ContextAddedTokens, StringFormat='Контекст +{0:N0}'}" />
+                          </WrapPanel>
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
 
-                  <TextBlock Text="Скиллы" Classes="caption" Foreground="{DynamicResource Swiss.Ink}" Margin="0,8,0,0" />
-                  <ItemsControl ItemsSource="{Binding Skills}">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="host:SkillRow">
-                        <Border BorderBrush="{DynamicResource Swiss.Line}" BorderThickness="0,0,0,1" Padding="4,5">
-                          <Grid ColumnDefinitions="180,120,80,104,104,104">
-                            <TextBlock Text="{Binding Skill}" Classes="code" />
-                            <TextBlock Grid.Column="1" Text="{Binding Action}" Classes="data" />
-                            <TextBlock Grid.Column="2" Text="{Binding Count, StringFormat='раз: {0}'}" Classes="code" />
-                            <TextBlock Grid.Column="3" Text="{Binding TurnInputTokens, StringFormat='in {0:N0}'}" Classes="code" />
-                            <TextBlock Grid.Column="4" Text="{Binding TurnOutputTokens, StringFormat='out {0:N0}'}" Classes="code" />
-                            <TextBlock Grid.Column="5" Text="{Binding ContextAddedTokens, StringFormat='+ctx {0:N0}'}" Classes="code" />
-                          </Grid>
-                        </Border>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                </StackPanel>
-              </ScrollViewer>
+                <TextBlock Text="Скиллы" Classes="h3" />
+                <ItemsControl ItemsSource="{Binding Skills}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="host:SkillRow">
+                      <Border BorderBrush="{DynamicResource Swiss.Border}" BorderThickness="0,0,0,1" Padding="0,12">
+                        <StackPanel Spacing="4">
+                          <TextBlock Text="{Binding Skill}" Classes="label" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding Action}" Classes="caption" TextWrapping="Wrap" />
+                          <WrapPanel ItemSpacing="16" LineSpacing="4">
+                            <TextBlock Classes="caption" Text="{Binding Count, StringFormat='Вызовов {0:N0}'}" />
+                            <TextBlock Classes="caption" Text="{Binding TurnInputTokens, StringFormat='Вход {0:N0}'}" />
+                            <TextBlock Classes="caption" Text="{Binding TurnOutputTokens, StringFormat='Выход {0:N0}'}" />
+                            <TextBlock Classes="caption" Text="{Binding ContextAddedTokens, StringFormat='Контекст +{0:N0}'}" />
+                          </WrapPanel>
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
             </TabItem>
 
             <TabItem Header="Команды и промпты">
-              <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,8,0,0">
-                <StackPanel Spacing="12">
-                  <TextBlock Text="Промпты пользователя" Classes="caption" Foreground="{DynamicResource Swiss.Ink}" />
-                  <ItemsControl ItemsSource="{Binding Prompts}">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="x:String">
-                        <Border Classes="pill" Margin="0,0,0,6" Padding="8,6">
-                          <SelectableTextBlock Text="{Binding}" TextWrapping="Wrap" />
-                        </Border>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
+              <StackPanel Spacing="16">
+                <TextBlock Text="Промпты пользователя" Classes="label" TextWrapping="Wrap" />
+                <ItemsControl ItemsSource="{Binding Prompts}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <Border Background="{DynamicResource Swiss.SurfaceSunken}" CornerRadius="{DynamicResource Swiss.Radius.Md}" Margin="0,0,0,8" Padding="12">
+                        <SelectableTextBlock Text="{Binding}" TextWrapping="Wrap" />
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
 
-                  <TextBlock Text="Команды оболочки" Classes="caption" Foreground="{DynamicResource Swiss.Ink}" />
-                  <ItemsControl ItemsSource="{Binding Commands}">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="host:CommandCallRow">
-                        <Border BorderBrush="{DynamicResource Swiss.Line}" BorderThickness="0,0,0,1" Padding="4,6">
-                          <StackPanel Spacing="2">
-                            <TextBlock Text="{Binding Command}" Classes="code" Foreground="{DynamicResource Swiss.Warning}" TextWrapping="Wrap" />
-                            <TextBlock Classes="data">
-                              <Run Text="{Binding Time}" />
-                              <Run Text=" · ход " />
-                              <Run Text="{Binding Turn}" />
-                              <Run Text=" · exit " />
-                              <Run Text="{Binding ExitCode}" />
-                              <Run Text=" · in " />
-                              <Run Text="{Binding TurnInputTokens, StringFormat='{}{0:N0}'}" />
-                              <Run Text=" · out " />
-                              <Run Text="{Binding TurnOutputTokens, StringFormat='{}{0:N0}'}" />
-                            </TextBlock>
-                          </StackPanel>
-                        </Border>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
+                <TextBlock Text="Команды оболочки" Classes="label" TextWrapping="Wrap" />
+                <ItemsControl ItemsSource="{Binding Commands}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="host:CommandCallRow">
+                      <Border BorderBrush="{DynamicResource Swiss.Line}" BorderThickness="0,0,0,1" Padding="0,12">
+                        <StackPanel Spacing="4">
+                          <TextBlock Text="{Binding Command}" Classes="code" Foreground="{DynamicResource Swiss.Warning}" TextWrapping="Wrap" />
+                          <TextBlock Classes="caption" TextWrapping="Wrap">
+                            <Run Text="{Binding Time}" />
+                            <Run Text=" · ход " />
+                            <Run Text="{Binding Turn}" />
+                            <Run Text=" · exit " />
+                            <Run Text="{Binding ExitCode}" />
+                            <Run Text=" · in " />
+                            <Run Text="{Binding TurnInputTokens, StringFormat='{}{0:N0}'}" />
+                            <Run Text=" · out " />
+                            <Run Text="{Binding TurnOutputTokens, StringFormat='{}{0:N0}'}" />
+                          </TextBlock>
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
 
-                  <TextBlock Text="Вызовы инструментов, скиллов и MCP (каждый вызов)" Classes="caption" Foreground="{DynamicResource Swiss.Ink}" />
-                  <ItemsControl ItemsSource="{Binding ToolCalls}">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="host:ToolCallRow">
-                        <Border BorderBrush="{DynamicResource Swiss.Line}" BorderThickness="0,0,0,1" Padding="4,6">
-                          <StackPanel Spacing="2">
-                            <TextBlock Classes="code" Foreground="{DynamicResource Swiss.Code}">
-                              <Run Text="{Binding Tool}" />
-                              <Run Text=" [" />
-                              <Run Text="{Binding Server}" />
-                              <Run Text="] — " />
-                              <Run Text="{Binding Status}" />
-                              <Run Text=" · in " />
-                              <Run Text="{Binding TurnInputTokens, StringFormat='{}{0:N0}'}" />
-                              <Run Text=" · out " />
-                              <Run Text="{Binding TurnOutputTokens, StringFormat='{}{0:N0}'}" />
-                              <Run Text=" · +ctx " />
-                              <Run Text="{Binding ContextAddedTokens, StringFormat='{}{0:N0}'}" />
-                            </TextBlock>
-                            <TextBlock Text="{Binding Arguments}" Classes="data" TextWrapping="Wrap" />
-                          </StackPanel>
-                        </Border>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                </StackPanel>
-              </ScrollViewer>
+                <TextBlock Text="Вызовы инструментов, скиллов и MCP (каждый вызов)" Classes="label" TextWrapping="Wrap" />
+                <ItemsControl ItemsSource="{Binding ToolCalls}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="host:ToolCallRow">
+                      <Border BorderBrush="{DynamicResource Swiss.Line}" BorderThickness="0,0,0,1" Padding="0,12">
+                        <StackPanel Spacing="4">
+                          <TextBlock Classes="code" TextWrapping="Wrap" Foreground="{DynamicResource Swiss.Code}">
+                            <Run Text="{Binding Tool}" />
+                            <Run Text=" [" />
+                            <Run Text="{Binding Server}" />
+                            <Run Text="] — " />
+                            <Run Text="{Binding Status}" />
+                            <Run Text=" · in " />
+                            <Run Text="{Binding TurnInputTokens, StringFormat='{}{0:N0}'}" />
+                            <Run Text=" · out " />
+                            <Run Text="{Binding TurnOutputTokens, StringFormat='{}{0:N0}'}" />
+                            <Run Text=" · +ctx " />
+                            <Run Text="{Binding ContextAddedTokens, StringFormat='{}{0:N0}'}" />
+                          </TextBlock>
+                          <TextBlock Text="{Binding Arguments}" Classes="data" TextWrapping="Wrap" />
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
             </TabItem>
 
             <TabItem Header="История за период">
-              <Grid RowDefinitions="Auto,*" RowSpacing="8" Margin="0,8,0,0">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <TextBox Width="140" PlaceholderText="С (ГГГГ-ММ-ДД)" Text="{Binding FromDateText, Mode=TwoWay}" />
-                  <TextBox Width="140" PlaceholderText="По (ГГГГ-ММ-ДД)" Text="{Binding ToDateText, Mode=TwoWay}" />
-                  <Button Classes="primary" Content="Показать историю" Command="{Binding LoadHistoryCommand}" />
-                </StackPanel>
-
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                  <ItemsControl ItemsSource="{Binding HistorySessions}">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="host:HistoryRow">
-                        <Border BorderBrush="{DynamicResource Swiss.Line}" BorderThickness="0,0,0,1" Padding="4,6">
-                          <Grid ColumnDefinitions="170,130,150,60,90,90,70">
-                            <TextBlock Text="{Binding Name}" Classes="code" />
-                            <TextBlock Grid.Column="1" Text="{Binding Started}" Classes="data" />
-                            <TextBlock Grid.Column="2" Text="{Binding Model}" Classes="data" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Grid.Column="3" Text="{Binding Turns, StringFormat='х:{0}'}" Classes="code" />
-                            <TextBlock Grid.Column="4" Text="{Binding InputTokens, StringFormat='in {0:N0}'}" Classes="code" />
-                            <TextBlock Grid.Column="5" Text="{Binding OutputTokens, StringFormat='out {0:N0}'}" Classes="code" />
-                            <TextBlock Grid.Column="6" Text="{Binding McpCalls, StringFormat='mcp:{0}'}" Classes="data" />
-                          </Grid>
-                        </Border>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                </ScrollViewer>
-              </Grid>
+              <StackPanel Spacing="12">
+                <WrapPanel ItemSpacing="8" LineSpacing="8">
+                  <TextBox Width="168" PlaceholderText="С (ГГГГ-ММ-ДД)" Text="{Binding FromDateText, Mode=TwoWay}" />
+                  <TextBox Width="168" PlaceholderText="По (ГГГГ-ММ-ДД)" Text="{Binding ToDateText, Mode=TwoWay}" />
+                  <Button Content="Показать историю" Command="{Binding LoadHistoryCommand}" />
+                </WrapPanel>
+                <ItemsControl ItemsSource="{Binding HistorySessions}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="host:HistoryRow">
+                      <Border BorderBrush="{DynamicResource Swiss.Border}" BorderThickness="0,0,0,1" Padding="0,12">
+                        <StackPanel Spacing="4">
+                          <TextBlock Text="{Binding Name}" Classes="label" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding Started}" Classes="caption" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding Model}" Classes="caption" TextWrapping="Wrap" />
+                          <WrapPanel ItemSpacing="16" LineSpacing="4">
+                            <TextBlock Classes="caption" Text="{Binding Turns, StringFormat='Ходов {0:N0}'}" />
+                            <TextBlock Classes="caption" Text="{Binding InputTokens, StringFormat='Вход {0:N0}'}" />
+                            <TextBlock Classes="caption" Text="{Binding OutputTokens, StringFormat='Выход {0:N0}'}" />
+                            <TextBlock Classes="caption" Text="{Binding McpCalls, StringFormat='Вызовов MCP {0:N0}'}" />
+                          </WrapPanel>
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
             </TabItem>
           </TabControl>
-        </Grid>
+        </StackPanel>
       </Border>
-    </Grid>
-
-    <Border Grid.Row="2"
-            Classes="pane"
-            Padding="12,6"
-            IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-      <TextBlock Text="{Binding StatusMessage}" Classes="data" Foreground="{DynamicResource Swiss.Ink}" />
-    </Border>
-  </Grid>
+    </StackPanel>
+  </ScrollViewer>
 </UserControl>

@@ -120,6 +120,13 @@ public static class SessionDetails
     private static readonly Regex ExitResult = new(@"^\s*\[exit (-?\d+),\s*([\d.]+)s\]", RegexOptions.Compiled);
     private static readonly Regex ToolResult = new(@"^\s*\[([^,\]]+),\s*([\d.]+)s\]", RegexOptions.Compiled);
 
+    /// <summary>Дата создания из имени каталога Freehand. Для произвольных имён дату не угадываем.</summary>
+    public static DateTime? GetSessionStart(string name) =>
+        SessionName.IsMatch(name) &&
+        DateTime.TryParseExact(name.AsSpan(0, 15), "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var started)
+            ? started
+            : null;
+
     /// <summary>Все сессии каталога по возрасту; для каждой — имя следующей сессии (граница окна журнала).</summary>
     public static List<(string Directory, string? NextName)> ListSessions(string sessionsRoot)
     {
@@ -131,7 +138,7 @@ public static class SessionDetails
 
         var names = System.IO.Directory.GetDirectories(sessionsRoot)
             .Select(Path.GetFileName)
-            .Where(n => n is not null && SessionName.IsMatch(n))
+            .Where(n => n is not null && GetSessionStart(n).HasValue)
             .Select(n => n!)
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();

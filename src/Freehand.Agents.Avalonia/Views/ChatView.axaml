@@ -9,15 +9,11 @@
 
   <UserControl.Resources>
     <DataTemplate x:Key="MessageSpeech" x:DataType="models:ChatMessageItem">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"
-            IsVisible="{Binding $parent[UserControl].((vm:ChatViewModel)DataContext).HasSpeechOutput}">
-        <Button Grid.Column="1" x:Name="SpeechButton" Content="{Binding SpeechLabel}" Padding="10,4" MinHeight="28"
-                AutomationProperties.Name="{Binding SpeechLabel}"
-                Command="{Binding $parent[UserControl].((vm:ChatViewModel)DataContext).ToggleSpeechCommand}"
-                CommandParameter="{Binding}" />
-        <TextBlock Text="{Binding SpeechError}" TextWrapping="Wrap" VerticalAlignment="Center"
-                   Foreground="{DynamicResource Swiss.Danger}" />
-      </Grid>
+      <Button x:Name="SpeechButton" Content="{Binding SpeechLabel}" Padding="10,4" MinHeight="28"
+              AutomationProperties.Name="{Binding SpeechLabel}"
+              IsVisible="{Binding $parent[UserControl].((vm:ChatViewModel)DataContext).HasSpeechOutput}"
+              Command="{Binding $parent[UserControl].((vm:ChatViewModel)DataContext).ToggleSpeechCommand}"
+              CommandParameter="{Binding}" />
     </DataTemplate>
   </UserControl.Resources>
 
@@ -77,8 +73,11 @@
                       <TextBlock Grid.Column="1" Text="{Binding Timestamp}" Classes="data" />
                     </Grid>
                     <controls:MarkdownMessageView Markdown="{Binding AssistantMarkdown}" />
-                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MessageSpeech}"
-                                    HorizontalContentAlignment="Stretch" IsVisible="{Binding HasSpeech}" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding HasSpeech}">
+                      <TextBlock Text="{Binding SpeechError}" TextWrapping="Wrap" VerticalAlignment="Center"
+                                 Foreground="{DynamicResource Swiss.Danger}" />
+                      <ContentControl Grid.Column="1" Content="{Binding}" ContentTemplate="{StaticResource MessageSpeech}" />
+                    </Grid>
                   </StackPanel>
                 </Border>
 
@@ -192,7 +191,7 @@
                 </Border>
 
                 <!-- Вопрос или решение по показанной версии. Разрешения инструментов отделены от приёмки. -->
-                <Border IsVisible="{Binding IsWorkflow}" Background="{DynamicResource Swiss.Surface}"
+                <Border x:Name="WorkflowMessageCard" IsVisible="{Binding IsWorkflow}" Background="{DynamicResource Swiss.Surface}"
                         BorderBrush="{DynamicResource Swiss.Focus}" BorderThickness="3,1,1,1"
                         CornerRadius="{DynamicResource Swiss.Radius.RadiusControl}" Padding="12,10">
                   <StackPanel Spacing="8">
@@ -212,21 +211,6 @@
                                                    Foreground="{DynamicResource Swiss.Ink}" />
                             </ScrollViewer>
                             <StackPanel IsVisible="{Binding IsActive}" Spacing="6">
-                              <ItemsControl ItemsSource="{Binding Actions}" IsVisible="{Binding ShowActions}">
-                                <ItemsControl.ItemsPanel>
-                                  <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                  <DataTemplate x:DataType="models:WorkflowAction">
-                                    <Button Margin="0,0,6,6" Padding="10,5"
-                                            Classes.primary="{Binding IsPrimary}" Classes.danger="{Binding IsDanger}"
-                                            Command="{Binding Invoke}" ToolTip.Tip="{Binding Hint}" Click="OnWorkflowAction"
-                                            AutomationProperties.Name="{Binding Label}">
-                                      <TextBlock Text="{Binding Label}" MaxWidth="230" TextWrapping="Wrap" />
-                                    </Button>
-                                  </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                              </ItemsControl>
                               <StackPanel Spacing="6" IsVisible="{Binding ShowAnswerEditor}">
                                 <TextBlock Text="Какой ответ исправить?" />
                                 <ComboBox ItemsSource="{Binding Snapshot.EditableAnswers}" HorizontalAlignment="Stretch"
@@ -266,8 +250,27 @@
                         </DataTemplate>
                       </ContentControl.ContentTemplate>
                     </ContentControl>
-                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MessageSpeech}"
-                                    HorizontalContentAlignment="Stretch" IsVisible="{Binding HasSpeech}" />
+                    <TextBlock Text="{Binding SpeechError}" TextWrapping="Wrap" Foreground="{DynamicResource Swiss.Danger}"
+                               IsVisible="{Binding SpeechError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <ItemsControl ItemsSource="{Binding Workflow.Actions}" IsVisible="{Binding Workflow.ShowActions}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="models:WorkflowAction">
+                            <Button Padding="10,5"
+                                    Classes.primary="{Binding IsPrimary}" Classes.danger="{Binding IsDanger}"
+                                    Command="{Binding Invoke}" ToolTip.Tip="{Binding Hint}" Click="OnWorkflowAction"
+                                    AutomationProperties.Name="{Binding Label}">
+                              <TextBlock Text="{Binding Label}" MaxWidth="230" TextWrapping="Wrap" />
+                            </Button>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <ContentControl Grid.Column="1" Content="{Binding}" ContentTemplate="{StaticResource MessageSpeech}"
+                                      VerticalAlignment="Bottom" IsVisible="{Binding HasSpeech}" />
+                    </Grid>
                   </StackPanel>
                 </Border>
 
@@ -359,7 +362,7 @@
             BorderThickness="1"
             Margin="4"
             Padding="12,8">
-      <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
         <Button Grid.Column="0"
                 x:Name="VoiceToggleButton"
                 Classes="voice-mic"
@@ -409,9 +412,6 @@
                 Command="{Binding SendCommand}"
                 IsVisible="{Binding !IsBusy}"
                 VerticalAlignment="Bottom" />
-        <CheckBox x:Name="AutoSpeakQuestionsBox" Grid.Row="1" Grid.ColumnSpan="4"
-                  Content="Озвучивать новые вопросы" Margin="0,4,0,0"
-                  IsChecked="{Binding AutoSpeakQuestions, Mode=TwoWay}" IsVisible="{Binding ShowAutoSpeechSetting}" />
       </Grid>
     </Border>
   </Grid>

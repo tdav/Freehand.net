@@ -123,6 +123,8 @@ public sealed partial class WorkflowCoordinator
         var budget = Math.Min((model.ContextLimit ?? 8192) - (model.OutputLimit ?? 2048), model.PrefillLimit ?? int.MaxValue);
         var excerpt = Math.Clamp(budget / 8, 180, 4200);
         var context = new StringBuilder();
+        if (!string.IsNullOrWhiteSpace(run.ProjectPrompt))
+            context.AppendLine("Инструкции пользователя для проекта:").AppendLine(run.ProjectPrompt);
         context.AppendLine("Задача: " + (run.Request.Length <= excerpt ? run.Request :
             run.Request[..excerpt] + $"\nПрочитай продолжение через read_document(0,{excerpt})."));
         foreach (var (number, document) in run.Documents.OrderBy(d => d.Key))

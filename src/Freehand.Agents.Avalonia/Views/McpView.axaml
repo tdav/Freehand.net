@@ -3,264 +3,203 @@
              xmlns:vm="using:Freehand.Agents.Avalonia.ViewModels"
              x:Class="Freehand.Agents.Avalonia.Views.McpView"
              x:DataType="vm:McpViewModel">
-  <Grid Background="{DynamicResource Swiss.Workspace}">
-    <Grid RowDefinitions="Auto,*,Auto" Margin="4" RowSpacing="4">
-      <Border Grid.Row="0" Classes="pane" Padding="12,8">
-        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
-          <StackPanel Spacing="2">
-            <TextBlock Text="MCP-серверы и встроенные провайдеры" Classes="dialog-tab" />
-            <TextBlock Text="{Binding SummaryText}" Classes="data" TextWrapping="Wrap" />
+  <Grid Background="{DynamicResource Swiss.Canvas}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" IsEnabled="{Binding !IsEditorOpen}">
+      <StackPanel Margin="24" Spacing="16">
+        <Border Classes="card">
+          <StackPanel Spacing="16">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Серверы и встроенные провайдеры" Classes="h3" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding SummaryText}" Foreground="{DynamicResource Swiss.InkMuted}" TextWrapping="Wrap" />
+            </StackPanel>
+            <WrapPanel ItemSpacing="8" LineSpacing="8">
+              <Button Classes="primary" Content="+ Добавить MCP" Command="{Binding OpenAddEditorCommand}" />
+              <Button Content="Импорт JSON" Command="{Binding OpenJsonImportCommand}" />
+              <Button Content="Обновить" Command="{Binding RefreshCommand}" />
+              <Button Content="Переподключить" Command="{Binding ReloadCommand}" />
+            </WrapPanel>
+            <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap"
+                       IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           </StackPanel>
-          <Button Grid.Column="1"
-                  Classes="primary"
-                  Content="+ Добавить MCP"
-                  Command="{Binding OpenAddEditorCommand}"
-                  VerticalAlignment="Center" />
-          <Button Grid.Column="2"
-                  Content="Импорт JSON"
-                  Command="{Binding OpenJsonImportCommand}"
-                  VerticalAlignment="Center" />
-          <Button Grid.Column="3"
-                  Content="Обновить"
-                  Command="{Binding RefreshCommand}"
-                  VerticalAlignment="Center" />
-          <Button Grid.Column="4"
-                  Content="Переподключить"
-                  Command="{Binding ReloadCommand}"
-                  VerticalAlignment="Center" />
-        </Grid>
-      </Border>
+        </Border>
 
-      <Border Grid.Row="1" Classes="pane">
+        <ItemsControl ItemsSource="{Binding Servers}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><StackPanel Spacing="16" /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:McpServerViewItem">
+              <Border Classes="card">
+                <StackPanel Spacing="12">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                    <Ellipse Width="8" Height="8" Fill="{DynamicResource Swiss.Success}" IsVisible="{Binding Connected}" />
+                    <Ellipse Width="8" Height="8" Fill="{DynamicResource Swiss.Danger}" IsVisible="{Binding !Connected}" />
+                    <TextBlock Grid.Column="1" Text="{Binding Name}" Classes="h3" TextWrapping="Wrap" />
+                  </Grid>
+                  <WrapPanel ItemSpacing="8" LineSpacing="8">
+                    <Border Classes="pill"><TextBlock Text="{Binding SourceBadge}" Classes="caption" /></Border>
+                    <Border Classes="keycap"><TextBlock Text="{Binding Transport}" VerticalAlignment="Center" /></Border>
+                    <Border Classes="pill"><TextBlock Text="{Binding StatusBadge}" Classes="caption" /></Border>
+                  </WrapPanel>
+
+                  <SelectableTextBlock Text="{Binding EndpointPreview}" Classes="code" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource Swiss.Link}"
+                                       IsVisible="{Binding EndpointPreview, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  <TextBlock Text="{Binding Error}" Foreground="{DynamicResource Swiss.Danger}" TextWrapping="Wrap"
+                             IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  <SelectableTextBlock Text="{Binding ToolsPreview}" Classes="code" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource Swiss.InkMuted}" />
+                  <WrapPanel ItemSpacing="8" LineSpacing="8" IsVisible="{Binding IsEditable}">
+                    <Button Classes="compact" Content="{Binding ToggleLabel}"
+                            Command="{Binding $parent[UserControl].((vm:McpViewModel)DataContext).ToggleServerEnabledCommand}"
+                            CommandParameter="{Binding}" />
+                    <Button Classes="compact" Content="Изменить"
+                            Command="{Binding $parent[UserControl].((vm:McpViewModel)DataContext).EditServerCommand}"
+                            CommandParameter="{Binding}" />
+                    <Button Classes="compact danger" Content="Удалить"
+                            Command="{Binding $parent[UserControl].((vm:McpViewModel)DataContext).DeleteServerCommand}"
+                            CommandParameter="{Binding}" />
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+
+    <Border Background="{DynamicResource Swiss.Scrim}" IsVisible="{Binding IsEditorOpen}">
+      <Border Classes="popup-surface" MaxWidth="620" MaxHeight="704" Margin="16" Padding="0"
+              HorizontalAlignment="Stretch" VerticalAlignment="Center">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
-          <ItemsControl ItemsSource="{Binding Servers}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:McpServerViewItem">
-                <Border BorderBrush="{DynamicResource Swiss.Line}" BorderThickness="0,0,0,1" Padding="12,10">
-                  <StackPanel Spacing="6">
-                    <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
-                      <TextBlock Text="●" Foreground="{DynamicResource Swiss.Success}" IsVisible="{Binding Connected}" VerticalAlignment="Center" />
-                      <TextBlock Text="○" Foreground="{DynamicResource Swiss.Danger}" IsVisible="{Binding !Connected}" VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="1" Text="{Binding Name}" Classes="item" FontWeight="SemiBold" VerticalAlignment="Center" />
-                      <Border Grid.Column="2" Classes="pill" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding SourceBadge}" Classes="data" />
-                      </Border>
-                      <Border Grid.Column="3" Classes="keycap" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Transport}" />
-                      </Border>
-                      <Border Grid.Column="4" Classes="pill" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding StatusBadge}" Classes="data" />
-                      </Border>
-                      <StackPanel Grid.Column="5"
-                                  Orientation="Horizontal"
-                                  Spacing="6"
-                                  IsVisible="{Binding IsEditable}"
-                                  VerticalAlignment="Center">
-                        <Button MinHeight="26"
-                                Padding="8,2"
-                                Content="{Binding ToggleLabel}"
-                                Command="{Binding $parent[UserControl].((vm:McpViewModel)DataContext).ToggleServerEnabledCommand}"
-                                CommandParameter="{Binding}" />
-                        <Button MinHeight="26"
-                                Padding="8,2"
-                                Content="Изменить"
-                                Command="{Binding $parent[UserControl].((vm:McpViewModel)DataContext).EditServerCommand}"
-                                CommandParameter="{Binding}" />
-                        <Button MinHeight="26"
-                                Padding="8,2"
-                                Classes="danger"
-                                Content="Удалить"
-                                Command="{Binding $parent[UserControl].((vm:McpViewModel)DataContext).DeleteServerCommand}"
-                                CommandParameter="{Binding}" />
-                      </StackPanel>
-                    </Grid>
+          <StackPanel Margin="24" Spacing="16">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Text="{Binding EditorTitle}" Classes="h3" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Classes="icon" Content="×" AutomationProperties.Name="Закрыть редактор"
+                      Command="{Binding CancelEditorCommand}" />
+            </Grid>
+            <WrapPanel ItemSpacing="8" LineSpacing="8" IsVisible="{Binding !IsEditingExisting}">
+              <Button Content="Форма" Command="{Binding SetEditorModeCommand}" CommandParameter="form"
+                      Classes.primary="{Binding IsFormMode}" />
+              <Button Content="Импорт JSON" Command="{Binding SetEditorModeCommand}" CommandParameter="json"
+                      Classes.primary="{Binding IsJsonImportMode}" />
+            </WrapPanel>
 
-                    <SelectableTextBlock Text="{Binding EndpointPreview}"
-                                         Classes="code"
-                                         Foreground="{DynamicResource Swiss.Link}"
-                                         TextWrapping="Wrap"
-                                         IsVisible="{Binding EndpointPreview, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <!-- Область хранения (общая для обоих режимов) -->
+            <StackPanel Spacing="4">
+              <TextBlock Text="Куда сохранить" Classes="label" TextWrapping="Wrap" />
+              <ComboBox SelectedIndex="{Binding EditorScopeIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                <ComboBoxItem Content="Все проекты (~/.freehand/mcp.json)" />
+                <ComboBoxItem Content="Текущий проект (.mcp.json)" />
+              </ComboBox>
+            </StackPanel>
 
-                    <TextBlock Text="{Binding Error}"
-                               Foreground="{DynamicResource Swiss.Danger}"
-                               TextWrapping="Wrap"
-                               IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-
-                    <SelectableTextBlock Text="{Binding ToolsPreview}"
-                                         Classes="code"
-                                         Foreground="{DynamicResource Swiss.InkMuted}"
-                                         TextWrapping="Wrap" />
-                  </StackPanel>
-                </Border>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </ScrollViewer>
-      </Border>
-
-      <Border Grid.Row="2"
-              Classes="pane"
-              Padding="12,6"
-              IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-        <TextBlock Text="{Binding StatusMessage}" Classes="data" Foreground="{DynamicResource Swiss.Ink}" />
-      </Border>
-    </Grid>
-
-    <!-- Оверлей добавления / редактирования / импорта кастомного MCP-сервера -->
-    <Border Background="#55000000"
-            IsVisible="{Binding IsEditorOpen}">
-      <Border Classes="popup-surface"
-              Width="620"
-              MaxHeight="620"
-              HorizontalAlignment="Center"
-              VerticalAlignment="Center">
-        <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="10">
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <TextBlock Text="{Binding EditorTitle}" Classes="dialog-tab" VerticalAlignment="Center" />
-            <Button Grid.Column="1" Classes="flat" Content="✕" Command="{Binding CancelEditorCommand}" />
-          </Grid>
-
-          <!-- Переключатель режимов Форма / Импорт JSON (при добавлении нового) -->
-          <StackPanel Grid.Row="1"
-                      Orientation="Horizontal"
-                      Spacing="6"
-                      IsVisible="{Binding !IsEditingExisting}">
-            <Button Content="Форма"
-                    Command="{Binding SetEditorModeCommand}"
-                    CommandParameter="form"
-                    Classes.primary="{Binding IsFormMode}" />
-            <Button Content="Импорт JSON"
-                    Command="{Binding SetEditorModeCommand}"
-                    CommandParameter="json"
-                    Classes.primary="{Binding IsJsonImportMode}" />
-          </StackPanel>
-
-          <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
-            <StackPanel Spacing="10">
-              <!-- Область хранения (общая для обоих режимов) -->
-              <StackPanel Spacing="4">
-                <TextBlock Text="Куда сохранить" Classes="caption" />
-                <ComboBox SelectedIndex="{Binding EditorScopeIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
-                  <ComboBoxItem Content="Глобально (~/.freehand/mcp.json — доступен во всех проектах)" />
-                  <ComboBoxItem Content="Текущий проект (.mcp.json — только для рабочей папки)" />
-                </ComboBox>
+            <!-- Вкладка: Форма -->
+            <StackPanel Spacing="12" IsVisible="{Binding IsFormMode}">
+              <StackPanel Spacing="12">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Имя сервера" Classes="label" TextWrapping="Wrap" />
+                  <TextBox Text="{Binding EditorName, Mode=TwoWay}"
+                           PlaceholderText="Например, filesystem" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Транспорт" Classes="label" TextWrapping="Wrap" />
+                  <ComboBox SelectedIndex="{Binding EditorTransportIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                    <ComboBoxItem Content="stdio (команда)" />
+                    <ComboBoxItem Content="http / sse (URL)" />
+                  </ComboBox>
+                </StackPanel>
               </StackPanel>
 
-              <!-- Вкладка: Форма -->
-              <StackPanel Spacing="10" IsVisible="{Binding IsFormMode}">
-                <Grid ColumnDefinitions="*,180" ColumnSpacing="8">
-                  <StackPanel Spacing="4">
-                    <TextBlock Text="Имя сервера" Classes="caption" />
-                    <TextBox Text="{Binding EditorName, Mode=TwoWay}"
-                             PlaceholderText="например: filesystem, github, my-mcp" />
-                  </StackPanel>
-                  <StackPanel Grid.Column="1" Spacing="4">
-                    <TextBlock Text="Транспорт" Classes="caption" />
-                    <ComboBox SelectedIndex="{Binding EditorTransportIndex, Mode=TwoWay}" HorizontalAlignment="Stretch">
-                      <ComboBoxItem Content="stdio (команда)" />
-                      <ComboBoxItem Content="http / sse (URL)" />
-                    </ComboBox>
-                  </StackPanel>
-                </Grid>
-
-                <!-- Поля stdio -->
-                <StackPanel Spacing="8" IsVisible="{Binding IsStdioTransport}">
-                  <StackPanel Spacing="4">
-                    <TextBlock Text="Команда запуска" Classes="caption" />
-                    <TextBox Text="{Binding EditorCommand, Mode=TwoWay}"
-                             PlaceholderText="npx, dotnet, python, uvx или полный путь к exe" />
-                  </StackPanel>
-
-                  <StackPanel Spacing="4">
-                    <TextBlock Text="Аргументы (по одному на строку)" Classes="caption" />
-                    <TextBox Text="{Binding EditorArgsText, Mode=TwoWay}"
-                             AcceptsReturn="True"
-                             TextWrapping="Wrap"
-                             MinHeight="64"
-                             MaxHeight="120"
-                             PlaceholderText="-y&#10;@modelcontextprotocol/server-filesystem&#10;C:\Projects" />
-                  </StackPanel>
-
-                  <StackPanel Spacing="4">
-                    <TextBlock Text="Рабочий каталог (необязательно)" Classes="caption" />
-                    <TextBox Text="{Binding EditorWorkingDirectory, Mode=TwoWay}"
-                             PlaceholderText="По умолчанию — рабочий каталог агента" />
-                  </StackPanel>
-
-                  <StackPanel Spacing="4">
-                    <TextBlock Text="Переменные окружения (KEY=VALUE по строкам)" Classes="caption" />
-                    <TextBox Text="{Binding EditorEnvText, Mode=TwoWay}"
-                             AcceptsReturn="True"
-                             TextWrapping="Wrap"
-                             MinHeight="54"
-                             MaxHeight="110"
-                             PlaceholderText="API_KEY=...&#10;LOG_LEVEL=info" />
-                  </StackPanel>
+              <!-- Поля stdio -->
+              <StackPanel Spacing="8" IsVisible="{Binding IsStdioTransport}">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Команда запуска" Classes="label" TextWrapping="Wrap" />
+                  <TextBox Text="{Binding EditorCommand, Mode=TwoWay}"
+                           PlaceholderText="Команда или путь к файлу"
+                           ToolTip.Tip="Например, npx, dotnet, python или uvx" />
                 </StackPanel>
 
-                <!-- Поля HTTP / SSE -->
-                <StackPanel Spacing="8" IsVisible="{Binding IsHttpTransport}">
-                  <StackPanel Spacing="4">
-                    <TextBlock Text="URL сервера (HTTP / SSE)" Classes="caption" />
-                    <TextBox Text="{Binding EditorUrl, Mode=TwoWay}"
-                             PlaceholderText="https://example.com/mcp" />
-                  </StackPanel>
-
-                  <StackPanel Spacing="4">
-                    <TextBlock Text="HTTP-заголовки (Header: Value по строкам)" Classes="caption" />
-                    <TextBox Text="{Binding EditorHeadersText, Mode=TwoWay}"
-                             AcceptsReturn="True"
-                             TextWrapping="Wrap"
-                             MinHeight="64"
-                             MaxHeight="120"
-                             PlaceholderText="Authorization: Bearer ...&#10;X-Api-Key: ..." />
-                  </StackPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Аргументы (по одному на строку)" Classes="label" TextWrapping="Wrap" />
+                  <TextBox Text="{Binding EditorArgsText, Mode=TwoWay}"
+                           AcceptsReturn="True"
+                           TextWrapping="Wrap"
+                           MinHeight="64"
+                           MaxHeight="120"
+                           PlaceholderText="-y&#10;@modelcontextprotocol/server-filesystem&#10;C:\Projects" />
                 </StackPanel>
 
-                <Grid ColumnDefinitions="140,*" ColumnSpacing="12">
-                  <StackPanel Spacing="4">
-                    <TextBlock Text="Таймаут (сек)" Classes="caption" />
-                    <TextBox Text="{Binding EditorTimeoutText, Mode=TwoWay}" />
-                  </StackPanel>
-                  <CheckBox Grid.Column="1"
-                            Content="Включить и подключить сразу после сохранения"
-                            IsChecked="{Binding EditorEnabled, Mode=TwoWay}"
-                            VerticalAlignment="Bottom"
-                            Margin="0,0,0,4" />
-                </Grid>
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Рабочий каталог (необязательно)" Classes="label" TextWrapping="Wrap" />
+                  <TextBox Text="{Binding EditorWorkingDirectory, Mode=TwoWay}"
+                           PlaceholderText="Рабочий каталог агента" />
+                </StackPanel>
+
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Переменные окружения (KEY=VALUE по строкам)" Classes="label" TextWrapping="Wrap" />
+                  <TextBox Text="{Binding EditorEnvText, Mode=TwoWay}"
+                           AcceptsReturn="True"
+                           TextWrapping="Wrap"
+                           MinHeight="54"
+                           MaxHeight="110"
+                           PlaceholderText="API_KEY=...&#10;LOG_LEVEL=info" />
+                </StackPanel>
               </StackPanel>
 
-              <!-- Вкладка: Импорт JSON -->
-              <StackPanel Spacing="6" IsVisible="{Binding IsJsonImportMode}">
-                <TextBlock Text="Вставьте JSON-конфигурацию в формате mcpServers (как из README MCP-сервера)"
-                           Classes="data"
-                           TextWrapping="Wrap" />
-                <TextBox Text="{Binding EditorJsonText, Mode=TwoWay}"
-                         AcceptsReturn="True"
-                         TextWrapping="Wrap"
-                         MinHeight="200"
-                         MaxHeight="300"
-                         FontFamily="{DynamicResource Swiss.FontFamily.Mono}"
-                         FontSize="{DynamicResource Swiss.FontSize.Code}"
-                         PlaceholderText="{}{&#10;  &quot;mcpServers&quot;: {&#10;    &quot;my-server&quot;: {&#10;      &quot;command&quot;: &quot;npx&quot;,&#10;      &quot;args&quot;: [&quot;-y&quot;, &quot;@modelcontextprotocol/server-memory&quot;]&#10;    }&#10;  }&#10;}" />
+              <!-- Поля HTTP / SSE -->
+              <StackPanel Spacing="8" IsVisible="{Binding IsHttpTransport}">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="URL сервера (HTTP / SSE)" Classes="label" TextWrapping="Wrap" />
+                  <TextBox Text="{Binding EditorUrl, Mode=TwoWay}"
+                           PlaceholderText="https://example.com/mcp" />
+                </StackPanel>
+
+                <StackPanel Spacing="4">
+                  <TextBlock Text="HTTP-заголовки (Header: Value по строкам)" Classes="label" TextWrapping="Wrap" />
+                  <TextBox Text="{Binding EditorHeadersText, Mode=TwoWay}"
+                           AcceptsReturn="True"
+                           TextWrapping="Wrap"
+                           MinHeight="64"
+                           MaxHeight="120"
+                           PlaceholderText="Authorization: Bearer ...&#10;X-Api-Key: ..." />
+                </StackPanel>
+              </StackPanel>
+
+              <StackPanel Spacing="8">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Таймаут (сек)" Classes="label" TextWrapping="Wrap" />
+                  <TextBox Text="{Binding EditorTimeoutText, Mode=TwoWay}" />
+                </StackPanel>
+                <CheckBox IsChecked="{Binding EditorEnabled, Mode=TwoWay}">
+                  <TextBlock Text="Подключить после сохранения" TextWrapping="Wrap" />
+                </CheckBox>
               </StackPanel>
             </StackPanel>
-          </ScrollViewer>
 
-          <TextBlock Grid.Row="3"
-                     Text="{Binding EditorError}"
-                     Foreground="{DynamicResource Swiss.Danger}"
-                     TextWrapping="Wrap"
-                     IsVisible="{Binding EditorError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <!-- Вкладка: Импорт JSON -->
+            <StackPanel Spacing="6" IsVisible="{Binding IsJsonImportMode}">
+              <TextBlock Text="Вставьте JSON-конфигурацию в формате mcpServers (как из README MCP-сервера)"
+                         Classes="data"
+                         TextWrapping="Wrap" />
+              <TextBox Text="{Binding EditorJsonText, Mode=TwoWay}"
+                       AcceptsReturn="True"
+                       TextWrapping="Wrap"
+                       MinHeight="200"
+                       MaxHeight="300"
+                       FontFamily="{DynamicResource Swiss.FontFamily.Mono}"
+                       FontSize="{DynamicResource Swiss.FontSize.Code}"
+                       PlaceholderText="{}{&#10;  &quot;mcpServers&quot;: {&#10;    &quot;my-server&quot;: {&#10;      &quot;command&quot;: &quot;npx&quot;,&#10;      &quot;args&quot;: [&quot;-y&quot;, &quot;@modelcontextprotocol/server-memory&quot;]&#10;    }&#10;  }&#10;}" />
+            </StackPanel>
 
-          <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-            <Button IsCancel="True" Content="Отмена" Command="{Binding CancelEditorCommand}" />
-            <Button Classes="primary"
-                    IsDefault="True"
-                    Content="{Binding SaveButtonLabel}"
-                    Command="{Binding SaveEditorCommand}" />
+            <TextBlock Text="{Binding EditorError}" Foreground="{DynamicResource Swiss.Danger}" TextWrapping="Wrap"
+                       IsVisible="{Binding EditorError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <WrapPanel ItemSpacing="8" LineSpacing="8" HorizontalAlignment="Right">
+              <Button IsCancel="True" Content="Отмена" Command="{Binding CancelEditorCommand}" />
+              <Button Classes="primary" IsDefault="True" Content="{Binding SaveButtonLabel}" Command="{Binding SaveEditorCommand}" />
+            </WrapPanel>
           </StackPanel>
-        </Grid>
+        </ScrollViewer>
       </Border>
     </Border>
   </Grid>

@@ -244,7 +244,6 @@ public sealed partial class ChatViewModel : ObservableObject
         }
 
         this.runtime = nextRuntime;
-        this.OnPropertyChanged(nameof(this.ShowAutoSpeechSetting));
         this.OnPropertyChanged(nameof(this.IsVoiceAvailable));
         this.SendCommand.NotifyCanExecuteChanged();
         this.ToggleVoiceCommand.NotifyCanExecuteChanged();

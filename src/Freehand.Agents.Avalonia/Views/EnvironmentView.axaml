@@ -3,155 +3,229 @@
              xmlns:vm="using:Freehand.Agents.Avalonia.ViewModels"
              x:Class="Freehand.Agents.Avalonia.Views.EnvironmentView"
              x:DataType="vm:EnvironmentViewModel">
-  <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{DynamicResource Swiss.Workspace}">
-    <StackPanel Margin="4" Spacing="4">
-
-      <!-- Проект и режимы запуска -->
-      <Border Classes="pane">
-        <StackPanel>
-          <Border Classes="raised-bar">
-            <TextBlock Text="Проект и режим работы агента" Classes="caption" VerticalAlignment="Center" />
+  <Grid RowDefinitions="*,Auto">
+    <ScrollViewer Name="SettingsScroll" VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="24" Spacing="24" IsEnabled="{Binding !IsApplying}">
+        <StackPanel Spacing="24" IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectedNavItem.IsMode}">
+          <Border Classes="card" Padding="0">
+            <StackPanel>
+            <Border Padding="24,16">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Режим Harness" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="Агент может пользоваться инструментами и выполнять задачи по шагам." Foreground="{DynamicResource Swiss.InkMuted}" TextWrapping="Wrap" />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" Classes="editorial" Name="UseHarnessSwitch" AutomationProperties.Name="Режим Harness"
+                              IsChecked="{Binding UseHarness, Mode=TwoWay}" />
+              </Grid>
+            </Border>
+            <Border Padding="24,16" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Swiss.Border}">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Работа по этапам" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="Запрашивать подтверждение при переходе между 9 этапами." Foreground="{DynamicResource Swiss.InkMuted}" TextWrapping="Wrap" />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" Classes="editorial" Name="WorkflowEnabledSwitch" AutomationProperties.Name="Работа по этапам"
+                              IsChecked="{Binding WorkflowEnabled, Mode=TwoWay}" />
+              </Grid>
+            </Border>
+            <Border Padding="24,16" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Swiss.Border}">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Автоодобрение инструментов" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="Разрешать вызовы инструментов без отдельного запроса." Foreground="{DynamicResource Swiss.InkMuted}" TextWrapping="Wrap" />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" Classes="editorial" Name="AutoApproveToolsSwitch" AutomationProperties.Name="Автоодобрение инструментов"
+                              IsChecked="{Binding AutoApproveTools, Mode=TwoWay}" IsEnabled="{Binding UseHarness}" />
+              </Grid>
+            </Border>
+            </StackPanel>
           </Border>
-          <StackPanel Margin="12" Spacing="12">
-            <WrapPanel Orientation="Horizontal">
-              <CheckBox Content="Режим Harness (Microsoft.Agents.AI.Harness)" IsChecked="{Binding UseHarness, Mode=TwoWay}" Margin="0,0,16,8" />
-              <CheckBox Content="Автоодобрение инструментов (Harness)" IsChecked="{Binding AutoApproveTools, Mode=TwoWay}" Margin="0,0,16,8" />
-              <CheckBox IsChecked="{Binding UseHyperlight, Mode=TwoWay}" Margin="0,0,16,8">
-                <TextBlock Text="Песочница Hyperlight (execute_code)" />
-              </CheckBox>
-              <CheckBox Content="Хуки AGENT-HOOKS-0.1" IsChecked="{Binding HooksEnabled, Mode=TwoWay}" Margin="0,0,16,8" />
-              <CheckBox Content="Память MEMORY.md" IsChecked="{Binding MemoryEnabled, Mode=TwoWay}" Margin="0,0,16,8" />
-            </WrapPanel>
-
-            <Grid ColumnDefinitions="Auto,140,*,Auto" ColumnSpacing="8">
-              <TextBlock Text="Бэкенд Hyperlight:" Classes="caption" VerticalAlignment="Center" />
-              <ComboBox Grid.Column="1"
-                        ItemsSource="{Binding HyperlightBackends}"
-                        SelectedItem="{Binding HyperlightBackend, Mode=TwoWay}" />
-              <TextBox Grid.Column="2"
-                       PlaceholderText="Путь к .wasm/.aot модулю (только для wasm)"
-                       Text="{Binding HyperlightModulePath, Mode=TwoWay}" />
-              <Button Grid.Column="3"
-                      Classes="primary"
-                      Content="Применить и перезапустить"
-                      Command="{Binding ApplyAndRestartCommand}" />
-            </Grid>
-
-            <TextBlock Classes="data" TextWrapping="Wrap">
-              <Run Text="Проект: " />
-              <Run Text="{Binding WorkingDirectory}" />
-              <Run Text=" · FREEHAND_HOME: " />
-              <Run Text="{Binding HomeDirectory}" />
-              <Run Text=" · Сессия: " />
-              <Run Text="{Binding SessionName}" />
-              <Run Text=" · Логи: " />
-              <Run Text="{Binding LogsDirectory}" />
-              <Run Text=" · Ошибки: " />
-              <Run Text="{Binding ErrorLogFilePath}" />
-            </TextBlock>
-
-            <WrapPanel Orientation="Horizontal">
-              <Button Content="Открыть папку логов" Command="{Binding OpenLogsFolderCommand}" Margin="0,0,8,0" />
-              <Button Content="Копировать последнюю ошибку" Command="{Binding CopyLastErrorCommand}" />
-            </WrapPanel>
-          </StackPanel>
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                <TextBlock Text="Промпт проекта" Classes="h3" />
+                <TextBlock Grid.Column="1" Classes="caption" VerticalAlignment="Center" HorizontalAlignment="Right"
+                           TextTrimming="CharacterEllipsis" Text="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).WorkingDirectoryShort}" />
+              </Grid>
+              <TextBox Name="ProjectPrompt" Text="{Binding ProjectPrompt, Mode=TwoWay}"
+                       PlaceholderText="Добавьте инструкции для агента" AutomationProperties.Name="Промпт проекта"
+                       MinHeight="88" MaxHeight="320" TextWrapping="Wrap" AcceptsReturn="True" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBlock Text="Применяется к новым задачам этого проекта." TextWrapping="Wrap"
+                           Foreground="{DynamicResource Swiss.InkMuted}" VerticalAlignment="Center" />
+                <ToggleButton Grid.Column="1" Name="ShowSources" Content="Состав промпта"
+                              Foreground="{DynamicResource Swiss.Primary500}" Background="{DynamicResource Swiss.Surface}"
+                              BorderBrush="{DynamicResource Swiss.Border}" CornerRadius="{DynamicResource Swiss.Radius.Md}" Padding="12,8" />
+              </Grid>
+              <TextBlock IsVisible="{Binding #ShowSources.IsChecked}" TextWrapping="Wrap"
+                         Text="Агент учитывает системные инструкции и промпт проекта. В зависимости от режима и задачи добавляются правила роли, память и выбранные скиллы." />
+            </StackPanel>
+          </Border>
         </StackPanel>
-      </Border>
 
-      <!-- Двухуровневая память MEMORY.md -->
-      <Border Classes="pane">
-        <StackPanel>
-          <Border Classes="raised-bar">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Двухуровневая память (MEMORY.md)" Classes="caption" VerticalAlignment="Center" />
-              <Button Grid.Column="1" Classes="flat" MinHeight="24" Padding="8,2" Content="Перечитать с диска" Command="{Binding ReloadMemoryCommand}" />
-            </Grid>
+        <StackPanel Spacing="24" IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectedNavItem.IsMemory}">
+          <Border Classes="card" Padding="0">
+            <Border Padding="24,16">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Использовать MEMORY.md" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="Добавлять общую память и память проекта к инструкциям агента." Foreground="{DynamicResource Swiss.InkMuted}" TextWrapping="Wrap" />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" Classes="editorial" Name="MemoryEnabledSwitch" AutomationProperties.Name="Использовать MEMORY.md"
+                              IsChecked="{Binding MemoryEnabled, Mode=TwoWay}" />
+              </Grid>
+            </Border>
           </Border>
-
-          <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Margin="12">
-            <StackPanel Spacing="6">
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="Глобальная память" Classes="caption" Foreground="{DynamicResource Swiss.Ink}" VerticalAlignment="Center" />
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBlock Text="Глобальная память" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
                 <Button Grid.Column="1" Content="Сохранить" Command="{Binding SaveGlobalMemoryCommand}" />
               </Grid>
-              <TextBlock Text="{Binding GlobalMemoryPath}" Classes="data" TextTrimming="CharacterEllipsis" />
-              <TextBox Text="{Binding GlobalMemoryText, Mode=TwoWay}"
-                       AcceptsReturn="True"
-                       TextWrapping="Wrap"
-                       Height="140"
-                       FontFamily="{DynamicResource Swiss.FontFamily.Mono}"
-                       FontSize="{DynamicResource Swiss.FontSize.Code}" />
+              <SelectableTextBlock Text="{Binding GlobalMemoryPath}" Classes="code" TextWrapping="Wrap" />
+              <TextBox Text="{Binding GlobalMemoryText, Mode=TwoWay}" AcceptsReturn="True"
+                       TextWrapping="Wrap" Height="140" FontFamily="{DynamicResource Swiss.FontFamily.Mono}"
+                       AutomationProperties.Name="Глобальная память" />
             </StackPanel>
-
-            <StackPanel Grid.Column="1" Spacing="6">
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="Память проекта" Classes="caption" Foreground="{DynamicResource Swiss.Ink}" VerticalAlignment="Center" />
+          </Border>
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBlock Text="Память проекта" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
                 <Button Grid.Column="1" Content="Сохранить" Command="{Binding SaveProjectMemoryCommand}" />
               </Grid>
-              <TextBlock Text="{Binding ProjectMemoryPath}" Classes="data" TextTrimming="CharacterEllipsis" />
-              <TextBox Text="{Binding ProjectMemoryText, Mode=TwoWay}"
-                       AcceptsReturn="True"
-                       TextWrapping="Wrap"
-                       Height="140"
-                       FontFamily="{DynamicResource Swiss.FontFamily.Mono}"
-                       FontSize="{DynamicResource Swiss.FontSize.Code}" />
+              <SelectableTextBlock Text="{Binding ProjectMemoryPath}" Classes="code" TextWrapping="Wrap" />
+              <TextBox Text="{Binding ProjectMemoryText, Mode=TwoWay}" AcceptsReturn="True"
+                       TextWrapping="Wrap" Height="140" FontFamily="{DynamicResource Swiss.FontFamily.Mono}"
+                       AutomationProperties.Name="Память проекта" />
             </StackPanel>
-          </Grid>
-        </StackPanel>
-      </Border>
-
-      <!-- Кэш в памяти (IMemoryCache) и KV-консоль -->
-      <Border Classes="pane">
-        <StackPanel>
-          <Border Classes="raised-bar">
-            <TextBlock Text="Кэш в памяти (IMemoryCache)" Classes="caption" VerticalAlignment="Center" />
           </Border>
-          <StackPanel Margin="12" Spacing="8">
-            <TextBlock Text="{Binding CacheStatus}" Classes="data" TextWrapping="Wrap" />
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBox PlaceholderText="Команда: list | get &lt;key&gt; | set &lt;key&gt; &lt;value&gt; [--ttl 5m] | del &lt;key&gt; | clear"
-                       Text="{Binding KvCommandInput, Mode=TwoWay}" />
-              <Button Grid.Column="1" Content="Выполнить" Command="{Binding RunKvCommand}" />
-            </Grid>
-            <TextBox Text="{Binding KvOutput}"
-                     IsReadOnly="True"
-                     AcceptsReturn="True"
-                     TextWrapping="Wrap"
-                     MinHeight="64"
-                     MaxHeight="150"
-                     FontFamily="{DynamicResource Swiss.FontFamily.Mono}"
-                     FontSize="{DynamicResource Swiss.FontSize.Code}"
-                     IsVisible="{Binding KvOutput, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-          </StackPanel>
+          <Button Content="Перечитать с диска" Command="{Binding ReloadMemoryCommand}" />
         </StackPanel>
-      </Border>
 
-      <!-- Журнал хуков AGENT-HOOKS-0.1 -->
-      <Border Classes="pane">
-        <StackPanel>
-          <Border Classes="raised-bar">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Журнал хуков AGENT-HOOKS-0.1" Classes="caption" VerticalAlignment="Center" />
-              <Button Grid.Column="1" Classes="flat" MinHeight="24" Padding="8,2" Content="Очистить" Command="{Binding ClearHooksCommand}" />
-            </Grid>
+        <StackPanel Spacing="24" IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectedNavItem.IsCache}">
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <TextBlock Classes="h3" Text="Кэш в памяти" />
+              <TextBlock Text="{Binding CacheStatus}" TextWrapping="Wrap" />
+            </StackPanel>
           </Border>
-          <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="200" Padding="12,8">
-            <ItemsControl ItemsSource="{Binding HookEvents}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="x:String">
-                  <TextBlock Text="{Binding}" Classes="code" Foreground="{DynamicResource Swiss.Hidden}" TextWrapping="Wrap" Margin="0,0,0,2" />
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </ScrollViewer>
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <TextBlock FontWeight="SemiBold" Text="Команда кэша" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox Text="{Binding KvCommandInput, Mode=TwoWay}" PlaceholderText="list" AutomationProperties.Name="Команда кэша">
+                  <TextBox.KeyBindings>
+                    <KeyBinding Gesture="Enter" Command="{Binding RunKvCommand}" />
+                  </TextBox.KeyBindings>
+                </TextBox>
+                <Button Grid.Column="1" Content="Выполнить" Command="{Binding RunKvCommand}" Classes="primary" />
+              </Grid>
+              <TextBlock Text="list · get &lt;ключ&gt; · set &lt;ключ&gt; &lt;значение&gt; [--ttl 5m] · del &lt;ключ&gt; · clear" Classes="code" TextWrapping="Wrap" />
+              <TextBox Text="{Binding KvOutput, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True"
+                       TextWrapping="Wrap" MinHeight="64" MaxHeight="280" FontFamily="{DynamicResource Swiss.FontFamily.Mono}"
+                       IsVisible="{Binding KvOutput, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </StackPanel>
+          </Border>
         </StackPanel>
-      </Border>
 
-      <Border Classes="pane"
-              Padding="12,6"
-              IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-        <TextBlock Text="{Binding StatusMessage}" Classes="data" Foreground="{DynamicResource Swiss.Ink}" />
-      </Border>
-    </StackPanel>
-  </ScrollViewer>
+        <StackPanel Spacing="24" IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectedNavItem.IsSandbox}">
+          <Border Classes="card" Padding="0">
+            <Border Padding="24,16">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Песочница Hyperlight" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="Выполнять код в изолированной среде через execute_code." Foreground="{DynamicResource Swiss.InkMuted}" TextWrapping="Wrap" />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" Classes="editorial" Name="UseHyperlightSwitch" AutomationProperties.Name="Песочница Hyperlight"
+                              IsChecked="{Binding UseHyperlight, Mode=TwoWay}" />
+              </Grid>
+            </Border>
+          </Border>
+          <Border Classes="card" IsVisible="{Binding UseHyperlight}">
+            <StackPanel Spacing="12">
+              <TextBlock Text="Среда выполнения" Classes="h3" />
+              <ComboBox ItemsSource="{Binding HyperlightBackends}" SelectedItem="{Binding HyperlightBackend, Mode=TwoWay}"
+                        HorizontalAlignment="Stretch" AutomationProperties.Name="Среда выполнения" />
+              <TextBlock Text="Путь к модулю для WebAssembly" TextWrapping="Wrap" />
+              <TextBox PlaceholderText="Модуль .wasm или .aot" Text="{Binding HyperlightModulePath, Mode=TwoWay}" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <StackPanel Spacing="24" IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectedNavItem.IsLogs}">
+          <Border Classes="card" Padding="0">
+            <Border Padding="24,16">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="Хуки агента" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="Обрабатывать события через AGENT-HOOKS-0.1." Foreground="{DynamicResource Swiss.InkMuted}" TextWrapping="Wrap" />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" Classes="editorial" Name="HooksEnabledSwitch" AutomationProperties.Name="Хуки агента"
+                              IsChecked="{Binding HooksEnabled, Mode=TwoWay}" />
+              </Grid>
+            </Border>
+          </Border>
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Журнал хуков" Classes="h3" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Content="Очистить" Command="{Binding ClearHooksCommand}" />
+              </Grid>
+              <ScrollViewer MaxHeight="256">
+                <ItemsControl ItemsSource="{Binding HookEvents}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <SelectableTextBlock Text="{Binding}" Classes="code" TextWrapping="Wrap" Margin="0,0,0,4" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </StackPanel>
+          </Border>
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <TextBlock Text="Расположение файлов" Classes="h3" TextWrapping="Wrap" />
+              <StackPanel Spacing="4">
+                <TextBlock Text="Проект" FontWeight="SemiBold" />
+                <SelectableTextBlock Text="{Binding WorkingDirectory}" TextWrapping="Wrap" Classes="code" />
+              </StackPanel>
+              <StackPanel Spacing="4">
+                <TextBlock Text="FREEHAND_HOME" FontWeight="SemiBold" />
+                <SelectableTextBlock Text="{Binding HomeDirectory}" TextWrapping="Wrap" Classes="code" />
+              </StackPanel>
+              <StackPanel Spacing="4">
+                <TextBlock Text="Сессия" FontWeight="SemiBold" />
+                <SelectableTextBlock Text="{Binding SessionName}" TextWrapping="Wrap" Classes="code" />
+              </StackPanel>
+              <StackPanel Spacing="4">
+                <TextBlock Text="Логи" FontWeight="SemiBold" />
+                <SelectableTextBlock Text="{Binding LogsDirectory}" TextWrapping="Wrap" Classes="code" />
+              </StackPanel>
+              <StackPanel Spacing="4">
+                <TextBlock Text="Ошибки" FontWeight="SemiBold" />
+                <SelectableTextBlock Text="{Binding ErrorLogFilePath}" TextWrapping="Wrap" Classes="code" />
+              </StackPanel>
+              <WrapPanel ItemSpacing="8" LineSpacing="8">
+                <Button Content="Открыть папку логов" Command="{Binding OpenLogsFolderCommand}" />
+                <Button Content="Копировать последнюю ошибку" Command="{Binding CopyLastErrorCommand}" />
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+    <Border Grid.Row="1" Padding="24,16" BorderBrush="{DynamicResource Swiss.Border}" BorderThickness="0,1,0,0" Background="{DynamicResource Swiss.Surface}">
+      <StackPanel Spacing="8">
+        <TextBlock Classes="caption" Text="{Binding StatusMessage}" MaxLines="3" TextTrimming="CharacterEllipsis"
+                   ToolTip.Tip="{Binding StatusMessage}" TextWrapping="Wrap"
+                   IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <WrapPanel HorizontalAlignment="Right" ItemSpacing="8" LineSpacing="8">
+          <Button Command="{Binding CancelChangesCommand}" Content="Отменить" />
+          <Button Name="ApplySettings" Classes="primary" Command="{Binding ApplyAndRestartCommand}" Content="{Binding ApplyButtonText}" />
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+  </Grid>
 </UserControl>

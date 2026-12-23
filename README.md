@@ -138,7 +138,7 @@ dotnet run --project src/Freehand.Agents.Host -- --plain -C .
 
 Review the planner’s skill selection before the first `/approve`. The interviewer asks one question at a time. Enter a free-form answer or comma-separated numbers for a multiple-choice question. To correct an answer, use its bracketed key. For example, `/edit channels только приложение` selects in-app notifications only, removes the email branch and keeps the shared recipients. If your answers change which skills apply, Freehand presents the preliminary plan for another review.
 
-In Desktop, choose **Исправить прежний ответ** to edit an earlier answer without losing your current draft. New questions are read aloud by default. Use **Озвучить** to replay a question or read a result. In the interactive console use `/speak` and `/silence`. Speech runs in the background. On Windows, point `FREEHAND_TTS_MODELS` to a local Supertonic 3 folder containing `onnx/` and `voice_styles/`. Freehand runs inference in-process using Freehand.Tts.dll.
+In Desktop, choose **Исправить прежний ответ** to edit an earlier answer without losing your current draft. Speech starts only when you select **Озвучить** in the bottom-right corner of a message card. The button is available on every question, including the current one, as well as on stage summaries and assistant replies. Select **Остановить звук** to stop playback. In the interactive console use `/speak` and `/silence`. Speech runs in the background. On Windows, point `FREEHAND_TTS_MODELS` to a local Supertonic 3 folder containing `onnx/` and `voice_styles/`. Freehand runs inference in-process using Freehand.Tts.dll.
 
 | Stage | Role and output |
 |---|---|
