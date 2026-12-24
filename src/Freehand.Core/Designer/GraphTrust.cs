@@ -24,7 +24,7 @@ public static class GraphTrust
     /// <param name="graph">Граф.</param>
     /// <param name="agents">Агенты.</param>
     /// <param name="skills">Скиллы из рабочей папки; учитываются только названные у агентов графа.</param>
-    /// <exception cref="IOException">Файл скилла не читается.</exception>
+    /// <exception cref="IOException">Файл скилла не читается, или в папке скилла есть ссылка на другую папку.</exception>
     /// <exception cref="UnauthorizedAccessException">К файлу скилла нет доступа.</exception>
     public static string Fingerprint(WorkflowGraph graph, IReadOnlyList<AgentDefinition> agents, IReadOnlyList<SkillDefinition> skills)
     {
@@ -73,28 +73,37 @@ public static class GraphTrust
     }
 
     /// <summary>
-    /// Хеш файла скилла, а у скилла в своей папке — всей папки: <c>load_skill</c> называет агенту и скрипты рядом.
-    /// Ссылки внутрь не обходятся (иначе возможен круг), но сами с адресом цели в хеш входят.
+    /// Хеш файла скилла и того, что лежит рядом: у скилла в своей папке — всей папки, у одиночного файла — соседней
+    /// <c>scripts</c>, потому что <c>load_skill</c> называет её файлы агенту.
     /// </summary>
+    /// <exception cref="IOException">Внутри — ссылка на папку: её содержимое меняется незаметно для отпечатка.</exception>
     private static string HashSkill(SkillDefinition skill)
     {
-        if (!Path.GetFileName(skill.FilePath).Equals("SKILL.md", StringComparison.OrdinalIgnoreCase))
+        var parts = new List<string[]> { new[] { "", Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(skill.FilePath))) } };
+        var directory = Path.GetFileName(skill.FilePath).Equals("SKILL.md", StringComparison.OrdinalIgnoreCase)
+            ? skill.Directory
+            : Path.Combine(skill.Directory, "scripts");
+        if (Directory.Exists(directory))
         {
-            return Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(skill.FilePath)));
-        }
-
-        var entries = new FileSystemEnumerable<FileSystemInfo>(
-            skill.Directory,
-            (ref FileSystemEntry e) => e.ToFileSystemInfo(),
-            new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.None, IgnoreInaccessible = false })
-        {
-            ShouldRecursePredicate = (ref FileSystemEntry e) => !e.Attributes.HasFlag(FileAttributes.ReparsePoint),
-        };
-        var parts = new List<string[]>();
-        foreach (var entry in entries.Where(e => e is FileInfo || e.LinkTarget is not null).OrderBy(e => e.FullName, StringComparer.Ordinal))
-        {
-            using var content = entry is FileInfo file ? file.OpenRead() : null;
-            parts.Add([Path.GetRelativePath(skill.Directory, entry.FullName), entry.LinkTarget ?? "", content is null ? "" : Convert.ToHexString(SHA256.HashData(content))]);
+            var entries = new FileSystemEnumerable<FileSystemInfo>(
+                directory,
+                (ref FileSystemEntry e) => e.ToFileSystemInfo(),
+                new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.None, IgnoreInaccessible = false })
+            {
+                ShouldRecursePredicate = (ref FileSystemEntry e) => !e.Attributes.HasFlag(FileAttributes.ReparsePoint),
+            };
+            foreach (var entry in entries.OrderBy(e => e.FullName, StringComparer.Ordinal))
+            {
+                if (entry is FileInfo file)
+                {
+                    using var content = file.OpenRead();
+                    parts.Add([Path.GetRelativePath(directory, file.FullName), Convert.ToHexString(SHA256.HashData(content))]);
+                }
+                else if (entry.LinkTarget is not null)
+                {
+                    throw new IOException($"в скилле проекта «{skill.Name}» есть ссылка на папку «{Path.GetRelativePath(directory, entry.FullName)}» — замените её настоящей папкой");
+                }
+            }
         }
 
         return JsonSerializer.Serialize(parts);

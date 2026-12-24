@@ -144,4 +144,39 @@ public sealed class GraphTrustTests : IDisposable
         // Проектный скилл появился на месте общего.
         Assert.NotEqual(before, GraphTrust.Fingerprint(Graph, Agents));
     }
+
+    /// <summary>Скилл одним файлом: <c>load_skill</c> называет агенту и скрипты из соседней папки.</summary>
+    [Fact]
+    public void Fingerprint_ChangesWhenFlatSkillScriptChanges()
+    {
+        var scripts = Directory.CreateDirectory(Path.Combine(this.home, "skills", "scripts")).FullName;
+        var file = Path.Combine(this.home, "skills", "code-audit.md");
+        File.WriteAllText(file, "Проверь код.");
+        File.WriteAllText(Path.Combine(scripts, "run.py"), "print(1)");
+        string Now() => GraphTrust.Fingerprint(Graph, Agents, [new SkillDefinition("code-audit", "", file, Path.GetDirectoryName(file)!)]);
+        var before = Now();
+
+        File.WriteAllText(Path.Combine(scripts, "run.py"), "print(2)");
+
+        Assert.NotEqual(before, Now());
+    }
+
+    /// <summary>Содержимое за ссылкой сменилось бы без нового вопроса, поэтому отпечатка у такого скилла нет.</summary>
+    [Fact]
+    public void Fingerprint_RefusesLinkedFolderInSkill()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "junction есть только в Windows");
+        var directory = Directory.CreateDirectory(Path.Combine(this.home, "skills", "code-audit")).FullName;
+        var target = Directory.CreateDirectory(Path.Combine(this.home, "elsewhere")).FullName;
+        File.WriteAllText(Path.Combine(directory, "SKILL.md"), "Проверь код.");
+        using (var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd", $"/c mklink /J \"{Path.Combine(directory, "scripts")}\" \"{target}\"") { CreateNoWindow = true })!)
+        {
+            process.WaitForExit();
+        }
+
+        var skill = new SkillDefinition("code-audit", "", Path.Combine(directory, "SKILL.md"), directory);
+
+        Assert.Contains("ссылка", Assert.Throws<IOException>(() => GraphTrust.Fingerprint(Graph, Agents, [skill])).Message);
+        Directory.Delete(Path.Combine(directory, "scripts"));
+    }
 }

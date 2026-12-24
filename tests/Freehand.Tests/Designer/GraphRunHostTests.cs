@@ -358,6 +358,23 @@ public sealed class GraphRunHostTests : IDisposable
         Assert.Equal(["audit"], this.trustAsked[1].ProjectSkills.Select(s => s.Name));
     }
 
+    /// <summary>
+    /// Свой граф и свой агент, но скилл подложен проектом под тем же именем. Имя с пробелом: запуск узла его находит, значит,
+    /// и вопрос обязан.
+    /// </summary>
+    [Fact]
+    public async Task HomeAgentWithProjectSkill_IsAsked()
+    {
+        this.WriteSkill();
+        this.answerTrust = _ => Task.FromResult(false);
+
+        var events = await this.RunAsync(Chain("a"), [Agent("a", skills: [" audit "])]);
+
+        Assert.Equal(GraphRunStatus.Cancelled, End(events).Status);
+        Assert.Equal(["audit"], Assert.Single(this.trustAsked).ProjectSkills.Select(s => s.Name));
+        Assert.Empty(this.model.Requests);
+    }
+
     /// <summary>Согласие дано прежнему тексту скилла: подмена, пока открыт вопрос, не запускается и не запоминается.</summary>
     [Fact]
     public async Task SkillChangedWhileAsking_DoesNotRun()

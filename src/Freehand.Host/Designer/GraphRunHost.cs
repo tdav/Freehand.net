@@ -167,15 +167,20 @@ public sealed class GraphRunHost(
                 return new RunFinished(GraphRunStatus.NodeFailed, "Граф не запущен: " + string.Join("; ", issues), []);
             }
 
-            if (!graph.IsProject && !nodes.Any(n => n.Agent.IsProject))
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(workingDirectory)) + Path.DirectorySeparatorChar;
+
+            // Скилл ищем тем же TryGet, что и запуск узла: иначе имя с пробелом нашлось бы там, а в вопрос не попало.
+            var projectSkills = nodes.SelectMany(n => n.Agent.Skills)
+                .Select(name => skills.TryGet(name, out var skill) ? skill : null).OfType<SkillDefinition>().Distinct()
+                .Where(s => Path.GetFullPath(s.FilePath).StartsWith(root,
+                    OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)).ToList();
+
+            // Проектный скилл перекрывает одноимённый домашний и исполняется как промпт, поэтому тоже требует согласия.
+            if (!graph.IsProject && !nodes.Any(n => n.Agent.IsProject) && projectSkills.Count == 0)
             {
                 return null;
             }
 
-            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(workingDirectory)) + Path.DirectorySeparatorChar;
-            var named = nodes.SelectMany(n => n.Agent.Skills).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var projectSkills = skills.Skills.Where(s => named.Contains(s.Name) && Path.GetFullPath(s.FilePath).StartsWith(root,
-                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)).ToList();
             var fingerprint = GraphTrust.Fingerprint(graph, agents, projectSkills);
             if (GraphTrust.IsTrusted(freehandHome, fingerprint))
             {
