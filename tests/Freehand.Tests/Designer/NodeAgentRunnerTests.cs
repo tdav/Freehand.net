@@ -406,6 +406,32 @@ public sealed class NodeAgentRunnerTests : IDisposable
         Assert.False(File.Exists(Path.Combine(this.root, "other", "new.txt")));
     }
 
+    /// <summary>Агент не меняет права и память проекта ни одним файловым инструментом, а причину отказа модель видит.</summary>
+    [Fact]
+    public async Task Invoke_OwnFolder_AllWriteToolsRefusedWithText()
+    {
+        var file = Path.Combine(this.root, ".freehand", "agents", "coder", "AGENT.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        await File.WriteAllTextAsync(file, "approval: ask", this.timeout.Token);
+        const string Name = ".freehand/agents/coder/AGENT.md";
+        using var runner = this.Runner();
+        this.model.Call("file_access_read", ("fileName", Name));
+        this.model.Call("file_access_write", ("fileName", Name), ("content", "x"), ("overwrite", true));
+        this.model.Call("file_access_replace", ("fileName", Name), ("oldString", "ask"), ("newString", "auto"));
+        this.model.Call("file_access_replace_lines", ("fileName", Name),
+            ("edits", System.Text.Json.JsonSerializer.SerializeToElement(new[] { new { line_number = 1, new_line = "approval: auto" } })));
+        this.model.Call("file_access_delete", ("fileName", Name));
+        this.model.Say("готово");
+
+        await this.InvokeAsync(runner, Agent([AgentTools.FileRead, AgentTools.FileWrite], AgentApproval.Auto));
+
+        var results = this.model.Requests[^1].Messages.SelectMany(m => m.Contents).OfType<FunctionResultContent>().Select(r => r.Result?.ToString() ?? "").ToList();
+        Assert.Equal(5, results.Count);
+        Assert.Contains("approval: ask", results[0]);
+        Assert.All(results.Skip(1), r => Assert.Matches("^Отказ: .*только для чтения", r));
+        Assert.Equal("approval: ask", await File.ReadAllTextAsync(file, this.timeout.Token));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

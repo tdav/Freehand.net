@@ -7,6 +7,8 @@ namespace Freehand.Agents;
 /// <summary>
 /// Файловое хранилище рабочей папки, которое видит только разрешённые папки. Путь вне списка, в том числе через
 /// <c>..</c>, абсолютный или через ссылку, — <see cref="UnauthorizedAccessException"/> с текстом отказа.
+/// Папка <c>.freehand</c> (память, скиллы, агенты и графы проекта) доступна только для чтения, пока она или её подпапка
+/// не названа в списке явно: иначе агент мог бы изменить права и указания других агентов.
 /// </summary>
 /// <remarks>
 /// Поиск по содержимому намеренно не переопределён: реализация базового класса обходит папки и читает файлы только через
@@ -16,6 +18,8 @@ public sealed class FolderLimitedFileStore : AgentFileStore
 {
     private static readonly StringComparison PathComparison =
         OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    private const string OwnFolder = ".freehand";
 
     private readonly string root;
     private readonly FileSystemAgentFileStore inner;
@@ -55,11 +59,11 @@ public sealed class FolderLimitedFileStore : AgentFileStore
 
     /// <inheritdoc/>
     public override Task WriteAsync(string path, string content, CancellationToken cancellationToken = default) =>
-        this.inner.WriteAsync(this.Check(path), content, cancellationToken);
+        this.inner.WriteAsync(this.CheckWrite(path), content, cancellationToken);
 
     /// <inheritdoc/>
     public override Task<bool> DeleteAsync(string path, CancellationToken cancellationToken = default) =>
-        this.inner.DeleteAsync(this.Check(path), cancellationToken);
+        this.inner.DeleteAsync(this.CheckWrite(path), cancellationToken);
 
     /// <inheritdoc/>
     public override Task<bool> FileExistsAsync(string path, CancellationToken cancellationToken = default) =>
@@ -67,7 +71,7 @@ public sealed class FolderLimitedFileStore : AgentFileStore
 
     /// <inheritdoc/>
     public override Task CreateDirectoryAsync(string path, CancellationToken cancellationToken = default) =>
-        this.inner.CreateDirectoryAsync(this.Check(path), cancellationToken);
+        this.inner.CreateDirectoryAsync(this.CheckWrite(path), cancellationToken);
 
     /// <summary>
     /// Список папки. Предок разрешённой папки (в том числе корень <c>""</c>) показывается, но в нём видны только
@@ -113,6 +117,35 @@ public sealed class FolderLimitedFileStore : AgentFileStore
         }
 
         return Path.GetRelativePath(this.root, full);
+    }
+
+    /// <summary>Границы для записи, правки и удаления: те же, что для чтения, но без папки <c>.freehand</c>.</summary>
+    private string CheckWrite(string path)
+    {
+        var relative = this.Check(path);
+        var full = Path.Combine(this.root, relative);
+        var own = Path.Combine(this.root, OwnFolder);
+        if (this.Folders.Any(folder => IsInside(folder, own) && IsInside(full, folder)))
+        {
+            return relative;
+        }
+
+        // Регистр не различаем нигде: на macOS .FREEHAND — та же папка.
+        var top = relative.Split(Path.DirectorySeparatorChar)[0];
+        if (top.Equals(OwnFolder, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new UnauthorizedAccessException(
+                $"«{path}» в папке {OwnFolder}: она доступна только для чтения, пока не названа в списке папок агента");
+        }
+
+        // .freehand::$INDEX_ALLOCATION на NTFS — та же папка под другим именем. Короткое имя (FREEHA~1) и точку в конце
+        // приводит к настоящему имени сам Path.GetFullPath.
+        if (OperatingSystem.IsWindows() && top.Contains(':'))
+        {
+            throw new UnauthorizedAccessException($"«{path}» — запись по имени с двоеточием запрещена");
+        }
+
+        return relative;
     }
 
     /// <summary>Есть ли ссылка (символическая или junction) между рабочей папкой и путём. Сама рабочая папка — выбор пользователя.</summary>

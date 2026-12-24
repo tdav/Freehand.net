@@ -135,6 +135,82 @@ public sealed class FolderLimitedFileStoreTests : IDisposable
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.ListChildrenAsync("srcx", Ct));
     }
 
+    /// <summary>Список пуст или называет саму рабочую папку: <c>.freehand</c> читается, но не меняется.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(".")]
+    public async Task OwnFolder_NotNamed_IsReadOnly(string? folder)
+    {
+        this.Put(".freehand/agents/coder/AGENT.md", "права");
+        var store = folder is null ? this.Store() : this.Store(folder);
+
+        Assert.Equal("права", await store.ReadAsync(".freehand/agents/coder/AGENT.md", Ct));
+        Assert.Contains(await store.SearchAsync(string.Empty, "права", recursive: true, cancellationToken: Ct), r => r.FileName.EndsWith("AGENT.md"));
+        var refusal = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.WriteAsync(".freehand/agents/coder/AGENT.md", "shell", Ct));
+        Assert.Contains("только для чтения", refusal.Message);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.WriteAsync(".freehand/new.txt", "x", Ct));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.DeleteAsync(".freehand/agents/coder/AGENT.md", Ct));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.CreateDirectoryAsync(".freehand/skills", Ct));
+        Assert.Equal("права", await File.ReadAllTextAsync(Path.Combine(this.root, ".freehand", "agents", "coder", "AGENT.md"), Ct));
+
+        // Похожее имя и одноимённая папка глубже — обычные папки пользователя.
+        await store.WriteAsync(".freehand-notes/a.txt", "x", Ct);
+        await store.WriteAsync("src/.freehand/a.txt", "x", Ct);
+        await store.WriteAsync("top.txt", "x", Ct);
+        await store.WriteAsync("top.txt", "y", Ct);
+    }
+
+    [Fact]
+    public async Task OwnFolder_NamedSubfolder_WritableOnlyThere()
+    {
+        this.Put(".freehand/agents/coder/AGENT.md", "права");
+        foreach (var store in new[] { this.Store(".freehand/skills"), this.Store(".", ".freehand/skills") })
+        {
+            await store.WriteAsync(".freehand/skills/x/SKILL.md", "скилл", Ct);
+            Assert.True(await store.DeleteAsync(".freehand/skills/x/SKILL.md", Ct));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.WriteAsync(".freehand/agents/coder/AGENT.md", "shell", Ct));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.WriteAsync(".freehand/skills/../agents/coder/AGENT.md", "shell", Ct));
+        }
+
+        await this.Store(".freehand").WriteAsync(".freehand/agents/coder/AGENT.md", "новое", Ct);
+        Assert.Equal("новое", await File.ReadAllTextAsync(Path.Combine(this.root, ".freehand", "agents", "coder", "AGENT.md"), Ct));
+    }
+
+    [Theory]
+    [InlineData("src/../.freehand/agents/x/AGENT.md")]
+    [InlineData("./.freehand/x.txt")]
+    [InlineData(".FREEHAND/x.txt")]
+    [InlineData(".freehand\\x.txt", true)]
+    [InlineData(".freehand./x.txt", true)]
+    [InlineData(".freehand::$INDEX_ALLOCATION/x.txt", true)]
+    [InlineData("FREEHA~1/x.txt", true)]
+    [InlineData("src/link/x.txt")]
+    public async Task OwnFolder_WriteByOtherName_Refused(string path, bool windowsOnly = false)
+    {
+        Assert.SkipWhen(windowsOnly && !OperatingSystem.IsWindows(), "Другое имя папки есть только на Windows");
+        this.Put(".freehand/MEMORY.md", "память");
+        Assert.SkipWhen(path.Contains('~') && !Directory.Exists(Path.Combine(this.root, "FREEHA~1")), "На этом диске нет коротких имён");
+        await AgentStoreTests.LinkAsync(Path.Combine(this.root, "src", "link"), Path.Combine(this.root, ".freehand"));
+
+        var refusal = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => this.Store().WriteAsync(path, "x", Ct));
+
+        // Именно наш отказ: то же исключение бросает и сама Windows, когда путь дошёл до диска.
+        Assert.Matches("только для чтения|с двоеточием запрещена|ведёт через ссылку", refusal.Message);
+        Assert.Equal(["MEMORY.md"], Directory.GetFileSystemEntries(Path.Combine(this.root, ".freehand")).Select(Path.GetFileName));
+    }
+
+    /// <summary>Папки ещё нет: другое имя не должно её создать.</summary>
+    [Fact]
+    public async Task OwnFolder_Missing_IsNotCreated()
+    {
+        foreach (var path in new[] { ".freehand/x.txt", ".Freehand/x.txt", ".freehand::$INDEX_ALLOCATION/x.txt" }.Take(OperatingSystem.IsWindows() ? 3 : 2))
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => this.Store().WriteAsync(path, "x", Ct));
+        }
+
+        Assert.False(Directory.Exists(Path.Combine(this.root, ".freehand")));
+    }
+
     [Fact]
     public async Task Folder_OutsideOrLinked_NotAccepted()
     {
