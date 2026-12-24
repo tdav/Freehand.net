@@ -1,6 +1,8 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:models="using:Freehand.Agents.Avalonia.Models"
         x:Class="Freehand.Agents.Avalonia.Views.McpTrustDialog"
+        Icon="/Assets/Icons/Freehand.png"
         Title="Доверие к MCP-серверу проекта"
         Width="640"
         Height="480"
@@ -35,8 +37,8 @@
 
     <!-- По правилам Swiss Blue в диалоге рискованного действия безопасная кнопка остаётся по умолчанию -->
     <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-      <Button IsDefault="True" IsCancel="True" Content="Отклонить" Click="OnRejectClick" />
-      <Button Classes="primary" Content="Разрешить и запомнить" Click="OnApproveClick" />
+      <Button Classes="with-icon" IsDefault="True" IsCancel="True" Tag="{x:Static models:Icons.Close}" Content="Отклонить" Click="OnRejectClick" />
+      <Button Classes="with-icon primary" Tag="{x:Static models:Icons.Allow}" Content="Разрешить и запомнить" Click="OnApproveClick" />
     </StackPanel>
   </Grid>
 </Window>

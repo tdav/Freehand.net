@@ -68,7 +68,7 @@ public sealed class ChatMessageItem : ObservableObject
         this.body = body;
         this.meta = meta;
         this.isError = isError;
-        this.isExpanded = isExpanded;
+        this.isExpanded = isExpanded || kind == ChatMessageKind.Workflow;
         this.ApproveCommand = new RelayCommand(() => this.ResolveApproval(true), () => this.IsApprovalPending);
         this.RejectCommand = new RelayCommand(() => this.ResolveApproval(false), () => this.IsApprovalPending);
     }
@@ -77,7 +77,7 @@ public sealed class ChatMessageItem : ObservableObject
     public ChatMessageKind Kind { get; }
 
     /// <summary>Время появления сообщения.</summary>
-    public string Timestamp { get; }
+    public string Timestamp { get; init; }
 
     /// <summary>Заголовок карточки.</summary>
     public string Title
@@ -95,14 +95,20 @@ public sealed class ChatMessageItem : ObservableObject
             if (this.SetProperty(ref this.body, value))
             {
                 this.OnPropertyChanged(nameof(this.AssistantMarkdown));
+                this.OnPropertyChanged(nameof(this.PlainText));
                 this.OnPropertyChanged(nameof(this.HasSpeech));
             }
         }
     }
 
-    // Не разбираем длинные документы из карточек и сообщения пользователя
-    // в скрытом контроле ассистента, в частности не запускаем рендеринг диаграмм.
-    public string AssistantMarkdown => this.IsAssistant ? this.Body : string.Empty;
+    public bool ShowsMarkdown => this.IsAssistant || this.IsWorkflow;
+    public bool ShowsDetails => this.IsCommand || this.IsTool || this.IsThinking || this.IsHook || this.IsToolApproval;
+    public bool ShowsPlainText => this.IsUser || this.IsSystem || this.IsErrorKind;
+    public string AssistantMarkdown => this.ShowsMarkdown ? this.Body : string.Empty;
+    public string PlainText => this.ShowsPlainText ? this.Body : string.Empty;
+    public bool CanCollapse => this.IsThinking || this.IsWorkflow;
+    public bool ShowContent => !this.CanCollapse || this.IsExpanded;
+    public string ExpandLabel => this.IsExpanded ? "Свернуть" : "Развернуть";
 
     public string? SpeechText => this.IsAssistant ? this.Body : this.Workflow?.Snapshot.SpeechText;
     public bool HasSpeech => !string.IsNullOrWhiteSpace(this.SpeechText);
@@ -152,7 +158,14 @@ public sealed class ChatMessageItem : ObservableObject
     public bool IsExpanded
     {
         get => this.isExpanded;
-        set => this.SetProperty(ref this.isExpanded, value);
+        set
+        {
+            if (this.SetProperty(ref this.isExpanded, value))
+            {
+                this.OnPropertyChanged(nameof(this.ShowContent));
+                this.OnPropertyChanged(nameof(this.ExpandLabel));
+            }
+        }
     }
 
     /// <summary>Ожидает ли запрос подтверждения решения пользователя.</summary>
@@ -283,7 +296,11 @@ public sealed class WorkflowCard : ObservableObject
     public IRelayCommand CancelCommentCommand { get; }
     public IAsyncRelayCommand SaveAnswerCommand { get; }
     public IRelayCommand CancelEditCommand { get; }
+    public int AnswerTextCaret { get; set => this.SetProperty(ref field, value); }
+    public int CommentCaret { get; set => this.SetProperty(ref field, value); }
+    public WorkflowCard? ActiveEditor => this.IsActive ? this : null;
     public bool ShowAnswerEditor => this.SelectedAnswer is not null;
+    public IReadOnlyList<WorkflowAction>? VisibleActions => this.ShowActions ? this.Actions : null;
     public bool ShowActions => this.IsActive && !this.ShowComment && !this.ShowAnswerEditor;
     public IReadOnlyList<string> ReturnStages { get; } = [];
     public bool HasReturnStages => this.ReturnStages.Count > 0;
@@ -313,6 +330,7 @@ public sealed class WorkflowCard : ObservableObject
                 this.AnswerText = value?.Value ?? string.Empty;
                 this.OnPropertyChanged(nameof(this.ShowAnswerEditor));
                 this.OnPropertyChanged(nameof(this.ShowActions));
+                this.OnPropertyChanged(nameof(this.VisibleActions));
                 this.SaveAnswerCommand.NotifyCanExecuteChanged();
             }
         }
@@ -341,12 +359,18 @@ public sealed class WorkflowCard : ObservableObject
             if (this.SetProperty(ref this.active, value))
             {
                 this.OnPropertyChanged(nameof(this.ShowActions));
+                this.OnPropertyChanged(nameof(this.VisibleActions));
+                this.OnPropertyChanged(nameof(this.ActiveEditor));
                 foreach (var action in this.Actions)
                 {
                     action.Invoke.NotifyCanExecuteChanged();
                 }
 
-                if (!value) this.SelectedAnswer = null;
+                if (!value)
+                {
+                    this.ShowComment = false;
+                    this.SelectedAnswer = null;
+                }
                 this.ReturnCommand.NotifyCanExecuteChanged();
             }
         }
@@ -360,6 +384,7 @@ public sealed class WorkflowCard : ObservableObject
             if (this.SetProperty(ref this.showComment, value))
             {
                 this.OnPropertyChanged(nameof(this.ShowActions));
+                this.OnPropertyChanged(nameof(this.VisibleActions));
                 this.ReturnCommand.NotifyCanExecuteChanged();
             }
         }

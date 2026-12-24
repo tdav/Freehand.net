@@ -170,6 +170,21 @@ internal sealed class WorkflowStore
         tx.Commit();
     }
 
+    internal IEnumerable<(DateTime Time, string Action, WorkflowRun State)> ChatEvents(string session, string? currentRun)
+    {
+        using var db = Open();
+        using var cmd = Sql(db, """
+            SELECT e.at,e.action,e.body FROM wf_events e JOIN wf_runs r ON e.run=r.id
+            WHERE r.project=$p0 AND (r.session=$p1 OR r.id=$p2) ORDER BY e.at,e.revision
+            """, project, session, currentRun);
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            var run = JsonSerializer.Deserialize<WorkflowRun>(reader.GetString(2));
+            if (run != null) yield return (reader.GetDateTime(0).ToLocalTime(), reader.GetString(1), run);
+        }
+    }
+
     internal string History(WorkflowRun run, int? revision = null)
     {
         using var db = Open();

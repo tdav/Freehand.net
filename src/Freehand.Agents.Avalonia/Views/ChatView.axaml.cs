@@ -1,6 +1,8 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Freehand.Agents.Avalonia.Models;
@@ -11,16 +13,68 @@ namespace Freehand.Agents.Avalonia.Views;
 /// <summary>Представление основного чата с агентом.</summary>
 public partial class ChatView : UserControl
 {
+    private readonly TranslateTransform actionPosition = new();
+    private Border? actionAnchor;
     private ChatViewModel? subscribedViewModel;
 
     /// <summary>Создаёт представление чата.</summary>
     public ChatView()
     {
         this.InitializeComponent();
-        this.SizeChanged += (_, e) => this.Classes.Set("short", e.NewSize.Height < 545);
+        this.ActionBar.DataContext = null;
+        this.ActionBar.RenderTransform = this.actionPosition;
+        this.LayoutUpdated += (_, _) => this.PositionActions();
+        this.MessagesScroll.ScrollChanged += (_, _) => this.PositionActions();
         this.DataContextChanged += this.OnDataContextChanged;
         this.AttachedToVisualTree += (_, _) => this.Subscribe(this.DataContext as ChatViewModel);
         this.DetachedFromVisualTree += (_, _) => this.Subscribe(null);
+    }
+
+    private void OnAnchorAttached(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        if (sender is Border { DataContext: WorkflowCard { IsActive: true } card } anchor)
+        {
+            this.actionAnchor = anchor;
+            this.ActionBar.DataContext = card;
+        }
+    }
+
+    private void OnAnchorDetached(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        if (ReferenceEquals(sender, this.actionAnchor))
+        {
+            this.actionAnchor = null;
+            this.ActionBar.DataContext = null;
+        }
+    }
+
+    private void PositionActions()
+    {
+        if (this.actionAnchor is not { IsEffectivelyVisible: true } anchor ||
+            anchor.TranslatePoint(default, this.Feed) is not { } point) return;
+
+        // Размер места в ленте не зависит от заголовка закреплённой панели.
+        // При прокрутке не пересоздаём кнопки и не теряем фокус клавиатуры.
+        var height = this.ActionButtons.Bounds.Height;
+        anchor.Height = height;
+        // Если все варианты не помещаются даже без текста, они прокручиваются
+        // вместе с лентой. Иначе закреплённая панель закрыла бы часть вариантов.
+        var pinned = height + 40 < this.Feed.Bounds.Height &&
+            (point.Y < 0 || point.Y + height > this.Feed.Bounds.Height + 0.5);
+        this.PinnedTitle.IsVisible = pinned;
+        this.actionPosition.Y = pinned ? Math.Max(0, this.Feed.Bounds.Height - this.ActionBar.Bounds.Height) : point.Y;
+    }
+
+    private void OnActionWheel(object? sender, PointerWheelEventArgs e)
+    {
+        // Панель находится поверх ленты, поэтому колесо над ней передаём ленте.
+        this.MessagesScroll.Offset -= new Vector(0, e.Delta.Y * 50);
+        e.Handled = true;
+    }
+
+    private void OnToggleMessage(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: ChatMessageItem item }) item.IsExpanded = !item.IsExpanded;
     }
 
     private void OnDataContextChanged(object? sender, EventArgs e)

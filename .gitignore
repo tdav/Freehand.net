@@ -14,4 +14,7 @@ TestResults/
 CLAUDE.local.md
 appsettings.Local.json
 appsettings.local.json
-/publish
+/publish/*
+!/publish/build.sh
+!/publish/build.bat
+.DS_Store

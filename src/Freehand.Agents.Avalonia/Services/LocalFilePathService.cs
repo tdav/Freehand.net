@@ -97,7 +97,8 @@ public static partial class LocalFilePathService
         }
 
         var cleaned = StripLocationSuffix(raw).Trim();
-        if (!IsAbsoluteWindowsOrUncPath(cleaned))
+        // Не принимаем команды чата (/help, /status) за пути.
+        if (!IsAbsoluteWindowsOrUncPath(cleaned) && !IsUnixPath(cleaned))
         {
             return false;
         }
@@ -263,7 +264,14 @@ public static partial class LocalFilePathService
             {
                 Process.Start(BuildExplorerStartInfo(fullPath));
             }
-            else
+            else if (OperatingSystem.IsMacOS() && IsUnixPath(fullPath))
+            {
+                var info = new ProcessStartInfo("/usr/bin/open");
+                if (File.Exists(fullPath)) info.ArgumentList.Add("-R");
+                info.ArgumentList.Add(fullPath);
+                Process.Start(info);
+            }
+            else if (IsUnixPath(fullPath))
             {
                 var target = File.Exists(fullPath) ? Path.GetDirectoryName(fullPath) ?? fullPath : fullPath;
                 Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
@@ -584,8 +592,13 @@ public static partial class LocalFilePathService
         return text;
     }
 
+    private static bool IsUnixPath(string path) =>
+        !OperatingSystem.IsWindows() && path.StartsWith('/') && !path.StartsWith("//", StringComparison.Ordinal)
+        && path.IndexOf('/', 1) > 1;
+
     private static string NormalizePathSeparators(string path)
     {
+        if (IsUnixPath(path)) return Path.TrimEndingDirectorySeparator(path);
         var normalized = path.Replace('/', '\\');
         // Убираем хвостовой разделитель, кроме корня диска (C:\).
         while (normalized.Length > 3 && normalized.EndsWith('\\'))
@@ -604,7 +617,7 @@ public static partial class LocalFilePathService
     }
 
     [GeneratedRegex(
-        """(?:"(?<quoted>(?:[A-Za-z]:[\\/]|\\\\[^\\/\r\n"]+[\\/][^\\/\r\n"]+|file:///)[^\r\n"<>*?|]+)")|(?<![A-Za-z0-9_:/\\])(?:file:///[^\s<>"'`|*?]+|[A-Za-z]:[\\/][^\s<>"'`|*?]*|\\\\[^\\/\s<>"'`|*?]+[\\/][^\s<>"'`|*?]+)""",
+        """(?:"(?<quoted>(?:[A-Za-z]:[\\/]|\\\\[^\\/\r\n"]+[\\/][^\\/\r\n"]+|file:///|/[^/"]+/)[^\r\n"<>*?|]+)")|(?<![A-Za-z0-9_:/\\])(?:/[^/\s<>"'`|*?]+/[^\s<>"'`|*?]+|file:///[^\s<>"'`|*?]+|[A-Za-z]:[\\/][^\s<>"'`|*?]*|\\\\[^\\/\s<>"'`|*?]+[\\/][^\s<>"'`|*?]+)""",
         RegexOptions.Compiled | RegexOptions.IgnoreCase)]
     private static partial Regex PathCandidateRegex();
 

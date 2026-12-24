@@ -195,8 +195,12 @@ public sealed class SettingsTests : IDisposable
             var selection = settings.Resolve();
 
             Assert.Equal("local-ai", selection.Name);
-            Assert.Equal(LocalModel, selection.Connection.Model);
-            Assert.Equal("http://localhost:38000/v1", selection.Connection.BaseUrl!.ToString());
+            Assert.Equal("SmolSwarm-9B-oQ4h", selection.Connection.Model);
+            Assert.True(selection.ModelListed);
+            Assert.Equal("http://localhost:48000/v1", selection.Connection.BaseUrl!.ToString());
+            var localModels = settings.ListAvailableModels().Where(m => m.ProviderName == "local-ai");
+            Assert.Contains(localModels, m => m.ModelId == "Qwen4-35B-A3B-oQ3h-mtp");
+            Assert.Contains(localModels, m => m.ModelId == "SmolSwarm-9B-oQ4h");
             Assert.Equal(65536, selection.ContextLimit);
             Assert.Equal(16384, selection.OutputLimit);
             Assert.Equal(["anthropic", "local-ai", "openai"], settings.Providers.Keys.Order());

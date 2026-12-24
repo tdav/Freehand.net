@@ -15,6 +15,7 @@ public sealed partial class ChatViewModel
     public void RestoreWorkflow()
     {
         this.StopSpeech();
+        this.CancelVoiceInput();
         if (this.workflowCard is { } old)
         {
             old.IsActive = false;
@@ -25,10 +26,31 @@ public sealed partial class ChatViewModel
         {
             try
             {
-                if (this.runtime.Workflow.Current is { } snapshot)
+                var snapshot = this.runtime.Workflow.Current;
+                if (!this.Messages.Any(m => m.IsWorkflow))
                 {
-                    this.ShowWorkflow(snapshot);
+                    try
+                    {
+                        foreach (var entry in this.runtime.Workflow.ReadChatHistory(snapshot))
+                        {
+                            var card = entry.Stage is { } stage ? new WorkflowCard(stage, _ => Task.CompletedTask) : null;
+                            var item = new ChatMessageItem(card == null ? ChatMessageKind.User : ChatMessageKind.Workflow,
+                                card?.Snapshot.Stage ?? "Вы", card?.Text ?? entry.Answer!)
+                            {
+                                Timestamp = entry.Time.ToString("HH:mm:ss"),
+                                Workflow = card,
+                            };
+                            this.Messages.Add(item);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        this.runtime.RecordError(ex, "RestoreWorkflowHistory");
+                    }
                 }
+
+                if (snapshot is not null) this.ShowWorkflow(snapshot);
+                else this.ScrollToBottomRequested?.Invoke();
             }
             catch (Exception ex)
             {
@@ -54,12 +76,23 @@ public sealed partial class ChatViewModel
         this.workflowCancellation = cts;
         this.IsBusy = true;
         this.ActivityChanged?.Invoke("Выполняю этап…");
-        var answer = displayed?.SelectedAnswer is { } edited && input == $"/edit {edited.Key} {displayed.AnswerText.Trim()}"
-            ? $"{edited.Question}\n{displayed.AnswerText.Trim()}"
-            : displayed?.Actions.FirstOrDefault(a => a.Command == input)?.Label ?? input;
+        var answer = displayed?.Actions.FirstOrDefault(a => a.Command == input)?.Label ?? input;
+        if (displayed?.SelectedAnswer is { } edited && input == $"/edit {edited.Key} {displayed.AnswerText.Trim()}")
+        {
+            answer = $"{edited.Question}\n{displayed.AnswerText.Trim()}";
+        }
+        else if (displayed is { ShowComment: true } && input.StartsWith("/return ", StringComparison.Ordinal)
+                 && (!displayed.HasReturnStages || (uint)displayed.ReturnIndex < displayed.ReturnStages.Count))
+        {
+            var stage = displayed.HasReturnStages ? " · " + displayed.ReturnStages[displayed.ReturnIndex] : "";
+            answer = $"На доработку{stage}\n{displayed.Comment.Trim()}";
+        }
+
         if (displayed is not null)
         {
+            this.CancelVoiceInput();
             displayed.IsActive = false;
+            this.workflowCard = null;
         }
 
         try

@@ -4,6 +4,7 @@
     <AssemblyName>freehand-desktop</AssemblyName>
     <RootNamespace>Freehand.Agents.Avalonia</RootNamespace>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <ApplicationIcon>Assets\Icons\Freehand.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
@@ -23,6 +24,7 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="..\..\design.json" LogicalName="Freehand.Agents.Avalonia.design.json" />
+    <AvaloniaResource Include="Assets\Icons\Freehand.png" />
     <AvaloniaResource Include="Assets\Fonts\Manrope\*.ttf" />
     <None Update="Assets\Fonts\Manrope\OFL.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
@@ -31,4 +33,11 @@
     <!-- Локальный файл с ключом (в git не попадает): копируется к программе, но не в публикацию. -->
     <None Include="..\Freehand.Agents.Host\appsettings.Local.json" Condition="Exists('..\Freehand.Agents.Host\appsettings.Local.json')" Link="appsettings.Local.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
   </ItemGroup>
+  <!-- При кросс-публикации на Mac ссылка на Freehand.Voice собирается без RID. -->
+  <Target Name="ExcludeMacMicrophoneOnOtherPlatforms" AfterTargets="ComputeFilesToPublish"
+          Condition="'$(RuntimeIdentifier)' != '' and !$(RuntimeIdentifier.StartsWith('osx-'))">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(RelativePath)' == 'libFreehandMic.dylib'" />
+    </ItemGroup>
+  </Target>
 </Project>

@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Freehand.Agents.Avalonia.ViewModels"
+             xmlns:models="using:Freehand.Agents.Avalonia.Models"
              x:Class="Freehand.Agents.Avalonia.Views.VoiceView"
              x:DataType="vm:VoiceViewModel">
   <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{DynamicResource Swiss.Workspace}">
@@ -16,14 +17,29 @@
             <Run Text=" · Микрофон " /><Run Text="{Binding CurrentMicName}" />
           </TextBlock>
           <SelectableTextBlock Classes="code" TextWrapping="Wrap" Text="{Binding ModelsRoot}" />
-          <Button Content="Обновить устройства" Command="{Binding RefreshCommand}" />
+          <Button Classes="with-icon" Tag="{x:Static models:Icons.Refresh}" Content="Обновить устройства" Command="{Binding RefreshCommand}" />
         </StackPanel>
       </Border>
       <Border Classes="card">
         <StackPanel Spacing="8">
-          <TextBlock Text="Озвучка · Supertonic TTS" Classes="h3" TextWrapping="Wrap"/>
-          <TextBlock Text="Нажмите «Озвучить» на карточке вопроса или ответа в чате. Воспроизведение запускается только вручную."
+          <TextBlock Text="Озвучка · Supertonic 3" Classes="h3" TextWrapping="Wrap" />
+          <TextBlock Text="Нажмите значок динамика рядом со временем сообщения. Повторное нажатие остановит озвучку."
                      TextWrapping="Wrap" Foreground="{DynamicResource Swiss.InkMuted}" />
+          <TextBlock Text="{Binding SpeechStatus}" TextWrapping="Wrap" />
+          <SelectableTextBlock Classes="code" TextWrapping="Wrap" Text="{Binding SpeechModelPath}" />
+          <Button x:Name="InstallSpeechButton" Classes="with-icon" Tag="{x:Static models:Icons.Install}"
+                  Content="{Binding SpeechActionLabel}" Command="{Binding InstallSpeechCommand}"
+                  IsVisible="{Binding !InstallSpeechCommand.IsRunning}" />
+          <StackPanel Spacing="8" IsVisible="{Binding InstallSpeechCommand.IsRunning}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <ProgressBar Value="{Binding SpeechProgress}" Minimum="0" Maximum="100" Height="8"
+                           VerticalAlignment="Center" AutomationProperties.Name="Установка Supertonic 3" />
+              <TextBlock Grid.Column="1" Text="{Binding SpeechProgress, StringFormat='{}{0}%'}"
+                         Classes="caption" VerticalAlignment="Center" />
+            </Grid>
+            <Button Classes="with-icon" Tag="{x:Static models:Icons.Stop}" Content="Отменить установку"
+                    Command="{Binding CancelSpeechInstallCommand}" />
+          </StackPanel>
         </StackPanel>
       </Border>
 
@@ -77,7 +93,6 @@
                     </StackPanel>
                     <Button Grid.Column="2"
                             Content="{Binding ActionLabel}"
-                            IsEnabled="{Binding !IsCurrent}"
                             Command="{Binding $parent[UserControl].((vm:VoiceViewModel)DataContext).SelectModelCommand}"
                             CommandParameter="{Binding}"
                             VerticalAlignment="Center" />

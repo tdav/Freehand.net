@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Freehand.Agents.Avalonia.ViewModels"
+             xmlns:models="using:Freehand.Agents.Avalonia.Models"
              x:Class="Freehand.Agents.Avalonia.Views.HooksPanelView"
              x:DataType="vm:HooksPanelViewModel"
              HorizontalAlignment="Stretch"
@@ -16,12 +17,8 @@
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
           <Viewbox Width="15" Height="15" VerticalAlignment="Center">
             <Canvas Width="24" Height="24">
-              <Path Data="M17,5 A3,3 0 1,0 17,11 A3,3 0 1,0 17,5 M17,11 V15 A5,5 0 0,1 7,15 V13 L5,15 M7,13 L9,15"
-                    Fill="Transparent"
-                    Stroke="{DynamicResource Swiss.Link}"
-                    StrokeThickness="1.8"
-                    StrokeLineCap="Square"
-                    StrokeJoin="Miter" />
+              <Path Data="{x:Static models:Icons.Hooks}" Stroke="{DynamicResource Swiss.Link}"
+                    StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
             </Canvas>
           </Viewbox>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">

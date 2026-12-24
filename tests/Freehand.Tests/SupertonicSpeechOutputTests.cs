@@ -151,4 +151,126 @@ public sealed class SupertonicSpeechOutputTests
         Assert.Throws<InvalidDataException>(() => SupertonicWavePlayer.ReadSampleRate(wave));
         Assert.Throws<InvalidDataException>(() => SupertonicWavePlayer.ReadSampleRate(wave.AsSpan(0, 30)));
     }
+
+    [Fact]
+    public async Task Speak_MissingModelUsesCleanTextAndRetriesModelAfterInstallation()
+    {
+        List<string> spoken = [];
+        var installed = false;
+        async IAsyncEnumerable<byte[]> Generate(string text, [EnumeratorCancellation] CancellationToken ct)
+        {
+            await Task.Yield();
+            ct.ThrowIfCancellationRequested();
+            if (!installed) throw new DirectoryNotFoundException("/private/models");
+            yield return [1];
+        }
+
+        var speech = new SupertonicSpeechOutput(Generate, (_, _) =>
+        {
+            spoken.Add("Supertonic");
+            return Task.CompletedTask;
+        }, (text, _) =>
+        {
+            spoken.Add(text);
+            return Task.CompletedTask;
+        });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => speech.SpeakAsync("`только код`", Ct));
+        await speech.SpeakAsync("[meta] **Привет** `код` https://example.org\n```\nсекрет\n```", Ct);
+        installed = true;
+        await speech.SpeakAsync("Привет", Ct);
+        Assert.Equal(["Привет", "Supertonic"], spoken);
+    }
+
+    [Fact]
+    public async Task Speak_StopsSystemVoiceAndDoesNotRestartAfterCancellation()
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var active = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var attempts = 0;
+        var speech = new SupertonicSpeechOutput((_, _) => throw new DirectoryNotFoundException(),
+            (_, _) => throw new InvalidOperationException(), async (_, ct) =>
+            {
+                attempts++;
+                active.SetResult();
+                await Task.Delay(Timeout.Infinite, ct);
+            });
+        var reading = speech.SpeakAsync("Вопрос", stop.Token);
+        await active.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        stop.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => speech.SpeakAsync("Вопрос", stop.Token));
+        Assert.Equal(1, attempts);
+    }
+
+    [Fact]
+    public async Task Speak_FailedPlaybackAndFallbackShowOnlyLocalizedError()
+    {
+        async IAsyncEnumerable<byte[]> Generate(string text, [EnumeratorCancellation] CancellationToken ct)
+        {
+            yield return [1];
+            await Task.Delay(Timeout.Infinite, ct);
+        }
+        var speech = new SupertonicSpeechOutput(Generate, (_, _) => throw new InvalidOperationException("WinMM"),
+            (_, _) => throw new IOException("/usr/bin/say"));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => speech.SpeakAsync("Вопрос", Ct));
+        Assert.Equal("Проверьте системный голос и устройство вывода звука.", error.Message);
+    }
+
+    [Fact]
+    public async Task Speak_DoesNotRepeatCompletedChunksOnLateFailure()
+    {
+        async IAsyncEnumerable<byte[]> Generate(string text, [EnumeratorCancellation] CancellationToken ct)
+        {
+            yield return [1];
+            await Task.Yield();
+            ct.ThrowIfCancellationRequested();
+            throw new InvalidDataException();
+        }
+
+        var fallback = false;
+        var speech = new SupertonicSpeechOutput(Generate, (_, _) => Task.CompletedTask, (_, _) =>
+        {
+            fallback = true;
+            return Task.CompletedTask;
+        });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => speech.SpeakAsync("Вопрос", Ct));
+        Assert.False(fallback);
+    }
+
+    [Fact(Explicit = true)]
+    public async Task MacSystemVoice_RendersToFileAndCanBeCancelled()
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var file = Path.Combine(directory.FullName, "voice test.aiff");
+            await SystemSpeech.SayAsync("Проверка синтеза речи.", true, Ct, file);
+            Assert.True(new FileInfo(file).Length > 4096);
+
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+            stop.CancelAfter(200);
+            var longText = string.Concat(Enumerable.Repeat("Проверка остановки. ", 1000));
+            var synthesis = SystemSpeech.SayAsync(longText, true, stop.Token, Path.Combine(directory.FullName, "cancel.aiff"));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => synthesis);
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Fact(Explicit = true)]
+    public async Task NativePlayer_PlaysSilenceAndCanBeCancelled()
+    {
+        if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsWindows()) return;
+
+        await SupertonicWavePlayer.PlayAsync(SupertonicSynthesis.EncodeWave(new float[6400], 32000), Ct);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        stop.CancelAfter(200);
+        var playback = SupertonicWavePlayer.PlayAsync(SupertonicSynthesis.EncodeWave(new float[160000], 32000), stop.Token);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => playback);
+    }
 }

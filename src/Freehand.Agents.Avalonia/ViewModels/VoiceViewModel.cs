@@ -1,8 +1,10 @@
 using System.Collections.ObjectModel;
+using System.Windows.Input;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Freehand.Agents.Host;
+using Freehand.Tts;
 using Freehand.Voice.Models;
 
 namespace Freehand.Agents.Avalonia.ViewModels;
@@ -20,7 +22,7 @@ public sealed record VoiceModelViewItem(
     string StatusLabel,
     string ActionLabel);
 
-/// <summary>ViewModel раздела «Голос (ASR)»: микрофоны, модели GigaAM, загрузка и настройки словаря.</summary>
+/// <summary>Устройства и модели для диктовки и озвучки.</summary>
 public sealed class VoiceViewModel : ObservableObject
 {
     private readonly Action<Action> dispatch;
@@ -33,6 +35,10 @@ public sealed class VoiceViewModel : ObservableObject
     private bool isDownloading;
     private int downloadProgressPercent;
     private string statusMessage = string.Empty;
+    private string speechModelPath = string.Empty;
+    private string speechStatus = string.Empty;
+    private int speechProgress;
+    private bool speechModelInstalled;
 
     /// <summary>Создаёт ViewModel голосового ввода.</summary>
     public VoiceViewModel(Action<Action>? dispatchOverride = null)
@@ -40,7 +46,10 @@ public sealed class VoiceViewModel : ObservableObject
         this.dispatch = dispatchOverride ?? (action => Dispatcher.UIThread.Post(action));
         this.RefreshCommand = new AsyncRelayCommand(this.RefreshAsync);
         this.SelectMicrophoneCommand = new RelayCommand<MicDeviceViewItem>(this.SelectMicrophone);
-        this.SelectModelCommand = new AsyncRelayCommand<VoiceModelViewItem>(this.SelectModelAsync, _ => !this.IsDownloading && this.IsAvailable);
+        this.SelectModelCommand = new AsyncRelayCommand<VoiceModelViewItem>(this.SelectModelAsync,
+            item => this.IsAvailable && !this.IsDownloading && item is not { IsCurrent: true, IsInstalled: true });
+        this.InstallSpeechCommand = new AsyncRelayCommand(this.InstallSpeechAsync);
+        this.CancelSpeechInstallCommand = this.InstallSpeechCommand.CreateCancelCommand();
     }
 
     /// <summary>Событие изменения настроек голосового ввода.</summary>
@@ -129,6 +138,31 @@ public sealed class VoiceViewModel : ObservableObject
     /// <summary>Выбрать (и при необходимости скачать) ASR-модель.</summary>
     public IAsyncRelayCommand<VoiceModelViewItem> SelectModelCommand { get; }
 
+    public IAsyncRelayCommand InstallSpeechCommand { get; }
+    public ICommand CancelSpeechInstallCommand { get; }
+
+    public string SpeechModelPath
+    {
+        get => this.speechModelPath;
+        private set => this.SetProperty(ref this.speechModelPath, value);
+    }
+
+    public string SpeechStatus
+    {
+        get => this.speechStatus;
+        private set => this.SetProperty(ref this.speechStatus, value);
+    }
+
+    public int SpeechProgress
+    {
+        get => this.speechProgress;
+        private set => this.SetProperty(ref this.speechProgress, value);
+    }
+
+    public string SpeechActionLabel => this.speechModelInstalled
+        ? "Проверить и восстановить"
+        : $"Установить модель · {SupertonicModelInstaller.DownloadSize / 1_000_000} МБ";
+
     /// <summary>Привязывает runtime.</summary>
     public void AttachRuntime(FreehandRuntime nextRuntime)
     {
@@ -160,6 +194,26 @@ public sealed class VoiceViewModel : ObservableObject
 
     private async Task RefreshAsync(CancellationToken cancellationToken)
     {
+        // Озвучка доступна и при отключённой диктовке или отсутствии микрофона.
+        if (!this.InstallSpeechCommand.IsRunning)
+        {
+            try
+            {
+                var (path, installed) = await Task.Run(() =>
+                    (SupertonicSynthesis.ModelsDirectory, SupertonicSynthesis.IsModelInstalled), cancellationToken);
+                if (!cancellationToken.IsCancellationRequested && !this.InstallSpeechCommand.IsRunning)
+                {
+                    this.SpeechModelPath = path;
+                    this.SetSpeechModelStatus(installed);
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { return; }
+            catch (Exception ex)
+            {
+                this.SpeechStatus = $"Не удалось проверить каталог Supertonic 3. {ex.Message}";
+            }
+        }
+
         if (this.runtime?.Voice is not { } voice)
         {
             return;
@@ -191,7 +245,9 @@ public sealed class VoiceViewModel : ObservableObject
                 var statusLabel = isCurrent
                     ? (isInstalled ? "Активна • установлена" : "Активна • не скачана")
                     : (isInstalled ? "Установлена" : "Требует загрузки");
-                var actionLabel = isCurrent ? "Активна" : (isInstalled ? "Выбрать" : "Скачать и выбрать");
+                var actionLabel = isCurrent
+                    ? (isInstalled ? "Активна" : "Скачать")
+                    : (isInstalled ? "Выбрать" : "Скачать и выбрать");
                 this.Models.Add(new VoiceModelViewItem(model, model.Id, model.DisplayName, isCurrent, isInstalled, statusLabel, actionLabel));
             }
         }
@@ -201,6 +257,47 @@ public sealed class VoiceViewModel : ObservableObject
             {
                 this.StatusMessage = $"Не удалось обновить список устройств и моделей. {ex.Message}";
             }
+        }
+    }
+
+    private void SetSpeechModelStatus(bool installed)
+    {
+        this.speechModelInstalled = installed;
+        this.OnPropertyChanged(nameof(SpeechActionLabel));
+        this.SpeechStatus = installed
+            ? "Модель установлена. Озвучка работает локально."
+            : "Модель не установлена. Пока она недоступна, Freehand использует системный голос.";
+    }
+
+    private async Task InstallSpeechAsync(CancellationToken cancellationToken)
+    {
+        this.SpeechProgress = 0;
+        this.SpeechStatus = "Проверяем файлы и загружаем недостающие из репозитория Supertone на Hugging Face…";
+        try
+        {
+            var progress = new Progress<int>(percent => this.SpeechProgress = percent);
+            await SupertonicModelInstaller.InstallAsync(progress, cancellationToken);
+            this.SetSpeechModelStatus(true);
+        }
+        catch (OperationCanceledException)
+        {
+            this.SpeechStatus = cancellationToken.IsCancellationRequested
+                ? "Установка отменена. Проверенные файлы сохранены."
+                : "Время ожидания загрузки истекло. Попробуйте ещё раз.";
+        }
+        catch (HttpRequestException ex)
+        {
+            this.SpeechStatus = ex.StatusCode is { } code
+                ? $"Hugging Face вернул ошибку HTTP {(int)code}. Повторите установку позже."
+                : "Не удалось подключиться к Hugging Face. Проверьте соединение и повторите установку.";
+        }
+        catch (UnauthorizedAccessException)
+        {
+            this.SpeechStatus = "Нет доступа к папке модели. Проверьте права на запись или укажите другую папку в FREEHAND_TTS_MODELS.";
+        }
+        catch (Exception ex)
+        {
+            this.SpeechStatus = $"Не удалось установить Supertonic 3. {ex.Message}";
         }
     }
 

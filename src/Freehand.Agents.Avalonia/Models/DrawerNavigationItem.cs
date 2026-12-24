@@ -42,12 +42,12 @@ public sealed class DrawerNavigationItem : ObservableObject
     private string? badgeText;
 
     /// <summary>Создаёт элемент меню Drawer.</summary>
-    public DrawerNavigationItem(DrawerSection section, string title, string shortHint, string iconPathData)
+    public DrawerNavigationItem(DrawerSection section, string title, string shortHint, Geometry iconGeometry)
     {
         this.Section = section;
         this.Title = title;
         this.ShortHint = shortHint;
-        this.IconGeometry = Geometry.Parse(iconPathData);
+        this.IconGeometry = iconGeometry;
     }
 
     /// <summary>Целевой раздел.</summary>

@@ -18,7 +18,11 @@ public sealed partial class ChatViewModel
     {
         if (this.chatVisible == visible) return;
         this.chatVisible = visible;
-        if (!visible) this.StopSpeech();
+        if (!visible)
+        {
+            this.StopSpeech();
+            this.CancelVoiceInput();
+        }
         this.ToggleSpeechCommand.NotifyCanExecuteChanged();
     }
 
@@ -41,7 +45,7 @@ public sealed partial class ChatViewModel
     }
 
     private bool CanSpeak(ChatMessageItem? item) => item is { HasSpeech: true } && this.chatVisible &&
-        this.HasSpeechOutput && !this.IsRecordingVoice && !this.IsStoppingVoice;
+        this.HasSpeechOutput && !this.IsStartingVoice && !this.IsRecordingVoice && !this.IsStoppingVoice;
 
     private void ToggleSpeech(ChatMessageItem? item)
     {

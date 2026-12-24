@@ -3,6 +3,7 @@
              xmlns:vm="using:Freehand.Agents.Avalonia.ViewModels"
              xmlns:controls="using:Freehand.Agents.Avalonia.Controls"
              xmlns:host="using:Freehand.Agents.Host"
+             xmlns:models="using:Freehand.Agents.Avalonia.Models"
              x:Class="Freehand.Agents.Avalonia.Views.SessionsView"
              x:DataType="vm:SessionsViewModel">
   <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{DynamicResource Swiss.Canvas}">
@@ -11,9 +12,9 @@
         <StackPanel Spacing="12">
           <TextBlock Text="История сессий" Classes="h3" />
           <WrapPanel ItemSpacing="8" LineSpacing="8">
-            <Button Content="Обновить" Command="{Binding RefreshCommand}" />
+            <Button Classes="with-icon" Tag="{x:Static models:Icons.Refresh}" Content="Обновить" Command="{Binding RefreshCommand}" />
             <Button Content="Индексировать все" Command="{Binding IndexAllCommand}" />
-            <Button Content="Архивировать все чаты" Command="{Binding ArchiveAllChatsCommand}" />
+            <Button Classes="with-icon" Tag="{x:Static models:Icons.Archive}" Content="Архивировать все чаты" Command="{Binding ArchiveAllChatsCommand}" />
             <Button Content="Открыть задачи проекта" Command="{Binding OpenTasksCommand}"
                     IsVisible="{Binding WorkflowEnabled}" ToolTip.Tip="Выбрать задачу для продолжения в чате" />
           </WrapPanel>

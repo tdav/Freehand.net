@@ -38,6 +38,19 @@ public sealed partial class ChatViewModel : ObservableObject
     private bool playCompletionBeep = true;
     private TaskCompletionSource<bool>? voiceStopSignal;
     private Task? activeVoiceTask;
+    private CancellationTokenSource? voiceCancellation;
+    private bool IsStartingVoice
+    {
+        get;
+        set
+        {
+            if (!this.SetProperty(ref field, value)) return;
+            this.ToggleVoiceCommand.NotifyCanExecuteChanged();
+            this.ToggleSpeechCommand.NotifyCanExecuteChanged();
+            this.SendCommand.NotifyCanExecuteChanged();
+            this.OnPropertyChanged(nameof(this.IsVoiceOverlayVisible));
+        }
+    }
 
     /// <summary>Создаёт ViewModel чата.</summary>
     public ChatViewModel(Action<Action>? dispatchOverride = null, ISpeechOutput? speechOutput = null)
@@ -45,11 +58,11 @@ public sealed partial class ChatViewModel : ObservableObject
         this.dispatch = dispatchOverride ?? (action => Dispatcher.UIThread.Post(action));
         this.speechOutput = speechOutput;
         this.ToggleSpeechCommand = new RelayCommand<ChatMessageItem>(this.ToggleSpeech, this.CanSpeak);
-        this.SendCommand = new AsyncRelayCommand(this.SendAsync, () => !this.IsBusy && this.runtime is not null);
+        this.SendCommand = new AsyncRelayCommand(this.SendAsync, () => !this.IsBusy && !this.IsStartingVoice && this.runtime is not null);
         this.CancelTaskCommand = new RelayCommand(this.CancelTask, () => this.IsBusy);
-        this.ToggleVoiceCommand = new RelayCommand(
+        this.ToggleVoiceCommand = new RelayCommand<WorkflowCard>(
             this.ToggleVoice,
-            () => !this.IsStoppingVoice
+            _ => !this.IsStartingVoice && !this.IsStoppingVoice
                 && (this.IsRecordingVoice || (this.IsVoiceAvailable && !this.IsBusy && !this.IsDownloadingVoiceModel)));
         this.ApplySuggestionCommand = new RelayCommand<string>(this.ApplySuggestion);
         this.NewSessionCommand = new AsyncRelayCommand(this.ResetSessionAsync, () => !this.IsBusy && this.runtime is not null);
@@ -173,7 +186,7 @@ public sealed partial class ChatViewModel : ObservableObject
     }
 
     /// <summary>Показывать ли панель состояния голосового ввода.</summary>
-    public bool IsVoiceOverlayVisible => this.IsRecordingVoice || this.IsStoppingVoice || this.IsDownloadingVoiceModel;
+    public bool IsVoiceOverlayVisible => this.IsStartingVoice || this.IsRecordingVoice || this.IsStoppingVoice || this.IsDownloadingVoiceModel;
 
     /// <summary>Подпись единой кнопки голосового ввода («Старт» / «Стоп»).</summary>
     public string VoiceButtonLabel => this.IsStoppingVoice
@@ -220,7 +233,7 @@ public sealed partial class ChatViewModel : ObservableObject
     public IRelayCommand CancelTaskCommand { get; }
 
     /// <summary>Единая кнопка переключения голосовой диктовки: старт / стоп (Alt+D).</summary>
-    public IRelayCommand ToggleVoiceCommand { get; }
+    public IRelayCommand<WorkflowCard> ToggleVoiceCommand { get; }
 
     /// <summary>Ожидает завершения текущей голосовой диктовки (удобно для тестов и корректного завершения).</summary>
     public Task WaitForVoiceCompletionAsync() => this.activeVoiceTask ?? Task.CompletedTask;
@@ -235,14 +248,7 @@ public sealed partial class ChatViewModel : ObservableObject
     public void AttachRuntime(FreehandRuntime nextRuntime, bool clearMessages = true)
     {
         this.StopSpeech();
-        if (this.IsRecordingVoice || this.voiceStopSignal is not null)
-        {
-            this.voiceStopSignal?.TrySetResult(true);
-            this.voiceStopSignal = null;
-            this.IsRecordingVoice = false;
-            this.IsStoppingVoice = false;
-        }
-
+        this.CancelVoiceInput();
         this.runtime = nextRuntime;
         this.OnPropertyChanged(nameof(this.IsVoiceAvailable));
         this.SendCommand.NotifyCanExecuteChanged();
@@ -455,14 +461,7 @@ public sealed partial class ChatViewModel : ObservableObject
     public void PrepareForShutdown()
     {
         this.SetChatVisible(false);
-        if (this.voiceStopSignal is { } stopSignal)
-        {
-            stopSignal.TrySetCanceled();
-            this.voiceStopSignal = null;
-        }
-
-        this.IsRecordingVoice = false;
-        this.IsStoppingVoice = false;
+        this.CancelVoiceInput();
 
         foreach (var message in this.Messages)
         {
@@ -1493,131 +1492,138 @@ public sealed partial class ChatViewModel : ObservableObject
         }
     }
 
-    private void ToggleVoice()
+    private void CancelVoiceInput() => this.voiceCancellation?.Cancel();
+
+    private void ToggleVoice(WorkflowCard? target = null)
     {
         if (this.IsRecordingVoice)
         {
+            this.IsStoppingVoice = true;
             this.IsRecordingVoice = false;
-            if (this.voiceStopSignal is { } signal)
+            this.VoiceStatusText = "Распознавание…";
+            this.voiceStopSignal?.TrySetResult(true);
+            return;
+        }
+
+        if (this.voiceCancellation is not null || !this.ToggleVoiceCommand.CanExecute(target)) return;
+        if (target is not null && (!target.IsActive || !(target.ShowAnswerEditor || target.ShowComment))) return;
+
+        this.StopSpeech();
+        this.activeVoiceTask = this.RunVoiceDictationAsync(target);
+    }
+
+    private async Task RunVoiceDictationAsync(WorkflowCard? target)
+    {
+        var host = this.runtime;
+        if (host?.Voice is not { } voice) return;
+
+        var selected = target?.SelectedAnswer;
+        string ReadText() => target is null ? this.InputText : selected is null ? target.Comment : target.AnswerText;
+        int ReadCaret() => target is null ? this.CaretIndex : selected is null ? target.CommentCaret : target.AnswerTextCaret;
+        var original = ReadText();
+        var cursor = Math.Clamp(ReadCaret(), 0, original.Length);
+        var lastText = original;
+        using var cancellation = new CancellationTokenSource();
+        this.voiceCancellation = cancellation;
+        var token = cancellation.Token;
+        var stop = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        this.voiceStopSignal = stop;
+
+        void WriteText(string value, int position)
+        {
+            if (token.IsCancellationRequested || ReadText() != lastText) return;
+            lastText = value;
+            if (target is null)
             {
-                this.IsStoppingVoice = true;
-                this.VoiceStatusText = "Остановка и распознавание…";
-                signal.TrySetResult(true);
+                this.InputText = value;
+                this.CaretIndex = position;
+            }
+            else if (selected is null)
+            {
+                target.Comment = value;
+                target.CommentCaret = position;
             }
             else
             {
-                // Защита от рассинхронизации состояния: сбрасываем флаги и принудительно завершаем захват.
-                this.IsStoppingVoice = false;
-                this.VoiceStatusText = string.Empty;
-                if (this.runtime?.Voice is { } activeVoice)
-                {
-                    _ = Task.Run(() => activeVoice.CancelDictationAsync());
-                }
-            }
-
-            return;
-        }
-
-        if (this.runtime?.Voice is null || this.IsBusy || this.IsStoppingVoice || this.IsDownloadingVoiceModel)
-        {
-            return;
-        }
-
-        this.StopSpeech();
-        this.activeVoiceTask = this.RunVoiceDictationAsync();
-    }
-
-    private async Task RunVoiceDictationAsync()
-    {
-        if (this.runtime?.Voice is not { } voice || this.IsBusy)
-        {
-            return;
-        }
-
-        if (!voice.IsCurrentModelAvailable)
-        {
-            var downloaded = await this.DownloadCurrentVoiceModelAsync();
-            if (!downloaded)
-            {
-                return;
+                target.AnswerText = value;
+                target.AnswerTextCaret = position;
             }
         }
 
-        var cursor = Math.Clamp(this.CaretIndex, 0, this.InputText.Length);
-        var prefix = this.InputText[..cursor];
-        var suffix = this.InputText[cursor..];
-        void OnPreview(string text)
+        void Insert(string text)
         {
-            this.dispatch(() =>
-            {
-                var (combined, nextCursor) = FreehandRuntime.InsertVoiceText(prefix, suffix, text);
-                this.InputText = combined;
-                this.CaretIndex = nextCursor;
-            });
+            var (value, position) = FreehandRuntime.InsertVoiceText(original[..cursor], original[cursor..], text);
+            WriteText(value, position);
         }
 
+        void OnPreview(string text) => this.dispatch(() =>
+        {
+            if (ReferenceEquals(this.voiceCancellation, cancellation) && this.IsRecordingVoice) Insert(text);
+        });
+
+        void OnEditorChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (target is not { IsActive: true } ||
+                (selected is null ? !target.ShowComment : !ReferenceEquals(selected, target.SelectedAnswer)))
+                cancellation.Cancel();
+        }
+
+        if (target is not null) target.PropertyChanged += OnEditorChanged;
         voice.PreviewChanged += OnPreview;
-        this.voiceStopSignal = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        this.IsStartingVoice = true;
+        var started = false;
         try
         {
-            this.StopSpeech();
-            voice.StartDictation();
-        }
-        catch (Exception ex)
-        {
-            voice.PreviewChanged -= OnPreview;
-            this.voiceStopSignal = null;
-            var report = this.runtime.RecordError(ex, "StartVoiceDictation");
-            this.AddMessage(new ChatMessageItem(ChatMessageKind.Error, "Ошибка микрофона", $"{ex.Message} [{report.ErrorId}]", isError: true));
-            return;
-        }
+            if (!voice.IsCurrentModelAvailable && !await this.DownloadCurrentVoiceModelAsync(token)) return;
+            this.VoiceStatusText = "Подключение микрофона…";
+            await voice.StartDictationAsync(token);
+            started = true;
+            token.ThrowIfCancellationRequested();
+            this.IsRecordingVoice = true;
+            this.IsStartingVoice = false;
+            var clock = Stopwatch.StartNew();
+            this.ActivityChanged?.Invoke("● Запись голоса…");
 
-        this.IsRecordingVoice = true;
-        var clock = Stopwatch.StartNew();
-        this.ActivityChanged?.Invoke("● Запись голоса…");
-
-        try
-        {
-            while (!this.voiceStopSignal.Task.IsCompleted)
+            while (!stop.Task.IsCompleted)
             {
-                var rms = voice.CurrentRmsDb;
-                var normalized = Math.Clamp((rms + 60.0) / 60.0 * 100.0, 0.0, 100.0);
-                this.VoiceLevelPercent = normalized;
-                this.VoiceStatusText = $"● Запись {clock.Elapsed:mm\\:ss} (нажмите «Стоп» или Alt+D)";
-                await Task.WhenAny(this.voiceStopSignal.Task, Task.Delay(80));
+                token.ThrowIfCancellationRequested();
+                this.VoiceLevelPercent = Math.Clamp((voice.CurrentRmsDb + 60.0) / 60.0 * 100.0, 0.0, 100.0);
+                this.VoiceStatusText = $"● Запись {clock.Elapsed:mm\\:ss} · Для остановки нажмите микрофон или Alt+D";
+                await Task.WhenAny(stop.Task, Task.Delay(80, token));
             }
 
-            await this.voiceStopSignal.Task;
-
-            this.IsRecordingVoice = false;
-            this.IsStoppingVoice = true;
-            this.VoiceStatusText = "Распознавание…";
+            token.ThrowIfCancellationRequested();
             this.ActivityChanged?.Invoke("Распознавание речи…");
-
             var finalText = await Task.Run(() => voice.StopDictationAsync());
-            var (combined, nextCursor) = FreehandRuntime.InsertVoiceText(prefix, suffix, finalText);
-            this.InputText = combined;
-            this.CaretIndex = nextCursor;
+            Insert(finalText);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            if (started) await voice.CancelDictationAsync();
         }
         catch (Exception ex)
         {
-            var report = this.runtime.RecordError(ex, "VoiceDictation");
-            this.AddMessage(new ChatMessageItem(ChatMessageKind.Error, "Ошибка голосового ввода", $"{ex.Message} [{report.ErrorId}]", isError: true));
-            this.InputText = prefix + suffix;
-            this.CaretIndex = prefix.Length;
+            if (token.IsCancellationRequested) return;
+            var report = host.RecordError(ex, "VoiceDictation");
+            this.AddMessage(new ChatMessageItem(ChatMessageKind.Error, started ? "Ошибка голосового ввода" : "Ошибка микрофона",
+                $"{ex.Message} [{report.ErrorId}]", isError: true));
+            WriteText(original, cursor);
         }
         finally
         {
+            if (target is not null) target.PropertyChanged -= OnEditorChanged;
             voice.PreviewChanged -= OnPreview;
             this.voiceStopSignal = null;
+            this.voiceCancellation = null;
+            this.IsStartingVoice = false;
             this.IsRecordingVoice = false;
             this.IsStoppingVoice = false;
             this.VoiceLevelPercent = 0;
-            this.ActivityChanged?.Invoke("Готов");
+            if (!this.IsBusy) this.ActivityChanged?.Invoke(this.ReadyStatus);
         }
     }
 
-    private async Task<bool> DownloadCurrentVoiceModelAsync()
+    private async Task<bool> DownloadCurrentVoiceModelAsync(CancellationToken token)
     {
         if (this.runtime?.Voice is not { } voice)
         {
@@ -1634,17 +1640,20 @@ public sealed partial class ChatViewModel : ObservableObject
                 var pct = p.TotalBytes > 0 ? Math.Min(100, (int)(p.BytesDownloaded * 100 / p.TotalBytes)) : 0;
                 this.dispatch(() =>
                 {
+                    if (token.IsCancellationRequested || !this.IsDownloadingVoiceModel) return;
                     this.VoiceDownloadPercent = pct;
                     this.VoiceStatusText = $"Загрузка ASR ({p.FileIndex + 1}/{p.FileCount}): {pct}%";
                 });
             });
-            await voice.EnsureModelAvailableAsync(progress, CancellationToken.None);
+            await voice.EnsureModelAvailableAsync(progress, token);
+            token.ThrowIfCancellationRequested();
             this.AddMessage(new ChatMessageItem(ChatMessageKind.System, "Голос готов", $"✓ ASR-модель {voice.CurrentModel.Id} загружена."));
             this.RuntimeStateChanged?.Invoke();
             return true;
         }
         catch (Exception ex)
         {
+            if (token.IsCancellationRequested) return false;
             var report = this.runtime.RecordError(ex, "DownloadVoiceModel", new Dictionary<string, string?> { ["ModelId"] = voice.CurrentModel.Id });
             this.AddMessage(new ChatMessageItem(ChatMessageKind.Error, "Ошибка загрузки ASR", $"{ex.Message} [{report.ErrorId}]", isError: true));
             return false;

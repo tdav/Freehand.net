@@ -44,9 +44,13 @@ public sealed class VoiceInputSession : IDisposable
         {
             this.mic = new WasapiMicCapture();
         }
+        else if (OperatingSystem.IsMacOS())
+        {
+            this.mic = new MacMicCapture();
+        }
         else
         {
-            throw new PlatformNotSupportedException("Локальный голосовой ввод WASAPI поддерживается только на Windows.");
+            throw new PlatformNotSupportedException("Локальный голосовой ввод поддерживается на Windows и macOS.");
         }
 
         var useTerms = options.TermsEnabled && (myAsrConfig.TermsEnabled ?? true);
@@ -145,7 +149,25 @@ public sealed class VoiceInputSession : IDisposable
     }
 
     /// <summary>Запускает запись речи с текущего микрофона.</summary>
-    public void StartDictation()
+    public void StartDictation() => this.StartDictationAsync().GetAwaiter().GetResult();
+
+    /// <summary>Запрашивает доступ к микрофону при первой диктовке на macOS.</summary>
+    public async Task StartDictationAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(this.disposed, this);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (OperatingSystem.IsMacOS() && this.mic is MacMicCapture)
+        {
+            await MacMicCapture.RequestAccessAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
+            // Запуск AVCaptureSession может занять время, не блокируем поток интерфейса.
+            await Task.Run(this.StartCapture, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        this.StartCapture();
+    }
+
+    private void StartCapture()
     {
         var micDevice = this.currentMic ?? this.ResolveMicrophone(null)
             ?? throw new InvalidOperationException("Не найден активный микрофон.");

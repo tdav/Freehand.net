@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="1024" height="1024">
+<defs><linearGradient id="spine" x1="25%" y1="0%" x2="68%" y2="100%"><stop offset="0" stop-color="#2864bd"/><stop offset="0.5" stop-color="#82dbff"/><stop offset="1" stop-color="#e3ffff"/></linearGradient>
+<linearGradient id="wing" x1="25%" y1="0%" x2="68%" y2="100%"><stop offset="0" stop-color="#fff"/><stop offset="0.5" stop-color="#f3fcff"/><stop offset="1" stop-color="#d7efff"/></linearGradient>
+<linearGradient id="lower" x1="25%" y1="0%" x2="68%" y2="100%"><stop offset="0" stop-color="#f7ffff"/><stop offset="1" stop-color="#9ce5ff"/></linearGradient>
+
+</defs>
+
+<path d="M25 101L42 42Q46 29 58 29H73L56 79Q50 101 25 101Z" fill="url(#spine)"/>
+<path d="M34.5 68L42 42Q46 29 58 29H107Q102 50 84 50H58Q40 50 34.5 68Z" fill="url(#wing)"/>
+<path d="M25 101L32.4 75Q37 60 53 60H87Q82 79 67 79H50Q32 79 25 101Z" fill="url(#lower)"/>
+<path d="M25 101Q32 79 50 79H56Q49 100 25 101Z" fill="url(#spine)"/>
+</svg>

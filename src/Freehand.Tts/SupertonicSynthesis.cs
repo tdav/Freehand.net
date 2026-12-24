@@ -9,6 +9,9 @@ public static class SupertonicSynthesis
 {
     private static readonly Lock Sync = new();
     private static Task<SupertonicTtsEngine>? loading;
+    internal static readonly string BundledDirectory = Path.Combine(AppContext.BaseDirectory, "models", "supertonic-3");
+
+    public static bool IsModelInstalled => SupertonicModelInstaller.HasModelFiles(ModelsDirectory);
 
     public static string ModelsDirectory
     {
@@ -16,8 +19,7 @@ public static class SupertonicSynthesis
         {
             var configured = Environment.GetEnvironmentVariable("FREEHAND_TTS_MODELS");
             if (!string.IsNullOrWhiteSpace(configured)) return Path.GetFullPath(configured);
-            var bundled = Path.Combine(AppContext.BaseDirectory, "models", "supertonic-3");
-            return Directory.Exists(bundled) ? bundled : Path.Combine(
+            return SupertonicModelInstaller.HasModelFiles(BundledDirectory) ? BundledDirectory : Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "Freehand", "Models", "supertonic-3");
         }
@@ -50,8 +52,8 @@ public static class SupertonicSynthesis
     private static SupertonicTtsEngine Load()
     {
         var directory = ModelsDirectory;
-        if (!File.Exists(Path.Combine(directory, "onnx", "tts.json")))
-            throw new DirectoryNotFoundException($"Не найдена модель Supertonic 3 в {directory}. Укажите каталог в FREEHAND_TTS_MODELS.");
+        if (!SupertonicModelInstaller.HasModelFiles(directory))
+            throw new DirectoryNotFoundException($"Модель Supertonic 3 отсутствует или неполна в {directory}. Установите её в разделе «Голос» или укажите каталог в FREEHAND_TTS_MODELS.");
         var engine = new SupertonicTtsEngine(new TtsEngineSettings(InferenceSteps: 8, MaxConcurrency: 1,
             IntraOpThreads: Math.Clamp(Environment.ProcessorCount / 2, 1, 4), IdleUnload: TimeSpan.FromMinutes(10)));
         try

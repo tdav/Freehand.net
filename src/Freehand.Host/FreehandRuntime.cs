@@ -476,7 +476,7 @@ public sealed class FreehandRuntime : IAsyncDisposable
     /// <summary>Текущая сессия агента.</summary>
     public AgentSession Session { get; private set; }
 
-    /// <summary>Локальный голосовой ввод (Windows WASAPI + GigaAM).</summary>
+    /// <summary>Локальный голосовой ввод (Windows WASAPI или macOS AVFoundation + GigaAM).</summary>
     public VoiceInputSession? Voice { get; }
 
     /// <summary>Последний снимок статистики использования токенов.</summary>
@@ -837,7 +837,8 @@ public sealed class FreehandRuntime : IAsyncDisposable
         {
             // Настройки уже разрешены. У обнаружения навыков, миграции SQLite, голоса
             // и проверки хуков нет зависимостей друг от друга и от подключения MCP.
-            var voiceTask = voice is null && enableVoice && settings.Voice.Enabled && OperatingSystem.IsWindows()
+            var voiceTask = voice is null && enableVoice && settings.Voice.Enabled
+                && (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
                 ? Task.Run(InitializeVoice, cancellationToken)
                 : Task.CompletedTask;
             var skillsTask = Task.Run(() =>

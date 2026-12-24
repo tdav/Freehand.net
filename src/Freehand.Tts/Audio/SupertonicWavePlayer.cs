@@ -11,12 +11,12 @@ internal static class SupertonicWavePlayer
     private const uint HeaderDone = 0x00000001;
     private const int HeaderLength = 44;
 
-    internal static Task PlayAsync(byte[] wave, CancellationToken ct)
+    internal static Task PlayAsync(byte[] wave, CancellationToken ct) => Task.Run(() =>
     {
-        if (!OperatingSystem.IsWindows())
-            throw new PlatformNotSupportedException("Воспроизведение Supertonic в Freehand доступно в Windows.");
-        return Task.Run(() => Play(wave, ct), ct);
-    }
+        if (OperatingSystem.IsMacOS()) MacWavePlayer.Play(wave, ct);
+        else if (OperatingSystem.IsWindows()) Play(wave, ct);
+        else throw new PlatformNotSupportedException("Озвучка доступна в macOS и Windows.");
+    }, ct);
 
     internal static uint ReadSampleRate(ReadOnlySpan<byte> wav)
     {

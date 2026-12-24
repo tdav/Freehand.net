@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Freehand.Agents.Avalonia.ViewModels"
+             xmlns:models="using:Freehand.Agents.Avalonia.Models"
              x:Class="Freehand.Agents.Avalonia.Views.ModelsView"
              x:DataType="vm:ModelsViewModel">
   <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -12,7 +13,7 @@
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <TextBox PlaceholderText="Поиск по провайдеру или модели" AutomationProperties.Name="Поиск моделей"
                      Text="{Binding FilterText, Mode=TwoWay}" />
-            <Button Grid.Column="1" Content="Обновить" Command="{Binding RefreshCommand}" />
+            <Button Classes="with-icon" Grid.Column="1" Tag="{x:Static models:Icons.Refresh}" Content="Обновить" Command="{Binding RefreshCommand}" />
           </Grid>
         </StackPanel>
       </Border>

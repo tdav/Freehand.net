@@ -142,6 +142,11 @@ public sealed class MarkdownAndCustomMcpTests
                 var assistantMarkdown = Assert.Single(markdownViews, v => v.Markdown.Contains("Архитектура ответа"));
                 Assert.Equal(2, assistantMarkdown.RenderedDiagramCount);
 
+                var heading = Assert.Single(assistantMarkdown.GetVisualDescendants().OfType<SelectableTextBlock>(),
+                    block => block.FontSize == 20);
+                Assert.True(heading.LineHeight >= heading.FontSize * 1.4);
+                Assert.True(heading.Bounds.Height >= heading.LineHeight);
+
                 var renderedImages = assistantMarkdown.GetVisualDescendants()
                     .OfType<Image>()
                     .Where(img => img.Source is Bitmap bmp && bmp.PixelSize.Width > 0 && bmp.PixelSize.Height > 0)
@@ -348,7 +353,7 @@ public sealed class MarkdownAndCustomMcpTests
 
                 // Повторное нажатие ТОЙ ЖЕ кнопки останавливает запись, снимает пульсацию и вставляет распознанный текст.
                 vm.Chat.ToggleVoiceCommand.Execute(null);
-                await vm.Chat.WaitForVoiceCompletionAsync();
+                await vm.Chat.WaitForVoiceCompletionAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
                 Dispatcher.UIThread.RunJobs();
 
                 Assert.False(vm.Chat.IsRecordingVoice);
@@ -372,7 +377,7 @@ public sealed class MarkdownAndCustomMcpTests
                 // Кликаем мышью повторно по центру кнопки во время записи (поверх Viewbox/Canvas/Path).
                 window.MouseDown(center, MouseButton.Left);
                 window.MouseUp(center, MouseButton.Left);
-                await vm.Chat.WaitForVoiceCompletionAsync();
+                await vm.Chat.WaitForVoiceCompletionAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
                 Dispatcher.UIThread.RunJobs();
 
                 Assert.False(vm.Chat.IsRecordingVoice);
@@ -390,6 +395,46 @@ public sealed class MarkdownAndCustomMcpTests
                 Assert.False(vm.Chat.IsRecordingVoice);
                 Assert.False(vm.Chat.IsStoppingVoice);
                 Assert.Contains(vm.Chat.Messages, m => m.Kind == ChatMessageKind.User && m.Body.Contains("проверка голоса успешно"));
+
+                // Ни правка, ни замечание не должны перезаписать черновик основного поля.
+                vm.Chat.InputText = "Черновик";
+                var card = new WorkflowCard(new WorkflowSnapshot("run", "current", "Интервью", "interviewer",
+                    "Вопрос", [new("Правка", "/edit "), new("Замечание", "/return ")],
+                    EditableAnswers: [new("key", "Вопрос", "до после")]), _ => Task.CompletedTask);
+                vm.Chat.Messages.Add(new ChatMessageItem(ChatMessageKind.Workflow, "Этап", card.Text) { Workflow = card });
+                await card.Actions[0].Invoke.ExecuteAsync(null);
+                Dispatcher.UIThread.RunJobs();
+                var edit = Assert.Single(chatView.GetVisualDescendants().OfType<TextBox>(),
+                    box => box.DataContext == card && box.IsEffectivelyVisible);
+                edit.Focus();
+                edit.CaretIndex = 2;
+                window.KeyPress(Key.D, RawInputModifiers.Alt, PhysicalKey.D, "d");
+                Assert.True(vm.Chat.IsRecordingVoice);
+                window.KeyPress(Key.D, RawInputModifiers.Alt, PhysicalKey.D, "d");
+                await vm.Chat.WaitForVoiceCompletionAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+                Assert.Equal("до проверка голоса успешно после", card.AnswerText);
+                Assert.Equal("Черновик", vm.Chat.InputText);
+                card.CancelEditCommand.Execute(null);
+                await card.Actions[1].Invoke.ExecuteAsync(null);
+                Dispatcher.UIThread.RunJobs();
+                var mic = Assert.Single(chatView.GetVisualDescendants().OfType<Button>(),
+                    button => button.DataContext == card && button.Classes.Contains("voice-mic") && button.IsEffectivelyVisible);
+                Assert.Same(card, mic.CommandParameter);
+                mic.Focus();
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "Enter");
+                Assert.True(vm.Chat.IsRecordingVoice);
+                mic.Focus();
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "Enter");
+                await vm.Chat.WaitForVoiceCompletionAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+                Assert.Equal("проверка голоса успешно", card.Comment);
+                Assert.Equal("Черновик", vm.Chat.InputText);
+                mic.Command!.Execute(mic.CommandParameter);
+                Assert.True(vm.Chat.IsRecordingVoice);
+                card.IsActive = false;
+                await vm.Chat.WaitForVoiceCompletionAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+                Assert.False(vm.Chat.IsRecordingVoice);
+                Assert.False(card.ShowComment);
+                Assert.Equal("Черновик", vm.Chat.InputText);
 
                 window.Close();
                 return true;

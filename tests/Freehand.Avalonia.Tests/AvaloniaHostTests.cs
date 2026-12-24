@@ -1,5 +1,7 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Freehand.Agents.Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Media;
@@ -204,6 +206,12 @@ public sealed class AvaloniaHostTests
                 Assert.Equal(SplitViewPanePlacement.Left, drawer.PanePlacement);
                 Assert.Equal(SplitViewDisplayMode.CompactInline, drawer.DisplayMode);
                 Assert.True(drawer.IsPaneOpen);
+                Assert.NotNull(window.Icon);
+                Assert.NotNull(window.FindControl<Image>("BrandIcon")!.Source);
+                var send = Assert.Single(window.GetVisualDescendants().OfType<Button>(), b => b.Command == vm.Chat.SendCommand);
+                var icon = Assert.Single(send.GetVisualDescendants().OfType<global::Avalonia.Controls.Shapes.Path>());
+                Assert.Same(Icons.Send, icon.Data);
+                Assert.NotNull(icon.Stroke);
 
                 // Хоткей Ctrl+B сворачивает и разворачивает Drawer Menu.
                 window.KeyPress(Key.B, RawInputModifiers.Control, PhysicalKey.B, "b");
@@ -275,6 +283,8 @@ public sealed class AvaloniaHostTests
                 var compactFrame = window.CaptureRenderedFrame();
                 Assert.NotNull(compactFrame);
                 Assert.Equal(SplitViewDisplayMode.Overlay, drawer.DisplayMode);
+                Assert.True(icon.IsEffectivelyVisible);
+                Assert.True(icon.Bounds.Width > 0);
 
                 window.Close();
                 return true;
@@ -671,6 +681,15 @@ public sealed class AvaloniaHostTests
                 window.Height = 400;
                 Capture("08-chat-compact-640x400.png");
 
+                // Сохраняем рядом длинную подпись, клавиатурный фокус и недоступную кнопку.
+                vm.SelectSection(DrawerSection.Skills);
+                Dispatcher.UIThread.RunJobs();
+                var skills = Assert.Single(window.GetVisualDescendants().OfType<SkillsView>());
+                skills.FindControl<Button>("ToggleSkillInstallerButton")!.Focus(NavigationMethod.Tab);
+                var refresh = Assert.Single(skills.GetVisualDescendants().OfType<Button>(), b => b.Tag == Icons.Refresh);
+                refresh.IsEnabled = false;
+                Capture("09-skills-compact-640x400.png");
+
                 window.Close();
                 return true;
             },
@@ -687,8 +706,16 @@ public sealed class AvaloniaHostTests
             {
                 using var ws = new TestWorkspace(workflowEnabled: true);
                 var client = new ScriptedChatClient();
-                client.EnqueueReply("Сохранить текущий вопрос при закрытии окна. Проверка — повторно открыть чат.");
-                await using var vm = await CreateInitializedViewModelAsync(ws, client);
+                client.EnqueueReply("""
+                    # Восстановление диалога
+
+                    Сохранить текущий вопрос при закрытии окна.
+
+                    - **История** — показать предыдущие вопросы и ответы.
+                    - **Продолжение** — вернуть пользователя к открытому вопросу.
+                    - **Проверка** — повторно открыть чат и убедиться, что ответ отправляется один раз.
+                    """);
+                await using var vm = await CreateInitializedViewModelAsync(ws, client, new TestSpeechOutput());
                 vm.Chat.PlayCompletionBeep = false;
                 var window = new MainWindow { DataContext = vm, Width = 1200, Height = 750 };
                 window.Show();
@@ -717,6 +744,10 @@ public sealed class AvaloniaHostTests
                 Assert.Contains("Сохранить текущий вопрос", first.Text);
                 Assert.DoesNotContain("/approve", first.Text);
                 Assert.DoesNotContain("/return", first.Text);
+                var planView = Assert.Single(window.GetVisualDescendants().OfType<MarkdownMessageView>(),
+                    view => view.IsEffectivelyVisible && view.Markdown == first.Text);
+                Assert.DoesNotContain(planView.GetVisualDescendants().OfType<SelectableTextBlock>(),
+                    block => block.Text?.Contains("**") == true);
                 Capture("workflow-plan");
                 Assert.False(vm.Chat.IsBusy);
                 Assert.True(vm.Chat.SendCommand.CanExecute(null));
@@ -784,7 +815,7 @@ public sealed class AvaloniaHostTests
                 using var ws = new TestWorkspace(workflowEnabled: true);
                 var client = new ScriptedChatClient();
                 client.EnqueueReply("Уточнить платформу и действия игрока.");
-                client.EnqueueReply("""{"next":"platform","questions":[{"key":"platform","text":"Где запускать игру?"}]}""");
+                client.EnqueueReply("""{"next":"platform","questions":[{"key":"platform","text":"Где запускать игру?","options":["Веб-версия","На компьютере"]}]}""");
                 client.EnqueueReply("""{"next":"gameplay","text":"Какие действия нужны игроку?"}""");
                 client.EnqueueReply("""{"next":"acceptance"}""");
                 client.EnqueueReply("""{"next":"acceptance"}""");
@@ -794,7 +825,20 @@ public sealed class AvaloniaHostTests
                 window.Show();
                 await vm.Chat.SubmitPromptAsync("Создай игру про клетки");
                 await vm.Chat.RunWorkflowAsync("/approve");
-                await vm.Chat.SubmitPromptAsync("Веб-версия");
+                Dispatcher.UIThread.RunJobs();
+                var previous = vm.Chat.CurrentWorkflow!;
+                var choice = Assert.Single(window.GetVisualDescendants().OfType<Button>(),
+                    b => b.IsEffectivelyVisible && b.DataContext is WorkflowAction { Label: "Веб-версия" });
+                var option = (WorkflowAction)choice.DataContext!;
+                var pending = option.Invoke.ExecuteAsync(null);
+                Assert.False(previous.IsActive);
+                Assert.Null(previous.VisibleActions);
+                await option.Invoke.ExecuteAsync(null);
+                await pending;
+                Dispatcher.UIThread.RunJobs();
+                Assert.Single(vm.Chat.Messages, message => message.IsUser && message.Body == "Веб-версия");
+                Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(),
+                    b => b.DataContext is WorkflowAction a && previous.Actions.Contains(a));
                 Assert.Contains("[gameplay]", vm.Chat.CurrentWorkflow!.Text);
                 await vm.Chat.SubmitPromptAsync("Выбор предоставляю тебе. Нужны макроорганизмы.");
                 var card = Assert.IsType<WorkflowCard>(vm.Chat.CurrentWorkflow);
@@ -872,11 +916,12 @@ public sealed class AvaloniaHostTests
                 var window = new MainWindow { DataContext = vm };
                 window.Show();
                 Dispatcher.UIThread.RunJobs();
-                var document = string.Join("\n", Enumerable.Range(1, 120).Select(i =>
-                    $"Требование {i}. После перезапуска сохраняются ответы и номер текущего вопроса."));
+                vm.Chat.Messages.Clear();
+                var document = "# Проверка требований\n\n" + string.Join("\n", Enumerable.Range(1, 60).Select(i =>
+                    $"- **Требование {i}**. После перезапуска сохраняются ответы и номер текущего вопроса."));
                 var snapshot = new WorkflowSnapshot("run-a", "ask-a", "Проверка спецификации", "Верификатор", document,
-                    [new("Утвердить", "/approve"), new("Вернуть автору", "/return "), new("Остановить", "/stop")],
-                    StageNumber: 5);
+                    [new("Утвердить спецификацию и перейти к плану реализации", "/approve"), new("Вернуть автору", "/return "), new("Остановить", "/stop")],
+                    StageNumber: 5, SpeechText: document);
                 var decisions = new List<string>();
                 var card = new WorkflowCard(snapshot, input =>
                 {
@@ -908,10 +953,14 @@ public sealed class AvaloniaHostTests
                         }
 
                         var buttons = chat.GetVisualDescendants().OfType<Button>().Where(b => b.DataContext is WorkflowAction).ToList();
-                        var documentScroll = Assert.Single(chat.GetVisualDescendants().OfType<ScrollViewer>(),
-                            s => s.DataContext == card && s.Classes.Contains("workflow-text"));
-                        Assert.True(documentScroll.Extent.Height > documentScroll.Viewport.Height);
-                        Assert.InRange(documentScroll.TranslatePoint(default, window)!.Value.Y, 1, window.Bounds.Height);
+                        var feed = chat.FindControl<ScrollViewer>("MessagesScroll")!;
+                        Assert.True(feed.Extent.Height > feed.Viewport.Height);
+                        var markdown = Assert.Single(chat.GetVisualDescendants().OfType<MarkdownMessageView>(),
+                            view => view.Markdown == document && view.IsEffectivelyVisible);
+                        Assert.Same(feed, markdown.FindAncestorOfType<ScrollViewer>());
+                        Assert.Equal(new Thickness(0, 1, 0, 0), markdown.FindAncestorOfType<Border>()!.BorderThickness);
+                        var pinnedTitle = chat.FindControl<Border>("PinnedTitle")!;
+                        Assert.False(pinnedTitle.IsEffectivelyVisible);
                         Assert.Equal(3, buttons.Count);
                         foreach (var button in buttons)
                         {
@@ -921,6 +970,22 @@ public sealed class AvaloniaHostTests
                             Assert.InRange(position.Value.X + button.Bounds.Width, 1, window.Bounds.Width);
                             Assert.InRange(position.Value.Y + button.Bounds.Height, 1, window.Bounds.Height);
                         }
+
+                        buttons[0].Focus();
+                        feed.ScrollToHome();
+                        Dispatcher.UIThread.RunJobs();
+                        window.UpdateLayout();
+                        Assert.True(pinnedTitle.IsEffectivelyVisible);
+                        Assert.True(buttons[0].IsFocused);
+                        Assert.Equal(buttons, chat.GetVisualDescendants().OfType<Button>()
+                            .Where(b => b.IsEffectivelyVisible && b.DataContext is WorkflowAction));
+                        using var pinnedFrame = window.CaptureRenderedFrame();
+                        if (!string.IsNullOrWhiteSpace(renderDir))
+                            pinnedFrame!.Save(Path.Combine(renderDir, $"pinned-{mode}-{size.Item1}.png"), PngBitmapEncoderOptions.Default);
+                        feed.ScrollToEnd();
+                        Dispatcher.UIThread.RunJobs();
+                        window.UpdateLayout();
+                        Assert.False(pinnedTitle.IsEffectivelyVisible);
                     }
                 }
 
@@ -984,9 +1049,11 @@ public sealed class AvaloniaHostTests
                     var button = Assert.Single(chat.GetVisualDescendants().OfType<Button>(),
                         b => b.Name == "SpeechButton" && b.DataContext == item && b.IsEffectivelyVisible);
                     Assert.Contains(button.GetVisualAncestors(),
-                        parent => parent is Border { Name: "WorkflowMessageCard" } card && card.DataContext == item);
+                        parent => parent is Border { Name: "MessageRow" } card && card.DataContext == item);
+                    Assert.IsType<Viewbox>(button.Content);
                     return button;
                 }
+                string? SpeechName(ChatMessageItem item) => AutomationProperties.GetName(SpeechButton(item));
                 void PressSpeech(ChatMessageItem item)
                 {
                     var button = SpeechButton(item);
@@ -996,8 +1063,8 @@ public sealed class AvaloniaHostTests
                     Dispatcher.UIThread.RunJobs();
                 }
 
-                Assert.Equal("Озвучить", SpeechButton(question).Content);
-                Assert.Equal("Озвучить", SpeechButton(plan).Content);
+                Assert.Equal("Озвучить", SpeechName(question));
+                Assert.Equal("Озвучить", SpeechName(plan));
                 if (Environment.GetEnvironmentVariable("FREEHAND_UI_RENDER_DIR") is { Length: > 0 } dir)
                 {
                     window.UpdateLayout();
@@ -1010,11 +1077,11 @@ public sealed class AvaloniaHostTests
                 PressSpeech(question);
                 var call = Assert.Single(output.Calls);
                 Assert.Equal("[gameplay] Какие действия нужны игроку?", call.Text);
-                Assert.Equal("Остановить звук", SpeechButton(question).Content);
+                Assert.Equal("Остановить звук", SpeechName(question));
                 Assert.False(vm.Chat.IsBusy);
                 PressSpeech(question);
                 Assert.True(call.Token.IsCancellationRequested);
-                Assert.Equal("Озвучить", SpeechButton(question).Content);
+                Assert.Equal("Озвучить", SpeechName(question));
                 PressSpeech(question);
                 Assert.Equal(call.Text, output.Calls[1].Text);
                 Assert.False(plan.Workflow!.IsActive);
@@ -1031,14 +1098,27 @@ public sealed class AvaloniaHostTests
                 Assert.True(output.Calls[2].Token.IsCancellationRequested);
                 Assert.Equal(3, output.Calls.Count);
                 var restored = vm.Chat.Messages.Last(m => m.IsWorkflow);
-                Assert.Equal("Озвучить", SpeechButton(restored).Content);
+                Assert.Equal("Озвучить", SpeechName(restored));
                 await vm.Chat.SendCommand.ExecuteAsync(null);
                 Dispatcher.UIThread.RunJobs();
                 Assert.Contains("[acceptance]", vm.Chat.CurrentWorkflow!.Text);
                 Assert.Equal(3, output.Calls.Count);
                 var next = vm.Chat.Messages.Last(m => m.IsWorkflow);
-                Assert.Equal("Озвучить", SpeechButton(next).Content);
-                Assert.Equal("Озвучить", SpeechButton(restored).Content);
+                Assert.False(restored.Workflow!.IsActive);
+                Assert.True(restored.IsExpanded);
+                var collapse = Assert.Single(chat.GetVisualDescendants().OfType<Button>(),
+                    b => b.Name == "ToggleMessage" && b.DataContext == restored);
+                collapse.Focus();
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, "Enter");
+                Dispatcher.UIThread.RunJobs();
+                Assert.False(restored.IsExpanded);
+                Assert.Equal("Озвучить", SpeechName(restored));
+                restored.IsExpanded = true;
+                Dispatcher.UIThread.RunJobs();
+                Assert.DoesNotContain(chat.GetVisualDescendants().OfType<Button>(),
+                    b => b.DataContext is WorkflowAction a && restored.Workflow.Actions.Contains(a));
+                Assert.Equal("Озвучить", SpeechName(next));
+                Assert.Equal("Озвучить", SpeechName(restored));
                 PressSpeech(next);
                 Assert.Contains("[acceptance]", output.Calls[3].Text);
                 await vm.Chat.SubmitPromptAsync("Клетки образуют организм");
@@ -1046,7 +1126,24 @@ public sealed class AvaloniaHostTests
                 Assert.True(output.Calls[3].Token.IsCancellationRequested);
                 Assert.Equal(4, output.Calls.Count);
                 Assert.Contains("Решения интервью", vm.Chat.CurrentWorkflow!.Text);
-                Assert.Equal("Озвучить", SpeechButton(vm.Chat.Messages.Last(m => m.IsWorkflow)).Content);
+                Assert.Equal("Озвучить", SpeechName(vm.Chat.Messages.Last(m => m.IsWorkflow)));
+                var sessionId = vm.Runtime!.CurrentSessionName;
+                await vm.NewSessionCommand.ExecuteAsync(null);
+                await vm.SelectChatSessionCommand.ExecuteAsync(vm.ChatSessions.Single(s => s.SessionId == sessionId));
+                Dispatcher.UIThread.RunJobs();
+                var answered = Assert.Single(vm.Chat.Messages, item => item.Workflow?.Snapshot.RequestId == requestId);
+                Assert.True(answered.IsExpanded);
+                Assert.False(answered.Workflow!.IsActive);
+                Assert.Empty(answered.Workflow.Actions);
+                Assert.Equal("Озвучить", SpeechName(answered));
+                Assert.Single(vm.Chat.Messages, item => item.IsUser && item.Body == "Черновик ответа");
+                Assert.Single(vm.Chat.Messages, item => item.Workflow?.IsActive == true);
+                if (Environment.GetEnvironmentVariable("FREEHAND_UI_RENDER_DIR") is { Length: > 0 } historyDir)
+                {
+                    window.UpdateLayout();
+                    using var frame = window.CaptureRenderedFrame();
+                    frame!.Save(Path.Combine(historyDir, "workflow-history.png"), PngBitmapEncoderOptions.Default);
+                }
                 window.Close();
                 return true;
             },

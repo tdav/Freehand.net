@@ -13,4 +13,15 @@
     <PackageReference Include="Microsoft.ML.OnnxRuntime" />
     <PackageReference Include="NAudio.Core" />
   </ItemGroup>
+  <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('OSX')) and ('$(RuntimeIdentifier)' == '' or $(RuntimeIdentifier.StartsWith('osx-')))">
+    <MacMicLibrary>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', '$(Configuration)', '$(TargetFramework)', '$(RuntimeIdentifier)', 'native/libFreehandMic.dylib'))</MacMicLibrary>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MacMicLibrary)' != ''">
+    <None Include="$(MacMicLibrary)" Link="libFreehandMic.dylib" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="BuildMacMic" BeforeTargets="CoreCompile" Condition="'$(MacMicLibrary)' != ''"
+          Inputs="Audio/MacMic.m;$(MSBuildProjectFullPath)" Outputs="$(MacMicLibrary)">
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(MacMicLibrary)'))" />
+    <Exec Command="xcrun clang -arch arm64 -arch x86_64 -mmacosx-version-min=14.0 -fobjc-arc -O2 -dynamiclib -install_name @rpath/libFreehandMic.dylib -framework AVFoundation -framework Foundation -framework CoreMedia Audio/MacMic.m -o &quot;$(MacMicLibrary)&quot;" />
+  </Target>
 </Project>

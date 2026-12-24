@@ -12,18 +12,20 @@ public sealed class SupertonicSpeechOutput : ISpeechOutput
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly Func<string, CancellationToken, IAsyncEnumerable<byte[]>> synthesize;
     private readonly Func<byte[], CancellationToken, Task> play;
+    private readonly Func<string, CancellationToken, Task>? fallback;
     private (string Text, byte[] Wave)? last;
 
     public SupertonicSpeechOutput()
-        : this(SupertonicSynthesis.GenerateAsync, SupertonicWavePlayer.PlayAsync)
+        : this(SupertonicSynthesis.GenerateAsync, SupertonicWavePlayer.PlayAsync, SystemSpeech.SpeakAsync)
     {
     }
 
     internal SupertonicSpeechOutput(Func<string, CancellationToken, IAsyncEnumerable<byte[]>> synthesize,
-        Func<byte[], CancellationToken, Task> play)
+        Func<byte[], CancellationToken, Task> play, Func<string, CancellationToken, Task>? fallback = null)
     {
         this.synthesize = synthesize;
         this.play = play;
+        this.fallback = fallback;
     }
 
     public Task SpeakAsync(string text, CancellationToken cancellationToken) =>
@@ -36,6 +38,7 @@ public sealed class SupertonicSpeechOutput : ISpeechOutput
             throw new InvalidOperationException("В сообщении нет текста для озвучки.");
 
         await this.gate.WaitAsync(ct);
+        var played = false;
         try
         {
             using var session = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -76,12 +79,33 @@ public sealed class SupertonicSpeechOutput : ISpeechOutput
 
             async Task PlayChunkAsync(byte[] wave)
             {
-                try { await this.play(wave, session.Token); }
+                try
+                {
+                    await this.play(wave, session.Token);
+                    played = true;
+                }
                 catch
                 {
                     await session.CancelAsync();
                     throw;
                 }
+            }
+        }
+        catch (Exception ex) when (this.fallback != null && ex is not (OperationCanceledException or OutOfMemoryException))
+        {
+            ct.ThrowIfCancellationRequested();
+            this.last = null;
+            // A later chunk failed. Do not read the whole message again from the beginning.
+            if (played) throw new InvalidOperationException("Озвучка прервалась. Повторите попытку.", ex);
+            try
+            {
+                await this.fallback(message, ct);
+            }
+            catch (Exception failure) when (failure is not (OperationCanceledException or OutOfMemoryException))
+            {
+                ct.ThrowIfCancellationRequested();
+                throw new InvalidOperationException("Проверьте системный голос и устройство вывода звука.",
+                    new AggregateException(ex, failure));
             }
         }
         finally

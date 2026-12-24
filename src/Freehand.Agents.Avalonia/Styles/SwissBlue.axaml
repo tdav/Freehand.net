@@ -134,6 +134,22 @@
     <Setter Property="FontSize" Value="{DynamicResource Swiss.FontSize.Label}" />
     <Setter Property="Cursor" Value="Hand" />
   </Style>
+  <!-- Tag хранит контур, Content остаётся текстом для автоматизации и озвучивания. -->
+  <Style Selector="Button.with-icon">
+    <Setter Property="ContentTemplate">
+      <DataTemplate x:DataType="x:String">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+          <Viewbox Width="16" Height="16" VerticalAlignment="Center" IsHitTestVisible="False">
+            <Canvas Width="24" Height="24">
+              <Path Data="{Binding $parent[Button].Tag}" Stroke="{Binding #IconLabel.Foreground}"
+                    StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
+            </Canvas>
+          </Viewbox>
+          <TextBlock x:Name="IconLabel" Grid.Column="1" Text="{Binding}" VerticalAlignment="Center" TextWrapping="Wrap" />
+        </Grid>
+      </DataTemplate>
+    </Setter>
+  </Style>
   <Style Selector="Button.compact, Button.voice-mic">
     <Setter Property="MinHeight" Value="{DynamicResource Swiss.Size.ControlSm}" />
     <Setter Property="Padding" Value="8,0" />

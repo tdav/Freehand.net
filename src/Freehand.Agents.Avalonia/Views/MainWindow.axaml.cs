@@ -259,9 +259,10 @@ public partial class MainWindow : Window
         // Alt+D — локальный голосовой ввод.
         if (e.KeyModifiers == KeyModifiers.Alt && e.Key == Key.D)
         {
-            if (vm.Chat.ToggleVoiceCommand.CanExecute(null))
+            var target = e.Source is Control { DataContext: WorkflowCard { IsActive: true } card } ? card : null;
+            if (vm.Chat.ToggleVoiceCommand.CanExecute(target))
             {
-                vm.Chat.ToggleVoiceCommand.Execute(null);
+                vm.Chat.ToggleVoiceCommand.Execute(target);
                 e.Handled = true;
             }
 

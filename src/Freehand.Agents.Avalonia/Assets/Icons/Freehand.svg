@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="1024" height="1024">
+<defs><linearGradient id="base" x1="25%" y1="0%" x2="68%" y2="100%"><stop offset="0" stop-color="#1caaff"/><stop offset="0.5" stop-color="#0670e9"/><stop offset="1" stop-color="#1539bd"/></linearGradient><linearGradient id="spine" x1="25%" y1="0%" x2="68%" y2="100%"><stop offset="0" stop-color="#2864bd"/><stop offset="0.5" stop-color="#82dbff"/><stop offset="1" stop-color="#e3ffff"/></linearGradient><linearGradient id="wing" x1="25%" y1="0%" x2="68%" y2="100%"><stop offset="0" stop-color="#fff"/><stop offset="0.5" stop-color="#f3fcff"/><stop offset="1" stop-color="#d7efff"/></linearGradient><linearGradient id="lower" x1="25%" y1="0%" x2="68%" y2="100%"><stop offset="0" stop-color="#f7ffff"/><stop offset="1" stop-color="#9ce5ff"/></linearGradient>
+<linearGradient id="edge" x2="0%" y2="100%"><stop stop-color="#fff" stop-opacity=".54"/><stop offset=".45" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#15204a" stop-opacity=".22"/></linearGradient>
+<filter id="depth" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="2.7"/></filter>
+
+</defs>
+<path d="M64 1 C91 1 104 1 115 12 S127 37 127 64 S127 104 116 115 S91 127 64 127 S24 127 13 116 S1 91 1 64 S1 24 12 13 S37 1 64 1Z" fill="url(#base)" stroke="#071c4a" stroke-opacity=".12" stroke-width=".8"/>
+<path d="M64 1 C91 1 104 1 115 12 S127 37 127 64 S127 104 116 115 S91 127 64 127 S24 127 13 116 S1 91 1 64 S1 24 12 13 S37 1 64 1Z" fill="none" stroke="url(#edge)" stroke-width="1.6" transform="translate(1.4 1.4) scale(.978)"/>
+
+<path d="M25 104L42 45Q46 32 58 32H107Q102 53 86 53H62L59 63H87Q83 82 68 82H53Q47 104 25 104Z" fill="#002374" opacity=".42" filter="url(#depth)"/>
+<path d="M25 101L42 42Q46 29 58 29H73L56 79Q50 101 25 101Z" fill="url(#spine)"/>
+<path d="M34.5 68L42 42Q46 29 58 29H107Q102 50 84 50H58Q40 50 34.5 68Z" fill="url(#wing)"/>
+<path d="M25 101L32.4 75Q37 60 53 60H87Q82 79 67 79H50Q32 79 25 101Z" fill="url(#lower)"/>
+<path d="M25 101Q32 79 50 79H56Q49 100 25 101Z" fill="url(#spine)"/>
+</svg>

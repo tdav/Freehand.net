@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Freehand.Agents.Avalonia.ViewModels"
+             xmlns:models="using:Freehand.Agents.Avalonia.Models"
              x:Class="Freehand.Agents.Avalonia.Views.SkillsView"
              x:DataType="vm:SkillsViewModel">
   <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{DynamicResource Swiss.Canvas}">
@@ -10,24 +11,11 @@
           <TextBox PlaceholderText="Найти скилл" Text="{Binding FilterText, Mode=TwoWay}"
                    ToolTip.Tip="Поиск по имени, категории, тегам и описанию" />
           <WrapPanel ItemSpacing="8" LineSpacing="8">
-            <Button x:Name="ToggleSkillInstallerButton" Classes="primary"
+            <Button x:Name="ToggleSkillInstallerButton" Classes="with-icon primary"
                     Command="{Binding ToggleInstallerCommand}"
-                    ToolTip.Tip="Найти и установить скиллы из GitHub или локальной папки">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <Viewbox Width="16" Height="16" VerticalAlignment="Center">
-                  <Canvas Width="24" Height="24">
-                    <Path Data="M12,3 V15 M7,10 L12,15 L17,10 M4,19 H20"
-                          Fill="Transparent"
-                          Stroke="{DynamicResource Swiss.OnAccent}"
-                          StrokeThickness="1.9"
-                          StrokeLineCap="Round"
-                          StrokeJoin="Round" />
-                  </Canvas>
-                </Viewbox>
-                <TextBlock Text="Установить скиллы…" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
-            <Button Content="Обновить" Command="{Binding RefreshCommand}" />
+                    ToolTip.Tip="Найти и установить скиллы из GitHub или локальной папки"
+                    Tag="{x:Static models:Icons.Install}" Content="Установить скиллы…" />
+            <Button Classes="with-icon" Tag="{x:Static models:Icons.Refresh}" Content="Обновить" Command="{Binding RefreshCommand}" />
             <Button x:Name="SkillBuilderButton" Content="Конструктор навыков"
                     Command="{Binding OpenBuilderCommand}" IsVisible="{Binding WorkflowEnabled}"
                     ToolTip.Tip="Открыть пошаговую настройку в чате (/skill-builder)" />

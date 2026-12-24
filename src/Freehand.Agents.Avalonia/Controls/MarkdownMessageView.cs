@@ -190,6 +190,8 @@ public sealed class MarkdownMessageView : UserControl
             4 => 14.5,
             _ => 14,
         };
+        // Высота строки основного текста обрезает нижнюю часть крупных заголовков.
+        textBlock.LineHeight = Math.Ceiling(textBlock.FontSize * 1.45);
         textBlock.Margin = new Thickness(0, heading.Level <= 2 ? 6 : 4, 0, 2);
         var pathSpans = new List<LocalPathSpan>();
         var plainText = new System.Text.StringBuilder();

@@ -28,7 +28,7 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
     private int isShuttingDown;
     private int disposed;
     private bool isArchivedSessionsExpanded;
-    private readonly DrawerNavigationItem chatPage = new(DrawerSection.Chat, "Чат", string.Empty, "M5,12 H19 M12,5 V19");
+    private readonly DrawerNavigationItem chatPage = new(DrawerSection.Chat, "Чат", string.Empty, Icons.NewSession);
     private DrawerSection lastSetting = DrawerSection.Environment;
     private DrawerNavigationItem selectedNavItem;
     private object currentSectionViewModel;
@@ -85,17 +85,17 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
         this.Theme = new ThemeSettingsViewModel(this.SetThemeMode);
         this.NavigationItems =
         [
-            new(DrawerSection.Environment, "Режим и промпт", "Поведение агента и инструкции для текущего проекта", "M3,6 H7 M11,6 H21 M7,4 V8 H11 V4 Z M3,12 H13 M17,12 H21 M13,10 V14 H17 V10 Z M3,18 H6 M10,18 H21 M6,16 V20 H10 V16 Z"),
-            new(DrawerSection.Models, "Модели", "Модель для чата и исполнителей", "M2,8 L12,3 L22,8 L12,13 Z M2,12 L12,17 L22,12 M2,16 L12,21 L22,16"),
-            new(DrawerSection.Memory, "Память", "Общие инструкции и память проекта в MEMORY.md", "M6,3 H20 V21 H6 A2,2 0 0 1 4,19 V5 A2,2 0 0 1 6,3 Z M4,19 A2,2 0 0 1 6,17 H20 M9,3 V17 M13,8 H16"),
-            new(DrawerSection.Cache, "Кэширование", "Данные в памяти текущего процесса", "M4,6 A8,3 0 1 0 20,6 A8,3 0 1 0 4,6 Z M4,6 V18 C4,22 20,22 20,18 V6 M4,12 C4,16 20,16 20,12"),
-            new(DrawerSection.Mcp, "MCP", "Подключения к серверам инструментов", "M8,8 V3 M16,8 V3 M4,8 H20 M6,8 V12 A6,6 0 0 0 18,12 V8 M12,18 V22"),
-            new(DrawerSection.Skills, "Скиллы", "Инструкции и навыки для задач проекта", "M14,2 L4,14 H11 L10,22 L20,10 H13 Z"),
-            new(DrawerSection.Sandbox, "Песочница", "Изолированное выполнение кода в Hyperlight", "M3,7 L12,2 L21,7 V17 L12,22 L3,17 Z M3,7 L12,12 L21,7 M12,12 V22 M7,5 L16,10"),
-            new(DrawerSection.Logs, "Хуки и логи", "События, ошибки и служебные пути", "M4,3 H20 V21 H4 Z M8,8 L11,11 L8,14 M13,15 H17"),
-            new(DrawerSection.Sessions, "Сессии", "История чатов и статистика использования", "M3,4 H21 V20 H3 Z M3,9 H21 M9,9 V20"),
-            new(DrawerSection.Voice, "Голос", "Диктовка и озвучка сообщений", "M9,6 A3,3 0 0,1 15,6 V10 A3,3 0 0,1 9,10 Z M6,10 V11 A6,6 0 0,0 18,11 V10 M12,17 V21 M8,21 H16"),
-            new(DrawerSection.Theme, "Тема", "Оформление Freehand · Swiss Editorial", "M21,12 A9,9 0 1 0 3,12 A9,9 0 1 0 21,12 Z M12,3 V21 M15,6 V18 M18,8 V16"),
+            new(DrawerSection.Environment, "Режим и промпт", "Поведение агента и инструкции для текущего проекта", Icons.Environment),
+            new(DrawerSection.Models, "Модели", "Модель для чата и исполнителей", Icons.Models),
+            new(DrawerSection.Memory, "Память", "Общие инструкции и память проекта в MEMORY.md", Icons.Memory),
+            new(DrawerSection.Cache, "Кэширование", "Данные в памяти текущего процесса", Icons.Cache),
+            new(DrawerSection.Mcp, "MCP", "Подключения к серверам инструментов", Icons.Mcp),
+            new(DrawerSection.Skills, "Скиллы", "Инструкции и навыки для задач проекта", Icons.Skills),
+            new(DrawerSection.Sandbox, "Песочница", "Изолированное выполнение кода в Hyperlight", Icons.Sandbox),
+            new(DrawerSection.Logs, "Хуки и логи", "События, ошибки и служебные пути", Icons.Logs),
+            new(DrawerSection.Sessions, "Сессии", "История чатов и статистика использования", Icons.Sessions),
+            new(DrawerSection.Voice, "Голос", "Диктовка и озвучка сообщений", Icons.Voice),
+            new(DrawerSection.Theme, "Тема", "Оформление Freehand · Swiss Editorial", Icons.Theme),
         ];
         this.selectedNavItem = this.chatPage;
         this.selectedNavItem.IsSelected = true;

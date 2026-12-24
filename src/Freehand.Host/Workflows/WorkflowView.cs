@@ -2,8 +2,41 @@ using Freehand.Core.Workflows;
 
 namespace Freehand.Agents.Host;
 
+public sealed record WorkflowHistoryEntry(DateTime Time, string? Answer, WorkflowSnapshot? Stage);
+
 public sealed partial class WorkflowCoordinator
 {
+    /// <summary>Восстанавливает только отображаемые данные. Права на действия есть только у Current.</summary>
+    public IEnumerable<WorkflowHistoryEntry> ReadChatHistory(WorkflowSnapshot? current)
+    {
+        if (!Enabled) yield break;
+        var answerCounts = new Dictionary<string, int>();
+        var seen = new HashSet<(string Run, string Token)>();
+        foreach (var (time, action, run) in store.ChatEvents(session, current?.RunId))
+        {
+            if (action == "Новая задача")
+                yield return new(time, run.Request, null);
+
+            if (run.Stage == 2 && run.Interview is not null)
+            {
+                var answers = InterviewEngine.Restore(run.Interview).Decisions.History;
+                if (action == "Ответ на вопрос" && answerCounts.TryGetValue(run.Id, out var count))
+                {
+                    var values = answers.Skip(count).Select(a => a.Value);
+                    var answer = string.Join("\n", values);
+                    if (answer.Length != 0) yield return new(time, answer, null);
+                }
+                answerCounts[run.Id] = answers.Count;
+            }
+            if (run.Wait == WaitFor.Running || run.Builder != null || run.Request.Length == 0 ||
+                (run.Id == current?.RunId && run.ActiveToken == current.RequestId) ||
+                !seen.Add((run.Id, run.ActiveToken))) continue;
+
+            var stage = View(run) with { Completed = true, Options = [], EditableAnswers = null };
+            yield return new(time, null, stage);
+        }
+    }
+
     private WorkflowSnapshot View(WorkflowRun run, string? notice = null, bool legacyInterview = false)
     {
         var step = run.Step;
