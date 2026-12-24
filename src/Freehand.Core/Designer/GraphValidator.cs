@@ -200,6 +200,33 @@ public static class GraphValidator
                 issues.Add(new GraphIssue("unknown-tool", $"У агента «{agent.Name}» неизвестный инструмент «{tool}» — допустимы file-read, file-write, shell, sandbox, web-search, mcp:<сервер>", node.Id));
             }
 
+            // Рабочей папки здесь нет, и она не нужна: агент один на разные проекты, поэтому папка обязана быть относительной.
+            foreach (var folder in agent.Folders)
+            {
+                var depth = 0;
+                var escapes = string.IsNullOrWhiteSpace(folder) || Path.IsPathRooted(folder);
+                foreach (var part in folder.Split('/', '\\'))
+                {
+                    depth += part.Trim() switch { "" or "." => 0, ".." => -1, _ => 1 };
+                    escapes |= depth < 0;
+                }
+
+                if (escapes)
+                {
+                    issues.Add(new GraphIssue("folder-outside", $"Агент «{agent.Name}»: папка «{folder}» лежит вне рабочей папки или задана полным путём — укажите путь внутри рабочей папки, например src", node.Id));
+                }
+            }
+
+            // Правило то же, по которому адрес разбирает запуск песочницы: домен без схемы — это https.
+            foreach (var site in agent.Sites)
+            {
+                if (!Uri.TryCreate(site.Contains("://", StringComparison.Ordinal) ? site : "https://" + site, UriKind.Absolute, out var uri)
+                    || uri.Scheme is not ("http" or "https"))
+                {
+                    issues.Add(new GraphIssue("bad-site", $"Агент «{agent.Name}»: «{site}» — не адрес сайта, маски не поддерживаются; укажите домен вида learn.microsoft.com", node.Id));
+                }
+            }
+
             if (has.Contains(AgentTools.Shell) && folders)
             {
                 issues.Add(new GraphIssue("shell-with-folders", $"Агент «{agent.Name}»: оболочка без ограничений обходит список папок — уберите оболочку или очистите список папок", node.Id));

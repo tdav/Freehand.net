@@ -1,0 +1,60 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:models="using:Freehand.Agents.Avalonia.Models"
+        xmlns:views="using:Freehand.Agents.Avalonia.Views"
+        x:Class="Freehand.Agents.Avalonia.Views.GraphTrustDialog"
+        Icon="/Assets/Icons/Freehand.png"
+        Title="Доверие к графу проекта"
+        Width="680"
+        Height="560"
+        MinWidth="520"
+        MinHeight="360"
+        WindowStartupLocation="CenterOwner"
+        CanResize="True"
+        Background="{DynamicResource Swiss.Workspace}"
+        Foreground="{DynamicResource Swiss.Ink}">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="16" RowSpacing="12">
+    <StackPanel Spacing="4">
+      <TextBlock x:Name="Heading" Classes="dialog-tab" TextWrapping="Wrap" Foreground="{DynamicResource Swiss.Warning}" />
+      <TextBlock Text="Граф, его агенты или их скиллы лежат в папке проекта. Запускайте, только если доверяете этому репозиторию. Изменятся граф, агент или скилл проекта — спросим снова."
+                 Classes="data"
+                 TextWrapping="Wrap" />
+    </StackPanel>
+
+    <Border Grid.Row="1" Classes="pane">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <ItemsControl x:Name="Nodes" Margin="12,0,16,0">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="views:GraphTrustRow">
+              <Border BorderBrush="{DynamicResource Swiss.Line}" BorderThickness="0,0,0,1" Padding="0,10">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Danger}" TextWrapping="Wrap" Foreground="{DynamicResource Swiss.Danger}"
+                             IsVisible="{Binding Danger, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  <ItemsControl ItemsSource="{Binding Lines}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="views:GraphTrustLine">
+                        <Grid ColumnDefinitions="130,*" ColumnSpacing="8" Margin="0,1">
+                          <TextBlock Text="{Binding Name}" Classes="data" />
+                          <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </Border>
+
+    <!-- Действие рискованное: Esc отменяет, а Enter сам по себе ничего не запускает -->
+    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button x:Name="CancelButton" Classes="with-icon" IsCancel="True" Tag="{x:Static models:Icons.Close}"
+              Content="Отмена" Click="OnCancelClick" />
+      <Button x:Name="TrustButton" Classes="with-icon primary" Tag="{x:Static models:Icons.Allow}"
+              Content="Доверять и запустить" Click="OnTrustClick" />
+    </StackPanel>
+  </Grid>
+</Window>

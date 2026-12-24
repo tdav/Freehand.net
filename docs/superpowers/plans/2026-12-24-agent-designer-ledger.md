@@ -615,4 +615,113 @@ public Task<string> InvokeAsync(GraphNode node, AgentDefinition agent, string in
 
 ## Волна 3 — запуск из приложения
 
-(пусто)
+Ветка `x-/cool-robinson-2af397`. Код — `src/Freehand.Host/Designer/GraphRunHost.cs`, `FreehandRuntime.RunGraphAsync`,
+`ViewModels/ChatViewModel.Graph.cs`, `Views/GraphTrustDialog.axaml(.cs)`; тесты — `GraphRunHostTests.cs`, `GraphRunTests.cs`.
+
+### Сигнатуры
+
+```csharp
+// FreehandRuntime — первые пять параметров дословно по плану
+IAsyncEnumerable<GraphRunEvent> RunGraphAsync(WorkflowGraph graph, IReadOnlyList<AgentDefinition> agents, string task,
+    NodeApprovalHandler approve, CancellationToken ct,
+    Func<GraphTrustPrompt, Task<bool>>? askTrust = null,   // не передан — непроверенный граф проекта не запускается
+    Action<RuntimeStreamEvent>? onEvent = null);           // события хуков и координатора за время запуска
+
+string GraphTrust.Fingerprint(WorkflowGraph graph, IReadOnlyList<AgentDefinition> agents, IReadOnlyList<SkillDefinition> skills);
+Task ChatViewModel.RunGraphAsync(WorkflowGraph graph, IReadOnlyList<AgentDefinition> agents, string task);   // оба входа: кнопка и /имя
+```
+
+### Риски ревью
+
+| Риск | Чем закрыт | Чем доказан |
+|---|---|---|
+| Р1 | `GraphRunHost` обрывает ожидание ответа по токену, даже если обработчик его не слушает; чат меняет карточку на «Вопрос узла … закрыт» | `RunGraph_CancelDuringApproval_FinishesCancelled`, `RunGraph_SiblingFailsDuringApproval_FinishesNodeFailed`, `StopButton_DuringApproval_ClosesQuestion`, `SiblingFails_DuringApproval_ClosesQuestion` |
+| Р4 | Правила `folder-outside` и `bad-site`; до первого узла — скиллы, MCP, модель, ссылки в папках, папка песочницы, оболочка, повтор имён инструментов | `Validate_FolderOutside`, `Validate_BadSite`, `RunGraph_MissingParts_RefusedBeforeFirstNode` |
+| Р5 | Контекст проверки собирает `GraphRunHost` из настроек и передаёт и своей проверке, и `GraphRunner` | `RunGraph_CancelDuringSandboxCode_Finishes`: граф с песочницей запускается |
+| Р6 | В Host — только имена скиллов. Порядок разбора `/имя`: команда чата → скилл → граф | `SlashUnknown_FallsBackToSkills`, `SlashGraphName_RunsGraph` |
+| Р7 | `ToCoordinatorOptions().SubagentResultMaxChars` (8000) | `RunGraph_LongReport_TruncatedToCoordinatorLimit` |
+
+### Решения
+
+- **Доверие спрашивается и третьим случаем:** граф и агенты домашние, но названный у агента скилл лежит в рабочей папке (проектный
+  перекрывает одноимённый домашний). Иначе чужой текст исполнялся бы как промпт без вопроса. Шире, чем в поправке 7.
+- **Проектный скилл — любой, чей файл внутри рабочей папки** (`.freehand`, `.claude`, `.agents`). В отпечаток входит вся папка скилла,
+  у скилла одним файлом — соседняя `scripts`: `load_skill` называет её файлы агенту. Ссылка на папку внутри скилла — отказ запуска.
+- Отпечаток пересчитывается после ответа: сменился — запуска нет и согласие не сохраняется.
+- **Папка в `folders` — только относительная.** Полный путь даёт `folder-outside`, даже если ведёт внутрь: рабочей папки проверка не знает,
+  а агент общий для разных проектов. Правило видно на холсте без правок раздела «Агенты».
+- **Модель узла без `/`** — отказ с текстом, а не догадка. Модель чата берётся на момент запуска.
+- **MCP и граф исключают друг друга:** во время графа `ReloadMcpAsync`, запись, удаление и импорт серверов и смена рабочей папки бросают
+  `InvalidOperationException` до изменения файлов; во время переподключения не стартует граф.
+- Чат занят — задача из раздела «Агенты» возвращается в поле ввода командой `/имя задача`.
+- При `RepeatLimit` отчёт упёршегося узла берётся из `NodeCompleted` и показывается как «Что успели».
+- **`Views/MainWindow.axaml.cs`** — одна строка сверх списка файлов: диалогу нужно окно-владелец, там же подключён диалог MCP.
+- У диалога нет кнопки по Enter: стиль красит её как основную, и основных было бы две. Esc — «Отмена».
+
+### Факты
+
+- **Hyperlight прерывает идущий код по токену** (пункт 12 ревью): `while True` остановлен, за 4 с после конца запуска процесс и песочницы
+  заняли 0,05 с процессора. Таймаут узлу не нужен.
+- Ход графа в контекст сессии не пишется: после перезапуска приложения в ленте его нет, основной агент отчётов не видит.
+- Токены и стоимость узлов в строку состояния не попадают.
+
+### Проверка
+
+- `dotnet build Freehand.slnx` — 0 предупреждений, 0 ошибок.
+- `dotnet test Freehand.slnx` — 635 тестов: 633 прошли, 0 упали, 2 пропущены (те же, что и до волны). Существующие тесты
+  не менялись. UI-набор после последней правки кода прогнан трижды: 78 из 78.
+- Мутации — 19 из 19 красные (в отдельной копии дерева на `c20609d`, до последней правки доверия):
+
+| Мутация | Красный тест |
+|---|---|
+| оболочка выдаётся без права | `RunGraph_NodeWithoutShell_CannotRunShell` |
+| ответ не спрашивается у обработчика | `RunGraph_Approval_RoutedToHandler` |
+| токен отмены не передан движку | `RunGraph_Cancel_FinishesCancelled` |
+| ожидание ответа не слушает токен (два прогона) | `RunGraph_CancelDuringApproval_FinishesCancelled`, `RunGraph_SiblingFailsDuringApproval_FinishesNodeFailed` |
+| сверка скиллов, MCP и папок отключена | `RunGraph_MissingParts_RefusedBeforeFirstNode` |
+| доверие спрашивается только при `graph.IsProject` | `ProjectGraph_NoOneToAskOrDeclined_DoesNotRun`, `HomeAgentWithProjectSkill_IsAsked` |
+| отказ в доверии не останавливает | `ProjectGraph_NoOneToAskOrDeclined_DoesNotRun` |
+| скиллы не переданы в отпечаток | `Trusted_NotAskedAgain_UntilContentChanges` |
+| нет повторного отпечатка после ответа | `SkillChangedWhileAsking_DoesNotRun` |
+| скиллы исключены из хеша | `Fingerprint_ChangesWhenProjectSkillChanges` |
+| выход через `..` не считается | `Validate_FolderOutside` |
+| схема адреса не проверяется | `Validate_BadSite` |
+| клиент узла создаётся по модели чата | `Runtime_RunGraph_UsesNodeModel_AndBlocksMcpReload` |
+| `CancelCurrent` не видит граф | `Runtime_CancelCurrent_StopsGraph` |
+| карточка вопроса не закрывается | `StopButton_DuringApproval_ClosesQuestion`, `SiblingFails_DuringApproval_ClosesQuestion` |
+| «Отмена» в диалоге отвечает согласием | `TrustDeclined_DoesNotRun` |
+| агенты исключены из отпечатка | `TrustedGraph_ChangedAgent_AsksAgain` |
+| чат обходит диалог | `TrustDeclined_DoesNotRun`, `ProjectGraph_FirstRun_ShowsTrustDialog` |
+
+- Снимки — `.claude/process/renders/graph-*.png` этого worktree, светлая и тёмная тема.
+- **В живом приложении не проверено:** порт локальной модели `localhost:48000` принимает соединение и сразу его закрывает.
+- Не проверено также: настоящий MCP-сервер внутри графа; хуки с `Enforce=true` на узлах графа; Linux и macOS.
+
+### Дополнение: проектный агент с оболочкой и «выполнять сразу»
+
+`NodeAgentRunner` доверия не проверяет: `approval: auto` и `shell` в чужом `AGENT.md` исполняются без вопросов. Граница — `GraphRunHost.CheckAsync`,
+до первого узла. Все входы:
+
+| Вход | Путь до проверки |
+|---|---|
+| Кнопка «Запустить» | `AgentsViewModel.GraphRunRequested` → `MainWindowViewModel` → `ChatViewModel.RunGraphAsync` → `FreehandRuntime.RunGraphAsync` → `GraphRunHost.RunAsync` |
+| Команда `/имя` | `ChatViewModel.HandleSlashCommandAsync` → `ChatViewModel.RunGraphAsync` → дальше то же |
+| Прямой вызов `FreehandRuntime.RunGraphAsync` | `GraphRunHost.RunAsync`; без `askTrust` — отказ |
+
+`new GraphRunner` и `new NodeAgentRunner` в `src/` есть только внутри `GraphRunHost.RunAsync` (поиск по коду). Оба класса публичные: новый код,
+создающий их сам, проверку минует — так делать нельзя.
+
+Мутации (9 из 9 красные; «ядро» — `GraphRunHostTests`, «интерфейс» — `GraphRunTests`, там каждый тест идёт и через `/имя`, и через кнопку):
+
+| Мутация | Красный тест |
+|---|---|
+| доверие не проверяется (ядро, интерфейс) | `ProjectAutoShellAgent_NoCommandBeforeTrust`, `ProjectAutoShellAgent_TrustDeclined_NothingRuns` |
+| отказ не останавливает (ядро, интерфейс) | `ProjectAutoShellAgent_TrustDeclined_NothingRuns` |
+| узлы стартуют, не дожидаясь ответа (ядро, интерфейс) | `ProjectAutoShellAgent_NoCommandBeforeTrust` |
+| `approval` и `tools` вне отпечатка (ядро, интерфейс) | `ProjectAgent_PermissionsChanged_AsksAgain` |
+| спросить некого — запуск разрешён (ядро) | `Runtime_ProjectAutoShellAgent_WithoutAsker_NothingRuns` |
+
+Полный прогон после дополнения: 647 тестов, 645 прошли, 0 упали, 2 пропущены.
+
+**Находка для раздела «Агенты»:** при ширине окна 1200 px кнопка «Запустить» обрезана краем холста, и нажатие в её середину не срабатывает.
+При 1500 px всё в порядке. `AgentsView.axaml` занят другой сессией, не правил.
