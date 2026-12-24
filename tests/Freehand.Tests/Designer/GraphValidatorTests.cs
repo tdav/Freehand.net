@@ -349,4 +349,42 @@ public sealed class GraphValidatorTests
         Assert.Equal("чтение, песочница · src · learn.microsoft.com",
             GraphValidator.PermissionSummary(Agent("x", [AgentTools.FileRead, AgentTools.Sandbox], folders: ["src"], sites: ["learn.microsoft.com"])));
     }
+
+    [Theory]
+    [InlineData("../elsewhere")]
+    [InlineData("src/../../elsewhere")]
+    [InlineData("src\\..\\..\\elsewhere")]
+    [InlineData("/etc")]
+    [InlineData("..")]
+    [InlineData(" ")]
+    public void Validate_FolderOutside(string folder)
+    {
+        var issue = Assert.Single(ValidateAgent(Agent("x", [AgentTools.FileRead], folders: ["src", folder])));
+
+        Assert.Equal("folder-outside", issue.Code);
+        Assert.Equal("n1", issue.NodeId);
+        Assert.Contains($"«{folder}»", issue.Message);
+    }
+
+    [Fact]
+    public void Validate_FolderInside_Ok() =>
+        Assert.Empty(ValidateAgent(Agent("x", [AgentTools.FileRead], folders: ["src", "./docs/", "src/../docs", ".freehand/agents", "..notes"])));
+
+    [Theory]
+    [InlineData("*.microsoft.com")]
+    [InlineData("два слова")]
+    [InlineData("file:///c:/")]
+    [InlineData("")]
+    public void Validate_BadSite(string site)
+    {
+        var issue = Assert.Single(ValidateAgent(Agent("x", [AgentTools.Sandbox], sites: ["learn.microsoft.com", site])));
+
+        Assert.Equal("bad-site", issue.Code);
+        Assert.Equal("n1", issue.NodeId);
+        Assert.Contains($"«{site}»", issue.Message);
+    }
+
+    [Fact]
+    public void Validate_GoodSites_Ok() =>
+        Assert.Empty(ValidateAgent(Agent("x", [AgentTools.Sandbox], sites: ["learn.microsoft.com", "http://127.0.0.1:8080", "https://example.org/docs"])));
 }
