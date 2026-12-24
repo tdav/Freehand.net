@@ -134,7 +134,7 @@ public sealed class NodeAgentRunner : IDisposable
         }
 
         // Список папок проверяется всегда, даже если файловых инструментов нет: неверная папка — не повод работать без неё.
-        var files = new FolderLimitedFileStore(this.workingDirectory, agent.Folders);
+        var files = new FolderLimitedFileStore(this.workingDirectory, agent.Folders, this.settings.SkillDirectories);
         var granted = agent.Tools.ToHashSet(StringComparer.Ordinal);
         var names = this.ToolNamesFor(agent);
         if (names.GroupBy(n => n, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } twice)

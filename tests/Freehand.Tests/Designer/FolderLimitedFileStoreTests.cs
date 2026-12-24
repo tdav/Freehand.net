@@ -1,6 +1,7 @@
 #pragma warning disable MAAI001
 
 using Freehand.Agents;
+using Freehand.Core;
 using Xunit;
 
 namespace Freehand.Tests.Designer;
@@ -230,6 +231,96 @@ public sealed class FolderLimitedFileStoreTests : IDisposable
         }
 
         Assert.False(Directory.Exists(Path.Combine(this.root, ".freehand")));
+    }
+
+    private FolderLimitedFileStore StoreWithSkills(string[] skillDirectories, params string[] folders) => new(this.root, folders, skillDirectories);
+
+    /// <summary>Каждая папка проекта, откуда приложение на самом деле загружает скиллы, читается, но не меняется.</summary>
+    [Fact]
+    public async Task SkillFolders_NotNamed_AreReadOnly()
+    {
+        string[] extra = ["team/skills", Path.Combine(this.root, "abs-skills")];
+        string[] folders = [".freehand/skills", ".claude/skills", ".agents/skills", "team/skills", "abs-skills"];
+        for (var i = 0; i < folders.Length; i++)
+        {
+            this.Put($"{folders[i]}/skill{i}/SKILL.md", $"---\nname: skill{i}\ndescription: d\n---\nтело");
+        }
+
+        var loaded = SkillRegistry.Discover(this.root, extraDirectories: extra).Skills
+            .Where(s => s.FilePath.StartsWith(this.root, StringComparison.OrdinalIgnoreCase)).Select(s => Path.GetRelativePath(this.root, s.FilePath)).ToList();
+        Assert.Equal(folders.Length, loaded.Count);
+        var store = this.StoreWithSkills(extra);
+        foreach (var file in loaded)
+        {
+            Assert.Contains("тело", await store.ReadAsync(file, Ct));
+            var refusal = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.WriteAsync(file, "x", Ct));
+            Assert.Contains("только для чтения", refusal.Message);
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.DeleteAsync(file, Ct));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.CreateDirectoryAsync(Path.GetDirectoryName(file) + "-new", Ct));
+            Assert.Contains("тело", await File.ReadAllTextAsync(Path.Combine(this.root, file), Ct));
+        }
+
+        // Соседи — обычные папки: закрыта не вся .claude.
+        await store.WriteAsync(".claude/notes.txt", "x", Ct);
+        await store.WriteAsync(".claude/skills-draft/a.txt", "x", Ct);
+        await store.WriteAsync("team/a.txt", "x", Ct);
+    }
+
+    [Fact]
+    public async Task SkillFolders_Named_OpensOnlyThatOne()
+    {
+        var store = this.StoreWithSkills(["team/skills"], ".", ".claude/skills");
+
+        await store.WriteAsync(".claude/skills/x/SKILL.md", "x", Ct);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.WriteAsync(".agents/skills/x/SKILL.md", "x", Ct));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.WriteAsync(".claude/skills/../../.agents/skills/x/SKILL.md", "x", Ct));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.WriteAsync("team/skills/x/SKILL.md", "x", Ct));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.WriteAsync(".freehand/x.txt", "x", Ct));
+        await this.StoreWithSkills(["team/skills"], "team/skills/x").WriteAsync("team/skills/x/SKILL.md", "x", Ct);
+
+        // .freehand названа целиком: настройка, повторяющая её подпапку, запись не отнимает.
+        await this.StoreWithSkills([".freehand/skills"], ".freehand").WriteAsync(".freehand/skills/x/SKILL.md", "x", Ct);
+    }
+
+    [Theory]
+    [InlineData("src/../.claude/skills/x.md")]
+    [InlineData(".CLAUDE/Skills/x.md")]
+    [InlineData("TEAM/skills/x.md")]
+    [InlineData(".claude/skills../x.md", true)]
+    [InlineData(".claude../skills/x.md", true)]
+    [InlineData(".claude/skills /x.md", true)]
+    [InlineData(".claude/skills::$INDEX_ALLOCATION/x.md", true)]
+    [InlineData("CLAUDE~1/skills/x.md", true)]
+    [InlineData("src/link/x.md")]
+    public async Task SkillFolders_WriteByOtherName_Refused(string path, bool windowsOnly = false)
+    {
+        Assert.SkipWhen(windowsOnly && !OperatingSystem.IsWindows(), "Другое имя папки есть только на Windows");
+        this.Put(".claude/skills/keep.md", "скилл");
+        this.Put("team/skills/keep.md", "скилл");
+        Assert.SkipWhen(path.Contains('~') && !Directory.Exists(Path.Combine(this.root, "CLAUDE~1")), "На этом диске нет коротких имён");
+        await AgentStoreTests.LinkAsync(Path.Combine(this.root, "src", "link"), Path.Combine(this.root, ".claude", "skills"));
+
+        var refusal = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => this.StoreWithSkills(["team/skills"]).WriteAsync(path, "x", Ct));
+
+        Assert.Matches("только для чтения|с двоеточием запрещена|ведёт через ссылку|точкой или пробелом в конце", refusal.Message);
+        foreach (var folder in new[] { ".claude", "team" })
+        {
+            Assert.Equal(["keep.md"], Directory.GetFileSystemEntries(Path.Combine(this.root, folder, "skills")).Select(Path.GetFileName));
+        }
+    }
+
+    /// <summary>Папка скиллов вне проекта недоступна и так; рабочая папка в этой настройке не лишает агента записи.</summary>
+    [Fact]
+    public async Task SkillDirectories_OutsideOrRoot_ChangeNothing()
+    {
+        var outside = Directory.CreateDirectory(Path.Combine(this.temp, "outside")).FullName;
+        var store = this.StoreWithSkills([outside, "..", ".", " "]);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.WriteAsync(Path.Combine(outside, "x.md"), "x", Ct));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.WriteAsync("../outside/x.md", "x", Ct));
+        Assert.Empty(Directory.GetFileSystemEntries(outside));
+        await store.WriteAsync("src/new.txt", "x", Ct);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.WriteAsync(".freehand/x.txt", "x", Ct));
     }
 
     [Fact]

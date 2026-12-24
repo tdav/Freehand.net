@@ -432,6 +432,23 @@ public sealed class NodeAgentRunnerTests : IDisposable
         Assert.Equal("approval: ask", await File.ReadAllTextAsync(file, this.timeout.Token));
     }
 
+    /// <summary>Папка скиллов из настроек приложения доходит до границ узла: чужой скилл не подменить.</summary>
+    [Fact]
+    public async Task Invoke_SkillDirectoriesFromSettings_AreReadOnly()
+    {
+        using var runner = this.Runner(settings: new FreehandSettings { SkillDirectories = ["team/skills"] });
+        this.model.Call("file_access_write", ("fileName", "team/skills/x/SKILL.md"), ("content", "x"));
+        this.model.Call("file_access_write", ("fileName", ".claude/skills/x/SKILL.md"), ("content", "x"));
+        this.model.Say("готово");
+
+        await this.InvokeAsync(runner, Agent([AgentTools.FileWrite], AgentApproval.Auto));
+
+        var results = this.model.Requests[^1].Messages.SelectMany(m => m.Contents).OfType<FunctionResultContent>().Select(r => r.Result?.ToString() ?? "").ToList();
+        Assert.Equal(2, results.Count);
+        Assert.All(results, r => Assert.Matches("^Отказ: .*только для чтения", r));
+        Assert.False(Directory.Exists(Path.Combine(this.root, "team")));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

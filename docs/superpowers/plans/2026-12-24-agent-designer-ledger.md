@@ -417,7 +417,6 @@ public Task<string> InvokeAsync(GraphNode node, AgentDefinition agent, string in
 - На Windows имя с точкой или пробелом в конце отклоняется и при чтении: система снимает по точке за каждый разбор пути, и `.freehand..`
   проходило проверку как чужое имя (найдено автоматическим ревью; воспроизведено тестом до правки).
 - Песочница ту же запись не открывает: `/input` только для чтения (`Sandbox_SeesOnlyItsFolder_ReadOnly`). Оболочка и MCP-инструменты этой проверкой не ограничены.
-- **Осталось открытым:** скиллы проекта `SkillRegistry.Discover` берёт ещё из `.claude/skills` и `.agents/skills`; туда узел с записью писать может. Решение пользователя их не называло.
 
 Проверка: сборка без предупреждений; 609 тестов: 607 прошли, 0 упали, 2 пропущены. Мутации — 9 из 9 красные:
 
@@ -432,6 +431,34 @@ public Task<string> InvokeAsync(GraphNode node, AgentDefinition agent, string in
 | `OwnFolder_Missing_IsNotCreated` | имя с потоком пропускается | красный |
 | `OwnFolder_WriteByOtherName_Refused` | точки в конце имени не проверяются | красный (прогон до правки) |
 | `Invoke_OwnFolder_AllWriteToolsRefusedWithText` | отказ не переводится в текст | красный |
+
+### Доработка: запись в папки скиллов закрыта (решение пользователя)
+
+- Тем же правилом, что `.freehand`, закрыты `.claude/skills`, `.agents/skills` и папки из настройки `SkillDirectories` внутри рабочей папки.
+  Остальное в `.claude` и `.agents` доступно для записи.
+- Список — в одном месте: `FolderLimitedFileStore.InstructionFolders`. Он **повторяет** список в `SkillRegistry.Discover` (`Skills.cs` не правился):
+  новая папка скиллов там требует правки и здесь. Тест `SkillFolders_NotNamed_AreReadOnly` ловит пропажу папки из нашего списка, но не
+  появление новой в `Discover`.
+- Конструктор `NodeAgentRunner` прежний: список берётся из `settings.SkillDirectories`. У `FolderLimitedFileStore` новый необязательный
+  параметр `skillDirectories`.
+- Если `SkillDirectories` называет саму рабочую папку или её родителя, запись не закрывается: иначе писать было бы некуда.
+- На Windows запись по пути с двоеточием отклоняется в любой его части (раньше — только в первой).
+- Не закрыто: если папка скиллов или скилл — ссылка на другую папку проекта, запись прямо в ту папку разрешена.
+
+Проверка: сборка без предупреждений; 622 теста: 620 прошли, 0 упали, 2 пропущены. Мутации — 10 из 10 красные:
+
+| Тест | Мутация | Итог |
+|---|---|---|
+| `SkillFolders_NotNamed_AreReadOnly` | .agents/skills убрана из списка | красный |
+| `SkillFolders_NotNamed_AreReadOnly` | папки из настроек не закрываются | красный |
+| `SkillFolders_NotNamed_AreReadOnly` | удаление проверяется как чтение | красный |
+| `SkillFolders_Named_OpensOnlyThatOne` | любая разрешённая папка открывает закрытую | красный |
+| `SkillFolders_WriteByOtherName_Refused` | регистр различается | красный |
+| `SkillFolders_WriteByOtherName_Refused` | двоеточие пропускается | красный |
+| `SkillFolders_WriteByOtherName_Refused` | точка и пробел в конце пропускаются | красный |
+| `SkillFolders_WriteByOtherName_Refused` | ссылки не проверяются | красный |
+| `SkillDirectories_OutsideOrRoot_ChangeNothing` | рабочая папка в настройке закрывает всё | красный |
+| `Invoke_SkillDirectoriesFromSettings_AreReadOnly` | настройка не передана | красный |
 
 ## Волна 2в — холст дизайнера
 
