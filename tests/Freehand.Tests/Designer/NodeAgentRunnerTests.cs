@@ -124,7 +124,10 @@ public sealed class NodeAgentRunnerTests : IDisposable
         Assert.Empty(runner.ToolNamesFor(Agent([])));
     }
 
-    /// <summary>«Запись» без «Чтения» не даёт читать: провайдер файлов отдаёт их только вместе, разделяет исполнитель узла.</summary>
+    /// <summary>
+    /// «Запись» без «Чтения» не даёт читать: нет ни инструментов чтения, ни правки на месте, которая ответом «найдено или
+    /// нет» позволяет подобрать содержимое.
+    /// </summary>
     [Fact]
     public async Task ToolNamesFor_WriteWithoutRead_HasNoReadTools()
     {
@@ -134,7 +137,7 @@ public sealed class NodeAgentRunnerTests : IDisposable
 
         await this.InvokeAsync(runner, agent);
 
-        Assert.Equal(["file_access_delete", "file_access_replace", "file_access_replace_lines", "file_access_write"], this.SentTools());
+        Assert.Equal(["file_access_delete", "file_access_write"], this.SentTools());
         Assert.Equal(this.SentTools(), runner.ToolNamesFor(agent).Order(StringComparer.Ordinal));
     }
 
@@ -272,6 +275,23 @@ public sealed class NodeAgentRunnerTests : IDisposable
         Assert.Equal("готово", report);
     }
 
+    /// <summary>U+202E переворачивает хвост строки, U+200B невидим: человек одобрил бы не ту команду.</summary>
+    [Fact]
+    public async Task Invoke_Ask_PreviewShowsInvisibleCharacters()
+    {
+        using var runner = this.Runner();
+        this.answer = _ => false;
+        this.model.Call("file_access_write", ("fileName", "src/\u202Etxt.exe\u200B"), ("content", "привет"));
+        this.model.Say("готово");
+
+        await this.InvokeAsync(runner, Agent([AgentTools.FileWrite]));
+
+        var preview = Assert.Single(this.asked).Arguments;
+        Assert.Contains("\\u202etxt.exe\\u200b", preview);
+        Assert.DoesNotContain('\u202E', preview);
+        Assert.Contains("привет", preview);
+    }
+
     [Fact]
     public async Task Invoke_Ask_Denied_ToolNotExecuted()
     {
@@ -328,6 +348,23 @@ public sealed class NodeAgentRunnerTests : IDisposable
         Assert.Contains("shell-ok", results[0]);
         Assert.Contains("[exit 0", results[0]);
         Assert.Contains("mcp-ответ", results[1]);
+    }
+
+    /// <summary>Общее требование одобрять код песочницы сильнее, чем «Выполнять сразу» у агента.</summary>
+    [Fact]
+    public async Task Invoke_Auto_AppRequiresSandboxApproval_StillAsks()
+    {
+        var shell = Shell.Detect().Name;
+        using var runner = this.Runner(settings: new FreehandSettings { Hyperlight = { Enabled = true, RequireApproval = true } });
+        this.answer = _ => false;
+        this.model.Call(shell, ("command", "echo ok"), ("description", "проверка"));
+        this.model.Call("execute_code", ("code", "print(1)"));
+        this.model.Say("готово");
+
+        await this.InvokeAsync(runner, Agent([AgentTools.Shell, AgentTools.Sandbox], AgentApproval.Auto));
+
+        Assert.Equal("execute_code", Assert.Single(this.asked).Tool);
+        Assert.Contains("не разрешил", this.LastToolResult());
     }
 
     [Fact]
@@ -422,6 +459,30 @@ public sealed class NodeAgentRunnerTests : IDisposable
         this.model.Call("file_access_write", ("fileName", "src/new.txt"), ("content", "x"));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => runner.InvokeAsync(new GraphNode("n", agent.Name, 0, 0), agent, "x", whileAsking.Token));
         Assert.False(File.Exists(Path.Combine(this.root, "src", "new.txt")));
+    }
+
+    [Fact]
+    public async Task Invoke_CancelWhileShellRuns_KillsCommand()
+    {
+        var shell = Shell.Detect().Name;
+        using var runner = this.Runner();
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(this.timeout.Token);
+        this.model.Call(shell, ("command", "echo x > started.txt; sleep 30; echo x > finished.txt"), ("description", "долгая"));
+        var agent = Agent([AgentTools.Shell], AgentApproval.Auto);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        var run = runner.InvokeAsync(new GraphNode("n", agent.Name, 0, 0), agent, "x", cancel.Token);
+        while (!File.Exists(Path.Combine(this.root, "started.txt")))
+        {
+            Assert.False(run.IsCompleted, "команда не началась");
+            await Task.Delay(50, this.timeout.Token);
+        }
+
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"отмена заняла {watch.Elapsed}");
+        Assert.False(File.Exists(Path.Combine(this.root, "finished.txt")));
     }
 
     /// <summary>С хуками одобрение идёт тем же циклом, а запрет хука действует и на агента узла.</summary>

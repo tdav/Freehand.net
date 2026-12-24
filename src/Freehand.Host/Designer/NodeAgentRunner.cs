@@ -2,6 +2,7 @@
 
 using System.ComponentModel;
 using System.Globalization;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Freehand.Core;
@@ -25,8 +26,11 @@ public sealed class NodeAgentRunner : IDisposable
     private static readonly string[] ReadTools =
         [FileAccessProvider.ReadFileToolName, FileAccessProvider.ReadLinesToolName, FileAccessProvider.LsToolName, FileAccessProvider.GrepToolName];
 
-    private static readonly string[] WriteTools =
-        [FileAccessProvider.WriteToolName, FileAccessProvider.DeleteFileToolName, FileAccessProvider.ReplaceToolName, FileAccessProvider.ReplaceLinesToolName];
+    private static readonly string[] WriteTools = [FileAccessProvider.WriteToolName, FileAccessProvider.DeleteFileToolName];
+
+    // Правка на месте выдаёт содержимое: замена строки на саму себя отвечает, есть ли она в файле, и файл подбирается
+    // посимвольно. Поэтому эти инструменты требуют обоих разрешений — и чтения, и записи.
+    private static readonly string[] EditTools = [FileAccessProvider.ReplaceToolName, FileAccessProvider.ReplaceLinesToolName];
 
     private static readonly JsonSerializerOptions PreviewJson = new(AIJsonUtilities.DefaultOptions)
     {
@@ -93,7 +97,7 @@ public sealed class NodeAgentRunner : IDisposable
             names.AddRange(tool switch
             {
                 AgentTools.FileRead => ReadTools,
-                AgentTools.FileWrite => WriteTools,
+                AgentTools.FileWrite => agent.Tools.Contains(AgentTools.FileRead) ? [.. WriteTools, .. EditTools] : WriteTools,
                 AgentTools.Shell => [this.shell.Value.Name],
                 AgentTools.Sandbox => ["execute_code"],
                 AgentTools.WebSearch => [new HostedWebSearchTool().Name],
@@ -157,7 +161,8 @@ public sealed class NodeAgentRunner : IDisposable
                 new AIContextProvider.InvokingContext(new ChatClientAgent(client), null, new AIContext()), ct);
             var all = context.Tools!.OfType<AIFunction>().Select(AIFunction (t) => new RefusalAsText(t)).ToList();
             reading.AddRange(all.Where(t => granted.Contains(AgentTools.FileRead) && ReadTools.Contains(t.Name)));
-            actions.AddRange(all.Where(t => granted.Contains(AgentTools.FileWrite) && WriteTools.Contains(t.Name)));
+            actions.AddRange(all.Where(t => granted.Contains(AgentTools.FileWrite)
+                && (WriteTools.Contains(t.Name) || (granted.Contains(AgentTools.FileRead) && EditTools.Contains(t.Name)))));
         }
 
         if (granted.Contains(AgentTools.Shell))
@@ -192,7 +197,9 @@ public sealed class NodeAgentRunner : IDisposable
         var webSearch = granted.Contains(AgentTools.WebSearch);
         string[] webNames = webSearch ? [new HostedWebSearchTool().Name] : [];
         var ask = agent.Approval == AgentApproval.Ask;
-        List<AIFunction> toolset = [.. reading, .. ask ? actions.Select(AIFunction (t) => new ApprovalRequiredAIFunction(t)) : actions];
+        // Hyperlight:RequireApproval — требование пользователя ко всему приложению; «Выполнять сразу» у агента его не снимает.
+        var asking = actions.Where(t => ask || (t == sandbox && this.settings.Hyperlight.RequireApproval)).ToHashSet();
+        List<AIFunction> toolset = [.. reading, .. actions.Select(t => asking.Contains(t) ? new ApprovalRequiredAIFunction(t) : t)];
         if (!names.ToHashSet(StringComparer.Ordinal).SetEquals(toolset.Select(t => t.Name).Concat(webNames)))
         {
             throw new InvalidOperationException($"Агент «{agent.Name}»: собранный набор инструментов не совпал с выданным");
@@ -248,9 +255,17 @@ public sealed class NodeAgentRunner : IDisposable
             foreach (var request in requests)
             {
                 // «Выполнять сразу» одобряет только выданное: запрос возможен, если одобрения требует сам MCP-инструмент.
+                // Невидимые символы и смена направления письма показали бы одобряющему не ту команду, что выполнится, —
+                // в вопросе они видны кодами.
+                var preview = request.ToolCall is FunctionCallContent { Arguments: { } arguments }
+                    ? string.Concat(JsonSerializer.Serialize(arguments, PreviewJson).EnumerateRunes().Select(r =>
+                        Rune.GetUnicodeCategory(r) == UnicodeCategory.Format
+                            ? string.Concat(r.ToString().Select(c => $"\\u{(int)c:x4}"))
+                            : r.ToString()))
+                    : "{}";
                 var approved = request.ToolCall is FunctionCallContent call
                     && names.Contains(call.Name, StringComparer.Ordinal)
-                    && (!ask || await this.approve(node.Id, agent.Name, call.Name, JsonSerializer.Serialize(call.Arguments, PreviewJson), ct));
+                    && (!asking.Any(t => t.Name == call.Name) || await this.approve(node.Id, agent.Name, call.Name, preview, ct));
                 ct.ThrowIfCancellationRequested();
                 responses.Add(request.CreateResponse(approved, approved ? null : "Пользователь не разрешил это действие."));
             }
