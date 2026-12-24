@@ -8,7 +8,10 @@ using Freehand.Core.Designer;
 namespace Freehand.Agents.Avalonia.Views;
 
 /// <summary>Строка о разрешении: название и значение.</summary>
-public sealed record GraphTrustLine(string Name, string Value);
+/// <param name="Name">Название.</param>
+/// <param name="Value">Значение.</param>
+/// <param name="IsWarning">Выделить: на это стоит посмотреть до согласия.</param>
+public sealed record GraphTrustLine(string Name, string Value, bool IsWarning = false);
 
 /// <summary>Узел графа в диалоге доверия.</summary>
 public sealed record GraphTrustRow(string Title, string Danger, IReadOnlyList<GraphTrustLine> Lines);
@@ -47,6 +50,15 @@ public partial class GraphTrustDialog : Window
                 new("Папки", agent.Tools.Contains(AgentTools.Shell) ? "не ограничены (оболочка)"
                     : agent.Folders.Count == 0 ? "вся рабочая папка" : string.Join(", ", agent.Folders)),
             ];
+            // Другая модель — это, возможно, другой поставщик: содержимое проекта уйдёт ему.
+            var (own, chat) = (node.Model, prompt.ChatModel);
+            var sameConnection = own.Name.Equals(chat.Name, StringComparison.OrdinalIgnoreCase);
+            var differs = !sameConnection || own.Connection.Model != chat.Connection.Model;
+            lines.Add(new("Модель",
+                (string.IsNullOrWhiteSpace(agent.Model) ? "как в чате" : $"{own.Name}/{own.Connection.Model}")
+                + (!differs ? "" : sameConnection ? " — не та, что в чате"
+                    : " — другое подключение: ему уйдут задача и файлы, которые прочитает агент"),
+                differs));
             if (agent.Tools.Contains(AgentTools.Sandbox))
             {
                 lines.Add(new("Сайты песочницы", agent.Sites.Count == 0 ? "сети нет" : string.Join(", ", agent.Sites)));

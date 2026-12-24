@@ -13,6 +13,12 @@
         CanResize="True"
         Background="{DynamicResource Swiss.Workspace}"
         Foreground="{DynamicResource Swiss.Ink}">
+  <Window.Styles>
+    <Style Selector="SelectableTextBlock.value.warning">
+      <Setter Property="Foreground" Value="{DynamicResource Swiss.Warning}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+  </Window.Styles>
   <Grid RowDefinitions="Auto,*,Auto" Margin="16" RowSpacing="12">
     <StackPanel Spacing="4">
       <TextBlock x:Name="Heading" Classes="dialog-tab" TextWrapping="Wrap" Foreground="{DynamicResource Swiss.Warning}" />
@@ -36,7 +42,7 @@
                       <DataTemplate x:DataType="views:GraphTrustLine">
                         <Grid ColumnDefinitions="130,*" ColumnSpacing="8" Margin="0,1">
                           <TextBlock Text="{Binding Name}" Classes="data" />
-                          <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                          <SelectableTextBlock Grid.Column="1" Classes="value" Classes.warning="{Binding IsWarning}" Text="{Binding Value}" TextWrapping="Wrap" />
                         </Grid>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>

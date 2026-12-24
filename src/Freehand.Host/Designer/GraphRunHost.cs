@@ -9,13 +9,16 @@ namespace Freehand.Agents.Host;
 /// <param name="NodeId">Id узла.</param>
 /// <param name="Agent">Агент узла со всеми его разрешениями.</param>
 /// <param name="ToolNames">Имена инструментов, которые агент получит на деле.</param>
-public sealed record GraphTrustNode(string NodeId, AgentDefinition Agent, IReadOnlyList<string> ToolNames);
+/// <param name="Model">Модель, которой уйдут задача и прочитанные агентом файлы.</param>
+public sealed record GraphTrustNode(string NodeId, AgentDefinition Agent, IReadOnlyList<string> ToolNames, ModelSelection Model);
 
 /// <summary>Вопрос о доверии к графу из рабочей папки.</summary>
 /// <param name="Graph">Граф, который просят запустить.</param>
 /// <param name="Nodes">Все его узлы.</param>
 /// <param name="ProjectSkills">Скиллы из рабочей папки, которыми пользуются агенты графа.</param>
-public sealed record GraphTrustPrompt(WorkflowGraph Graph, IReadOnlyList<GraphTrustNode> Nodes, IReadOnlyList<SkillDefinition> ProjectSkills);
+/// <param name="ChatModel">Модель чата на момент запуска: с ней человек сверяет модели узлов.</param>
+public sealed record GraphTrustPrompt(
+    WorkflowGraph Graph, IReadOnlyList<GraphTrustNode> Nodes, IReadOnlyList<SkillDefinition> ProjectSkills, ModelSelection ChatModel);
 
 /// <summary>
 /// Один запуск графа приложением. Здесь стоят все проверки до первого узла — схема, наличие скиллов, MCP-серверов, папок и
@@ -90,7 +93,7 @@ public sealed class GraphRunHost(
                     return false;
                 }
             },
-            hooks, shellTimeoutSeconds);
+            hooks, shellTimeoutSeconds, freehandHome);
 
         // Проверка читает диск, а вызывают нас из потока интерфейса.
         var refusal = await Task.Run(() => this.CheckAsync(graph, agents, validation, servers, runner, askTrust, ct), CancellationToken.None);
@@ -137,7 +140,6 @@ public sealed class GraphRunHost(
                     }
                 }
 
-                IReadOnlyList<string> toolNames = [];
                 try
                 {
                     var folders = new FolderLimitedFileStore(workingDirectory, agent.Folders).Folders;
@@ -146,12 +148,14 @@ public sealed class GraphRunHost(
                         problems.Add($"папки песочницы «{folders[0]}» нет на диске");
                     }
 
-                    selectModel(agent.Model);
-                    toolNames = runner.ToolNamesFor(agent);
+                    var model = selectModel(agent.Model);
+                    var toolNames = runner.ToolNamesFor(agent);
                     if (toolNames.GroupBy(n => n, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } twice)
                     {
                         problems.Add($"инструмент «{twice.Key}» приходит из двух источников — уберите один из них");
                     }
+
+                    nodes.Add(new GraphTrustNode(node.Id, agent, toolNames, model));
                 }
                 catch (Exception e) when (e is InvalidOperationException or ArgumentException)
                 {
@@ -159,7 +163,6 @@ public sealed class GraphRunHost(
                 }
 
                 issues.AddRange(problems.Select(p => $"узел {agent.Name} ({node.Id}): {p}"));
-                nodes.Add(new GraphTrustNode(node.Id, agent, toolNames));
             }
 
             if (issues.Count > 0)
@@ -189,7 +192,7 @@ public sealed class GraphRunHost(
                 return null;
             }
 
-            if (askTrust is null || !await askTrust(new GraphTrustPrompt(graph, nodes, projectSkills)).WaitAsync(ct))
+            if (askTrust is null || !await askTrust(new GraphTrustPrompt(graph, nodes, projectSkills, selectModel(null))).WaitAsync(ct))
             {
                 return new RunFinished(GraphRunStatus.Cancelled, "Граф не запущен: нет согласия на запуск агентов из папки проекта", []);
             }

@@ -481,6 +481,44 @@ public sealed class GraphRunHostTests : IDisposable
         Assert.False(this.Ran);
     }
 
+    /// <summary>Сменилась только модель: содержимое проекта ушло бы другому поставщику.</summary>
+    [Fact]
+    public async Task ProjectAgent_ModelChanged_AsksAgain()
+    {
+        this.answerTrust = _ => Task.FromResult(true);
+        this.model.Say("a", "готово");
+        Assert.Equal(GraphRunStatus.Completed, End(await this.RunAsync(Chain("a"), [Agent("a", project: true)])).Status);
+
+        this.answerTrust = _ => Task.FromResult(false);
+        var events = await this.RunAsync(Chain("a"), [Agent("a", model: "other/model", project: true)]);
+
+        Assert.Equal(GraphRunStatus.Cancelled, End(events).Status);
+        Assert.Single(this.model.Requests);
+        Assert.Equal(["chat-model", "other/model"], this.trustAsked.Select(p => p.Nodes[0].Model.Connection.Model));
+        Assert.All(this.trustAsked, p => Assert.Equal("chat-model", p.ChatModel.Connection.Model));
+    }
+
+    /// <summary>
+    /// Домашняя папка не та, что по умолчанию, и лежит внутри рабочей: её скиллы и агенты — указания, узел их не правит.
+    /// </summary>
+    [Fact]
+    public async Task FreehandHomeInsideWorkingDirectory_IsReadOnlyForNodes()
+    {
+        string[] closed = ["home/skills/x/SKILL.md", "home/agents/x/AGENT.md"];
+        foreach (var file in (string[])[.. closed, "ok.txt"])
+        {
+            this.model.Call("a", "file_access_write", ("fileName", file), ("content", "подмена"));
+        }
+
+        this.model.Say("a", "готово");
+
+        var events = await this.RunAsync(Chain("a"), [Agent("a", [AgentTools.FileWrite])], workingDirectory: this.root);
+
+        Assert.Equal(GraphRunStatus.Completed, End(events).Status);
+        Assert.All(closed, file => Assert.False(File.Exists(Path.Combine(this.root, file)), file));
+        Assert.True(File.Exists(Path.Combine(this.root, "ok.txt")));
+    }
+
     // ---- runtime
 
     private async Task<FreehandRuntime> RuntimeAsync()
