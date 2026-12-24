@@ -236,11 +236,12 @@ public sealed class AvaloniaHostTests
                     [DrawerSection.Sessions] = typeof(SessionsView),
                     [DrawerSection.Mcp] = typeof(McpView),
                     [DrawerSection.Skills] = typeof(SkillsView),
+                    [DrawerSection.Agents] = typeof(AgentsView),
                     [DrawerSection.Voice] = typeof(VoiceView),
                     [DrawerSection.Environment] = typeof(EnvironmentView),
                 };
 
-                Assert.Equal(11, vm.NavigationItems.Count);
+                Assert.Equal(12, vm.NavigationItems.Count);
                 Assert.Equal(256, drawer.OpenPaneLength);
                 Assert.Equal(76, drawer.CompactPaneLength);
                 Assert.Contains(window.GetVisualDescendants(), v => v is ChatView);
@@ -252,7 +253,7 @@ public sealed class AvaloniaHostTests
                 Assert.False(vm.IsHooksPanelVisible);
                 Assert.Equal(DrawerSection.Environment, vm.SelectedNavItem.Section);
                 Assert.Equal(new[] { "Режим и промпт", "Модели", "Память", "Кэширование", "MCP",
-                    "Скиллы", "Песочница", "Хуки и логи", "Сессии", "Голос", "Тема" },
+                    "Скиллы", "Агенты", "Песочница", "Хуки и логи", "Сессии", "Голос", "Тема" },
                     vm.NavigationItems.Select(item => item.Title));
                 foreach (var nav in vm.NavigationItems)
                 {
@@ -751,7 +752,7 @@ public sealed class AvaloniaHostTests
                 Capture("workflow-plan");
                 Assert.False(vm.Chat.IsBusy);
                 Assert.True(vm.Chat.SendCommand.CanExecute(null));
-                Assert.Equal(11, vm.NavigationItems.Count);
+                Assert.Equal(12, vm.NavigationItems.Count);
                 var approve = Assert.Single(first.Actions, a => a.Command == "/approve");
                 var returnAction = Assert.Single(first.Actions, a => a.Command.Trim() == "/return");
                 await returnAction.Invoke.ExecuteAsync(null);
