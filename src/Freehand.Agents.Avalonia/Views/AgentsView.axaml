@@ -1,0 +1,424 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Freehand.Agents.Avalonia.ViewModels"
+             xmlns:nc="clr-namespace:NodeEditor.Controls;assembly=NodeEditorAvalonia"
+             xmlns:converters="clr-namespace:NodeEditor.Converters;assembly=NodeEditorAvalonia"
+             xmlns:behaviors="clr-namespace:NodeEditor.Behaviors;assembly=NodeEditorAvalonia"
+             xmlns:i="clr-namespace:Avalonia.Xaml.Interactivity;assembly=Xaml.Behaviors.Interactivity"
+             xmlns:m="clr-namespace:NodeEditor.Model;assembly=NodeEditorAvalonia.Model"
+             x:Class="Freehand.Agents.Avalonia.Views.AgentsView"
+             x:DataType="vm:AgentsViewModel">
+  <UserControl.Resources>
+    <ResourceDictionary>
+    <x:String x:Key="ConnectionRejectedLabelText">Такую связь провести нельзя</x:String>
+
+    <!-- Копия темы библиотеки: подпись не правится на месте (условие задаётся в карточке), у связи с ошибкой свой класс. -->
+    <ControlTheme x:Key="{x:Type nc:Connectors}" TargetType="nc:Connectors">
+      <Setter Property="ClipToBounds" Value="False" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Grid>
+            <ItemsControl x:Name="PART_ConnectorsItemsControl"
+                          ItemsSource="{Binding DrawingSource.Connectors, RelativeSource={RelativeSource TemplatedParent}}"
+                          Width="{Binding Width, RelativeSource={RelativeSource TemplatedParent}}"
+                          Height="{Binding Height, RelativeSource={RelativeSource TemplatedParent}}"
+                          Background="Transparent" ClipToBounds="False">
+              <i:Interaction.Behaviors>
+                <behaviors:ConnectorsSelectedBehavior DrawingSource="{Binding DrawingSource, RelativeSource={RelativeSource TemplatedParent}}" />
+                <behaviors:ConnectorInteractionBehavior DrawingSource="{Binding DrawingSource, RelativeSource={RelativeSource TemplatedParent}}" />
+              </i:Interaction.Behaviors>
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <Canvas />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="m:IConnector" x:CompileBindings="False">
+                  <Canvas IsVisible="{Binding IsVisible}">
+                    <nc:Connector x:Name="PART_Connector" Classes.invalid="{Binding HasIssue}"
+                                  StartPoint="{Binding Start, Converter={x:Static converters:PinToPointConverter.Instance}}"
+                                  EndPoint="{Binding End, Converter={x:Static converters:PinToPointConverter.Instance}}"
+                                  Offset="{Binding Offset, Mode=TwoWay}"
+                                  Orientation="{Binding Orientation, Mode=TwoWay}"
+                                  ConnectorStyle="{Binding Style, Mode=TwoWay}"
+                                  ConnectorSource="{Binding .}" />
+                    <Border Background="{DynamicResource Swiss.Surface}" BorderBrush="{DynamicResource Swiss.Border}"
+                            BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="8,-18,0,0" IsHitTestVisible="False"
+                            Canvas.Left="{Binding #PART_Connector.LabelPoint.X}"
+                            Canvas.Top="{Binding #PART_Connector.LabelPoint.Y}"
+                            IsVisible="{Binding Name, Converter={x:Static converters:StringNotEmptyConverter.Instance}}">
+                      <TextBlock Text="{Binding Name}" FontSize="11" Foreground="{DynamicResource Swiss.Ink}" />
+                    </Border>
+                  </Canvas>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <nc:ConnectorCrossingsAdorner Width="{Binding Width, RelativeSource={RelativeSource TemplatedParent}}"
+                                          Height="{Binding Height, RelativeSource={RelativeSource TemplatedParent}}"
+                                          Connectors="{Binding DrawingSource.Connectors, RelativeSource={RelativeSource TemplatedParent}}"
+                                          IsHitTestVisible="False" ClipToBounds="False" />
+          </Grid>
+        </ControlTemplate>
+      </Setter>
+    </ControlTheme>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="vm:AgentCard">
+      <Border Classes="card agent" Classes.invalid="{Binding HasIssue}">
+        <StackPanel Spacing="4">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <!-- Id узла называют тексты ошибок схемы. -->
+            <TextBlock Grid.Column="1" Text="{Binding Id}" Classes="caption" />
+          </Grid>
+          <TextBlock Text="{Binding Description}" FontSize="{DynamicResource Swiss.FontSize.BodySm}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding Summary}" Classes="caption" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+  </UserControl.DataTemplates>
+
+  <UserControl.Styles>
+    <StyleInclude Source="avares://NodeEditorAvalonia/Themes/NodeEditorTheme.axaml" />
+    <Style Selector="Border.card.agent">
+      <Setter Property="Padding" Value="12,10" />
+    </Style>
+    <Style Selector="Border.card.agent.invalid">
+      <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Danger500}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="nc|Node:selected Border.card.agent">
+      <Setter Property="BorderBrush" Value="{DynamicResource Swiss.Primary500}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <!-- Размер и поворот узлов не нужны; всплывающие меню библиотеки — английские и правят то, чего в файле графа нет. -->
+    <Style Selector="nc|Node:selected /template/ Grid#PART_ResizeHandles">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="nc|Node:selected /template/ Thumb.rotate-handle">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="nc|Node">
+      <Setter Property="ContextFlyout" Value="{x:Null}" />
+    </Style>
+    <Style Selector="nc|Pin">
+      <Setter Property="ContextFlyout" Value="{x:Null}" />
+      <Setter Property="(ToolTip.Tip)" Value="{x:Null}" />
+    </Style>
+    <Style Selector="nc|Connector">
+      <Setter Property="ContextFlyout" Value="{x:Null}" />
+      <Setter Property="Stroke" Value="{DynamicResource Swiss.Link}" />
+      <Setter Property="Fill" Value="{DynamicResource Swiss.Link}" />
+    </Style>
+    <Style Selector="nc|Connector:selected">
+      <Setter Property="Stroke" Value="{DynamicResource Swiss.Primary700}" />
+      <Setter Property="StrokeThickness" Value="3" />
+    </Style>
+    <!-- После выделения: ошибочная связь остаётся красной и выбранной. -->
+    <Style Selector="nc|Connector.invalid">
+      <Setter Property="Stroke" Value="{DynamicResource Swiss.Danger500}" />
+      <Setter Property="Fill" Value="{DynamicResource Swiss.Danger500}" />
+    </Style>
+    <Style Selector="nc|Pin /template/ Ellipse#PART_Pin">
+      <Setter Property="Fill" Value="{DynamicResource Swiss.Surface}" />
+      <Setter Property="Stroke" Value="{DynamicResource Swiss.Link}" />
+      <Setter Property="StrokeThickness" Value="2" />
+    </Style>
+    <Style Selector="nc|Pin:pointerover /template/ Ellipse#PART_Pin">
+      <Setter Property="Fill" Value="{DynamicResource Swiss.Primary100}" />
+      <Setter Property="Stroke" Value="{DynamicResource Swiss.Primary500}" />
+    </Style>
+    <Style Selector="TextBlock.danger">
+      <Setter Property="Foreground" Value="{DynamicResource Swiss.Danger500}" />
+    </Style>
+    <Style Selector="Button.list">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+    </Style>
+  </UserControl.Styles>
+
+  <!-- Без горизонтальной прокрутки: в ней колонка холста получила бы ширину всего листа. -->
+  <Grid ColumnDefinitions="170,*,280" Margin="16" ColumnSpacing="8">
+
+      <!-- Слева: графы и агенты. -->
+      <Border Classes="pane">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="8" Spacing="4">
+            <TextBlock Classes="overline" Text="ГРАФЫ" Margin="8,4" />
+            <ItemsControl x:Name="GraphList" ItemsSource="{Binding Graphs}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:DesignerListItem">
+                  <Button Classes="drawer-item" Classes.active="{Binding IsSelected}" AutomationProperties.Name="{Binding Name}"
+                          Command="{Binding $parent[UserControl].((vm:AgentsViewModel)DataContext).SelectGraphCommand}"
+                          CommandParameter="{Binding}" ToolTip.Tip="{Binding Error}">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                      <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      <Panel Grid.Column="1">
+                        <TextBlock Text="●" IsVisible="{Binding IsDirty}" ToolTip.Tip="Есть несохранённые изменения" />
+                        <TextBlock Text="⚠" Classes="danger" IsVisible="{Binding IsBroken}" />
+                      </Panel>
+                    </Grid>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button x:Name="NewGraphButton" Classes="list" Content="+ Граф" Command="{Binding NewGraphCommand}" />
+
+            <TextBlock Classes="overline" Text="АГЕНТЫ" Margin="8,16,8,4" />
+            <ItemsControl x:Name="AgentList" ItemsSource="{Binding Agents}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:DesignerListItem">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                    <Button Classes="drawer-item" Classes.active="{Binding IsSelected}" AutomationProperties.Name="{Binding Name}"
+                            Command="{Binding $parent[UserControl].((vm:AgentsViewModel)DataContext).SelectAgentCommand}"
+                            CommandParameter="{Binding}" ToolTip.Tip="{Binding Error}">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="⚠" Classes="danger" IsVisible="{Binding IsBroken}" />
+                      </Grid>
+                    </Button>
+                    <Button Grid.Column="1" Classes="flat" Content="+" IsVisible="{Binding !IsBroken}"
+                            ToolTip.Tip="Добавить на холст (или перетащите мышью)"
+                            Command="{Binding $parent[UserControl].((vm:AgentsViewModel)DataContext).AddToCanvasCommand}"
+                            CommandParameter="{Binding}" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button x:Name="NewAgentButton" Classes="list" Content="+ Агент" Command="{Binding NewAgentCommand}" />
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+
+      <!-- Центр: холст, ошибки схемы и кнопки графа. -->
+      <Border Grid.Column="1" Classes="pane" ClipToBounds="True">
+        <Grid RowDefinitions="*,Auto">
+          <Panel>
+            <nc:NodeZoomBorder x:Name="Zoom" Stretch="None" ZoomSpeed="1.2" EnableConstrains="False"
+                               Background="Transparent" ClipToBounds="True" Focusable="True"
+                               IsVisible="{Binding Canvas, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <Panel Width="{Binding Canvas.Width}" Height="{Binding Canvas.Height}" HorizontalAlignment="Left" VerticalAlignment="Top">
+                <nc:DrawingNode x:Name="Drawing" DrawingSource="{Binding Canvas}" InputSource="{Binding #Zoom}"
+                                AdornerCanvas="{Binding #Adorner}" Width="{Binding Canvas.Width}" Height="{Binding Canvas.Height}" />
+                <Canvas x:Name="Adorner" Background="Transparent" IsHitTestVisible="False" />
+              </Panel>
+            </nc:NodeZoomBorder>
+
+            <StackPanel x:Name="EmptyState" IsVisible="{Binding IsEmpty}" Spacing="12" Margin="24"
+                        VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="360">
+              <TextBlock Classes="h3" Text="Агентов пока нет" HorizontalAlignment="Center" />
+              <TextBlock Text="Соберите команду из узких агентов и свяжите их стрелками. Начните с готовых: researcher, coder, tester, reviewer."
+                         TextWrapping="Wrap" TextAlignment="Center" />
+              <Button x:Name="CreateTemplatesButton" Classes="primary" Content="Создать из шаблона"
+                      HorizontalAlignment="Center" Command="{Binding CreateFromTemplateCommand}" />
+            </StackPanel>
+            <TextBlock IsVisible="{Binding HasNoCanvas}" Text="Выберите граф слева или создайте новый." Margin="24"
+                       TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" />
+          </Panel>
+
+          <Border Grid.Row="1" BorderBrush="{DynamicResource Swiss.Border}" BorderThickness="0,1,0,0" Padding="12,8"
+                  IsVisible="{Binding Canvas, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <StackPanel Spacing="8">
+              <ScrollViewer MaxHeight="96" IsVisible="{Binding HasIssues}">
+                <ItemsControl x:Name="IssueList" ItemsSource="{Binding Issues}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:Object">
+                      <TextBlock Text="{ReflectionBinding Message}" Classes="danger" TextWrapping="Wrap" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+              <StackPanel x:Name="TaskRow" Spacing="8" IsVisible="{Binding IsAskingTask}">
+                <TextBox x:Name="TaskBox" Text="{Binding TaskText, Mode=TwoWay}" PlaceholderText="Задача для графа"
+                         AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="96" />
+                <WrapPanel HorizontalAlignment="Right" ItemSpacing="8" LineSpacing="8">
+                  <Button Content="Отмена" Command="{Binding CancelRunCommand}" />
+                  <Button x:Name="StartRunButton" Classes="primary" Content="Запустить задачу" Command="{Binding StartRunCommand}" />
+                </WrapPanel>
+              </StackPanel>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding !IsAskingTask}">
+                <TextBlock x:Name="IssueCount" Text="{Binding IssuesText}" IsVisible="{Binding HasIssues}" Classes="danger"
+                           VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                  <Button x:Name="SaveGraphButton" Content="Сохранить" Command="{Binding SaveGraphCommand}" IsEnabled="{Binding IsDirty}" />
+                  <Button x:Name="RunButton" Classes="primary" Content="Запустить" Command="{Binding RunCommand}" IsEnabled="{Binding CanRun}"
+                          ToolTip.Tip="Запуск доступен для сохранённой схемы без ошибок" ToolTip.ShowOnDisabled="True" />
+                </StackPanel>
+              </Grid>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Border>
+
+      <!-- Справа: свойства. -->
+      <Border Grid.Column="2" Classes="pane">
+        <ScrollViewer x:Name="Properties" VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="16" Spacing="12">
+            <TextBlock IsVisible="{Binding ShowNothing}" Text="Выберите агента, узел или связь." TextWrapping="Wrap" />
+
+            <!-- Агент (он же выбранный узел). -->
+            <StackPanel x:Name="AgentPanel" Spacing="12" IsVisible="{Binding ShowAgent}">
+              <StackPanel x:DataType="vm:AgentEditor" DataContext="{Binding Editor, DataType=vm:AgentsViewModel}" Spacing="12">
+                <TextBlock Classes="h3" Text="{Binding Original.Name, StringFormat=Агент: {0}}" TextWrapping="Wrap" />
+                <TextBlock Classes="caption" Text="Это свойства агента: правка меняет его во всех графах." TextWrapping="Wrap" />
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="label" Text="Имя" />
+                  <TextBox x:Name="AgentNameBox" Text="{Binding Name}" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="label" Text="Описание" />
+                  <TextBox x:Name="AgentDescriptionBox" Text="{Binding Description}" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="label" Text="Промпт" />
+                  <TextBox x:Name="AgentPromptBox" Text="{Binding Prompt}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="88" MaxHeight="220" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="label" Text="Скиллы" />
+                  <TextBlock Classes="caption" Text="Скиллов в проекте нет." IsVisible="{Binding !HasSkills}" />
+                  <ItemsControl ItemsSource="{Binding Skills}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:CheckItem">
+                        <CheckBox Content="{Binding Name}" IsChecked="{Binding IsChecked}" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="label" Text="Модель" />
+                  <ComboBox x:Name="ModelBox" ItemsSource="{Binding Models}" SelectedItem="{Binding Model}" HorizontalAlignment="Stretch" />
+                </StackPanel>
+
+                <Expander x:Name="PermissionsExpander" Header="Разрешения" IsExpanded="True" HorizontalAlignment="Stretch">
+                  <StackPanel Spacing="8">
+                    <TextBlock Classes="label" Text="Что агенту доступно" />
+                    <WrapPanel ItemSpacing="12" LineSpacing="4">
+                      <CheckBox x:Name="PermRead" Content="Чтение файлов" IsChecked="{Binding CanRead}" />
+                      <CheckBox x:Name="PermWrite" Content="Запись файлов" IsChecked="{Binding CanWrite}" />
+                      <CheckBox x:Name="PermShell" Content="Оболочка (без ограничений)" IsChecked="{Binding CanShell}" />
+                      <CheckBox x:Name="PermSandbox" Content="Код в песочнице" IsChecked="{Binding CanSandbox}" />
+                      <CheckBox x:Name="PermSearch" Content="Поиск в сети" IsChecked="{Binding CanSearch}" />
+                    </WrapPanel>
+                    <TextBlock Classes="label" Text="MCP-серверы" IsVisible="{Binding HasMcpServers}" />
+                    <ItemsControl x:Name="McpList" ItemsSource="{Binding McpServers}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CheckItem">
+                          <CheckBox Content="{Binding Name}" IsChecked="{Binding IsChecked}" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Classes="label" Text="Как подтверждать действия" />
+                    <RadioButton x:Name="ApprovalAsk" GroupName="Approval" Content="Спрашивать меня" IsChecked="{Binding IsAsk}" />
+                    <RadioButton x:Name="ApprovalAuto" GroupName="Approval" Content="Выполнять сразу" IsChecked="{Binding IsAuto}" />
+
+                    <TextBlock Classes="label" Text="Папки (пусто — вся рабочая папка)" TextWrapping="Wrap" />
+                    <ItemsControl ItemsSource="{Binding Folders}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                          <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{Binding}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            <Button Grid.Column="1" Classes="flat" Content="×" ToolTip.Tip="Убрать"
+                                    Command="{Binding $parent[StackPanel;1].((vm:AgentEditor)DataContext).RemoveFolderCommand}"
+                                    CommandParameter="{Binding}" />
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <TextBox x:Name="FolderBox" Text="{Binding NewFolder}" PlaceholderText="src" />
+                      <Button x:Name="AddFolderButton" Grid.Column="1" Content="+" Command="{Binding AddFolderCommand}" />
+                    </Grid>
+
+                    <TextBlock Classes="label" Text="Сайты (пусто — без ограничения)" TextWrapping="Wrap" />
+                    <ItemsControl ItemsSource="{Binding Sites}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                          <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{Binding}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            <Button Grid.Column="1" Classes="flat" Content="×" ToolTip.Tip="Убрать"
+                                    Command="{Binding $parent[StackPanel;1].((vm:AgentEditor)DataContext).RemoveSiteCommand}"
+                                    CommandParameter="{Binding}" />
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <TextBox x:Name="SiteBox" Text="{Binding NewSite}" PlaceholderText="learn.microsoft.com" />
+                      <Button x:Name="AddSiteButton" Grid.Column="1" Content="+" Command="{Binding AddSiteCommand}" />
+                    </Grid>
+                  </StackPanel>
+                </Expander>
+              </StackPanel>
+              <WrapPanel HorizontalAlignment="Right" ItemSpacing="8" LineSpacing="8" IsVisible="{Binding !IsConfirmingDelete}">
+                <Button x:Name="DeleteNodeButton" Content="Удалить узел" Command="{Binding DeleteSelectionCommand}"
+                        IsVisible="{Binding ShowNodeDelete}" />
+                <Button x:Name="DeleteAgentButton" Classes="danger" Content="Удалить агента" Command="{Binding AskDeleteAgentCommand}" />
+                <Button Content="Отменить правки" Command="{Binding RevertAgentCommand}" />
+                <Button x:Name="SaveAgentButton" Classes="primary" Content="Сохранить агента" Command="{Binding SaveAgentCommand}" />
+              </WrapPanel>
+            </StackPanel>
+
+            <!-- Связь. -->
+            <StackPanel x:Name="EdgePanel" Spacing="12" IsVisible="{Binding ShowEdge}">
+              <TextBlock Classes="h3" Text="Связь" />
+              <StackPanel Spacing="4">
+                <TextBlock Classes="label" Text="Условие на отчёт источника" />
+                <ComboBox x:Name="EdgeKindBox" SelectedIndex="{Binding EdgeKind}" HorizontalAlignment="Stretch">
+                  <ComboBoxItem Content="без условия" />
+                  <ComboBoxItem Content="содержит" />
+                  <ComboBoxItem Content="не содержит" />
+                </ComboBox>
+                <TextBox x:Name="EdgeTextBox" Text="{Binding EdgeText}" PlaceholderText="APPROVED" IsVisible="{Binding !!EdgeKind}" />
+              </StackPanel>
+              <StackPanel Spacing="4">
+                <TextBlock Classes="label" Text="Предел повторов (пусто — не возврат)" TextWrapping="Wrap" />
+                <TextBox x:Name="EdgeRepeatsBox" Text="{Binding EdgeRepeats}" PlaceholderText="3" />
+              </StackPanel>
+              <WrapPanel HorizontalAlignment="Right">
+                <Button x:Name="DeleteEdgeButton" Content="Удалить связь" Command="{Binding DeleteSelectionCommand}" />
+              </WrapPanel>
+            </StackPanel>
+
+            <!-- Сам граф: имя и удаление. -->
+            <StackPanel x:Name="GraphPanel" Spacing="12" IsVisible="{Binding ShowGraph}">
+              <TextBlock Classes="h3" Text="Граф" />
+              <StackPanel Spacing="4">
+                <TextBlock Classes="label" Text="Имя (запуск из чата: /имя)" />
+                <TextBox x:Name="GraphNameBox" Text="{Binding GraphName}" />
+              </StackPanel>
+              <TextBlock Classes="caption" TextWrapping="Wrap"
+                         Text="Агент добавляется на холст кнопкой «+» или перетаскиванием. Связь тянется от правого вывода к левому; возврат — между нижними." />
+              <WrapPanel HorizontalAlignment="Right" IsVisible="{Binding !IsConfirmingDelete}">
+                <Button x:Name="DeleteGraphButton" Content="Удалить граф" Command="{Binding AskDeleteGraphCommand}" />
+              </WrapPanel>
+            </StackPanel>
+
+            <!-- Файл с ошибкой. -->
+            <StackPanel x:Name="BrokenPanel" Spacing="12" IsVisible="{Binding Broken, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <TextBlock Classes="h3" Text="{Binding Broken.Name, StringFormat=Файл с ошибкой: {0}}" TextWrapping="Wrap" />
+              <TextBlock Classes="danger" Text="{Binding Broken.Error}" TextWrapping="Wrap" />
+              <TextBlock Classes="caption" Text="Исправьте файл в редакторе и откройте раздел заново." TextWrapping="Wrap" />
+              <SelectableTextBlock Classes="code" Text="{Binding BrokenText}" TextWrapping="Wrap" />
+              <WrapPanel HorizontalAlignment="Right" IsVisible="{Binding IsBrokenAgent}">
+                <Button x:Name="DeleteBrokenAgentButton" Classes="danger" Content="Удалить агента" Command="{Binding AskDeleteAgentCommand}"
+                        IsVisible="{Binding !IsConfirmingDelete}" />
+              </WrapPanel>
+            </StackPanel>
+
+            <StackPanel x:Name="DeleteConfirmation" Spacing="8" IsVisible="{Binding IsConfirmingDelete}">
+              <TextBlock x:Name="DeleteConfirmationText" Text="{Binding DeleteConfirmationText}" TextWrapping="Wrap" />
+              <WrapPanel HorizontalAlignment="Right" ItemSpacing="8" LineSpacing="8">
+                <Button Content="Отмена" Command="{Binding CancelDeleteCommand}" />
+                <Button x:Name="ConfirmDeleteButton" Classes="danger" Content="Удалить" Command="{Binding ConfirmDeleteCommand}" />
+              </WrapPanel>
+            </StackPanel>
+
+            <TextBlock x:Name="DesignerError" Classes="danger" Text="{Binding ErrorText}" TextWrapping="Wrap"
+                       IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+  </Grid>
+</UserControl>
