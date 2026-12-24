@@ -185,4 +185,107 @@ public sealed class GraphRunnerTests
         Assert.Equal(GraphRunStatus.Completed, end.Status);
         Assert.Equal(last, Assert.Single(end.Results).NodeId);
     }
+
+    [Fact]
+    public async Task FanOut_BothRecipientsRun()
+    {
+        // Каждый ждёт начала другого: по очереди они бы не закончили.
+        var b = new TaskCompletionSource();
+        var c = new TaskCompletionSource();
+        var (_, end) = await RunAsync(Graph("abc", new("a", "b"), new("a", "c")), new()
+        {
+            ["b"] = async (_, ct) => { b.SetResult(); await c.Task.WaitAsync(ct); return "из b"; },
+            ["c"] = async (_, ct) => { c.SetResult(); await b.Task.WaitAsync(ct); return "из c"; },
+        });
+
+        Assert.Equal(GraphRunStatus.Completed, end.Status);
+        Assert.Equal([("b", "из b"), ("c", "из c")], end.Results.Order());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // ветви разной длины: отчёты приходят на разных шагах
+    public async Task Join_WaitsForAllUnconditionalInputs(bool uneven)
+    {
+        var graph = uneven
+            ? Graph("abced", new("a", "b"), new("a", "c"), new("c", "e"), new("b", "d"), new("e", "d"))
+            : Graph("abcd", new("a", "b"), new("a", "c"), new("b", "d"), new("c", "d"));
+        var (_, end) = await RunAsync(graph);
+
+        Assert.Equal(GraphRunStatus.Completed, end.Status);
+        Assert.Equal([("d", "отчёт-d")], end.Results);
+        var input = Assert.Single(InputsOf("d"));
+        var other = uneven ? "e" : "c";
+        Assert.Contains("agent-b (b)\n\nотчёт-b", input);
+        Assert.Contains($"agent-{other} ({other})\n\nотчёт-{other}", input);
+    }
+
+    [Fact]
+    public async Task Join_Starved_WhenSourceSkipped()
+    {
+        // c не запускается, а f отрабатывает: его итог не должен пропасть.
+        var (_, end) = await RunAsync(Graph("abcdf",
+            new("a", "b"), new("a", "c", new(EdgeConditionKind.Contains, "НИКОГДА")), new("b", "d"), new("c", "d"), new("a", "f")));
+
+        Assert.Equal(GraphRunStatus.Starved, end.Status);
+        Assert.Equal("узел agent-d (d) не дождался отчёта от agent-c (c)", end.Message);
+        Assert.Equal([("f", "отчёт-f")], end.Results);
+        Assert.Empty(InputsOf("d"));
+    }
+
+    [Fact]
+    public async Task Join_ConditionalInputsInOneStep_OneRun()
+    {
+        var yes = new EdgeCondition(EdgeConditionKind.Contains, "отчёт");
+        var (_, end) = await RunAsync(Graph("abcd", new("a", "b"), new("a", "c"), new("b", "d", yes), new("c", "d", yes)));
+
+        Assert.Equal(GraphRunStatus.Completed, end.Status);
+        var input = Assert.Single(InputsOf("d"));
+        Assert.Contains("отчёт-b", input);
+        Assert.Contains("отчёт-c", input);
+    }
+
+    /// <summary>
+    /// Возврат захватывает только часть входов сборщика: a больше не работает, и c обязан взять его прежний отчёт,
+    /// а не остаться ждать.
+    /// </summary>
+    [Fact]
+    public async Task Join_RepeatWithoutOneSource_UsesLastKnownReport()
+    {
+        var graph = Loop();
+        graph = graph with { Edges = [.. graph.Edges, new("a", "c")] };
+        var (_, end) = await RunAsync(graph, new() { ["b"] = Says("код-1", "код-2"), ["c"] = Says("плохо", "APPROVED") });
+
+        Assert.Equal(GraphRunStatus.Completed, end.Status);
+        Assert.Equal([("c", "APPROVED")], end.Results);
+        Assert.Single(InputsOf("a"));
+        Assert.Equal(2, InputsOf("c").Length);
+        Assert.Contains("код-2", InputsOf("c")[1]);
+        Assert.Contains("отчёт-a", InputsOf("c")[1]);
+    }
+
+    /// <summary>На повторе ветви разной длины снова собираются в один запуск, а не в два с устаревшим входом.</summary>
+    [Fact]
+    public async Task Join_RepeatWithUnevenBranches_RunsOncePerPass()
+    {
+        var (_, end) = await RunAsync(Graph("sabced", new("s", "a"), new("a", "b"), new("a", "c"), new("c", "e"), new("b", "d"), new("e", "d"),
+            new("d", "a", new(EdgeConditionKind.NotContains, "APPROVED"), 3)),
+            new() { ["e"] = Says("e-1", "e-2"), ["d"] = Says("плохо", "APPROVED") });
+
+        Assert.Equal(GraphRunStatus.Completed, end.Status);
+        Assert.Equal(2, InputsOf("d").Length);
+        Assert.Contains("e-2", InputsOf("d")[1]);
+    }
+
+    [Fact]
+    public async Task TwoNodesSameAgent_RunSeparately()
+    {
+        var graph = new WorkflowGraph("g", [new("n1", "coder", 0, 0), new("n2", "coder", 0, 0)], [new("n1", "n2")]);
+        var (events, end) = await RunAsync(graph);
+
+        Assert.Equal(GraphRunStatus.Completed, end.Status);
+        Assert.Equal([new("n1", "coder", 1), new("n2", "coder", 1)], events.OfType<NodeStarted>());
+        Assert.Contains("coder (n1)\n\nотчёт-n1", Assert.Single(InputsOf("n2")));
+        Assert.Equal([("n2", "отчёт-n2")], end.Results);
+    }
 }
