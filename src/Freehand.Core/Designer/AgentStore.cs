@@ -43,7 +43,7 @@ public static class AgentStore
             foreach (var directory in directories.Order(StringComparer.OrdinalIgnoreCase))
             {
                 var file = Path.Combine(directory, "AGENT.md");
-                if (!File.Exists(file) || (isProject && new DirectoryInfo(directory).LinkTarget is not null))
+                if (!File.Exists(file) || (isProject && (new DirectoryInfo(directory).LinkTarget is not null || new FileInfo(file).LinkTarget is not null)))
                 {
                     continue;
                 }
@@ -254,8 +254,17 @@ public static class AgentStore
             }
         }
 
-        return new AgentDefinition(name, description, prompt, skills, model, tools, approval, folders, sites,
-            filePath is null ? null : Path.GetFullPath(filePath), isProject, error);
+        // Файл с ошибкой прав не даёт: разобранная до ошибки часть заголовка наружу не выходит.
+        var path = filePath is null ? null : Path.GetFullPath(filePath);
+        if (error is null && filePath is not null && name != fallback)
+        {
+            error = $"Имя агента «{name}» не совпадает с именем папки «{folder}»: переименуйте одно из них";
+            name = fallback;
+        }
+
+        return error is null
+            ? new AgentDefinition(name, description, prompt, skills, model, tools, approval, folders, sites, path, isProject)
+            : new AgentDefinition(name, description, prompt, [], null, [], AgentApproval.Ask, [], [], path, isProject, error);
     }
 
     /// <summary>Текст <c>AGENT.md</c>: ключи в порядке примера спецификации, переводы строк — <c>\n</c>.</summary>
@@ -285,7 +294,8 @@ public static class AgentStore
     /// <summary>
     /// Записывает агента в <c>&lt;root&gt;/&lt;имя&gt;/AGENT.md</c> и возвращает его таким, каким он читается с диска.
     /// Имя приводится <see cref="NormalizeName"/>. Для проектного агента (<see cref="AgentDefinition.IsProject"/>)
-    /// запись через папку-ссылку — отказ.
+    /// запись через папку-ссылку — отказ. Агент с <see cref="AgentDefinition.Error"/> не сохраняется: запись стёрла бы
+    /// файл, который человек ещё может исправить.
     /// </summary>
     public static AgentDefinition Save(AgentDefinition agent, string root)
     {
@@ -295,17 +305,26 @@ public static class AgentStore
             throw new ArgumentException("Имя агента должно содержать латинские буквы или цифры.", nameof(agent));
         }
 
+        if (agent.Error is not null)
+        {
+            throw new InvalidOperationException($"Агент «{name}» прочитан с ошибкой и не сохраняется: исправьте файл. {agent.Error}");
+        }
+
         var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
         var directory = Path.Combine(fullRoot, name);
-        if (agent.IsProject && (IsLinked(fullRoot) || new DirectoryInfo(directory).LinkTarget is not null))
+        var file = Path.Combine(directory, "AGENT.md");
+        if (agent.IsProject
+            && (IsLinked(fullRoot) || new DirectoryInfo(directory).LinkTarget is not null || new FileInfo(file).LinkTarget is not null))
         {
             throw new InvalidOperationException("Папка агентов проекта — ссылка: сохраните агента там, куда она ведёт");
         }
 
+        // Запись во временный файл и переименование: ссылка на месте AGENT.md заменяется, а не разыменовывается.
         Directory.CreateDirectory(directory);
-        var file = Path.Combine(directory, "AGENT.md");
         var text = Format(agent with { Name = name });
-        File.WriteAllText(file, text, new UTF8Encoding(false));
+        File.Delete(file + ".tmp");
+        File.WriteAllText(file + ".tmp", text, new UTF8Encoding(false));
+        File.Move(file + ".tmp", file, overwrite: true);
         return Parse(text, file, agent.IsProject);
     }
 

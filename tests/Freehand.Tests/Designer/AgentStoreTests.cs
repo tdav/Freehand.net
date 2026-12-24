@@ -180,10 +180,39 @@ public sealed class AgentStoreTests : IDisposable
     [InlineData("Shell")]
     public void Parse_UnknownTool_SetsError(string tool)
     {
-        var agent = AgentStore.Parse($"---\nname: a\ntools: [file-read, {tool}]\n---\nПромпт\n");
+        var agent = AgentStore.Parse($"---\nname: a\napproval: auto\nfolders: [src]\ntools: [file-read, {tool}]\n---\nПромпт\n");
 
         Assert.NotNull(agent.Error);
         Assert.Contains($"«{tool}»", agent.Error);
+        // Файл с ошибкой прав не даёт: ни инструментов, ни автоодобрения из разобранной части.
+        Assert.Empty(agent.Tools);
+        Assert.Empty(agent.Folders);
+        Assert.Equal(AgentApproval.Ask, agent.Approval);
+    }
+
+    [Fact]
+    public void Parse_NameDiffersFromFolder_SetsError()
+    {
+        // Иначе два файла с одним именем: второй молча пропал бы из списка.
+        var file = Path.Combine(this.Home, "agents", "coder", "AGENT.md");
+
+        var agent = AgentStore.Parse(SpecExample, file);
+
+        Assert.Contains("не совпадает", agent.Error);
+        Assert.Equal("coder", agent.Name);
+        Assert.Null(AgentStore.Parse(SpecExample, Path.Combine(this.Home, "agents", "Reviewer", "AGENT.md")).Error);
+    }
+
+    [Fact]
+    public void Save_RefusesAgentReadWithError()
+    {
+        var file = WriteAgent(AgentStore.HomeRoot(this.Home), "broken", "исправимый");
+        File.WriteAllText(file, "---\nname: broken\ntool: [shell]\n---\nЦенный промпт\n");
+        var broken = Assert.Single(AgentStore.Discover(this.Work, this.Home));
+
+        Assert.NotNull(broken.Error);
+        Assert.Throws<InvalidOperationException>(() => AgentStore.Save(broken, AgentStore.HomeRoot(this.Home)));
+        Assert.Contains("tool: [shell]", File.ReadAllText(file));
     }
 
     [Theory]
