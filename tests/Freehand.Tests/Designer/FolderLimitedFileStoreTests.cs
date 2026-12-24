@@ -182,6 +182,9 @@ public sealed class FolderLimitedFileStoreTests : IDisposable
     [InlineData(".FREEHAND/x.txt")]
     [InlineData(".freehand\\x.txt", true)]
     [InlineData(".freehand./x.txt", true)]
+    [InlineData(".freehand../x.txt", true)]   // Windows снимает по одной точке за каждый разбор пути
+    [InlineData(".freehand.../x.txt", true)]
+    [InlineData(".freehand..../x.txt", true)]
     [InlineData(".freehand::$INDEX_ALLOCATION/x.txt", true)]
     [InlineData("FREEHA~1/x.txt", true)]
     [InlineData("src/link/x.txt")]
@@ -195,15 +198,33 @@ public sealed class FolderLimitedFileStoreTests : IDisposable
         var refusal = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => this.Store().WriteAsync(path, "x", Ct));
 
         // Именно наш отказ: то же исключение бросает и сама Windows, когда путь дошёл до диска.
-        Assert.Matches("только для чтения|с двоеточием запрещена|ведёт через ссылку", refusal.Message);
+        Assert.Matches("только для чтения|с двоеточием запрещена|ведёт через ссылку|точкой или пробелом в конце", refusal.Message);
         Assert.Equal(["MEMORY.md"], Directory.GetFileSystemEntries(Path.Combine(this.root, ".freehand")).Select(Path.GetFileName));
+    }
+
+    /// <summary>Пробел в конце имени папки: файл не должен оказаться в самой <c>.freehand</c>, каким бы ни был ответ.</summary>
+    [Theory]
+    [InlineData(".freehand /x.txt")]
+    [InlineData(".freehand. /x.txt")]
+    [InlineData(".freehand ./x.txt")]
+    [InlineData("src/.../.freehand/x.txt")]
+    [InlineData("src/..../other/x.txt")]
+    public async Task OwnFolder_OddSegments_NeverReachIt(string path)
+    {
+        this.Put(".freehand/MEMORY.md", "память");
+
+        await Record.ExceptionAsync(() => this.Store().WriteAsync(path, "x", Ct));
+        await Record.ExceptionAsync(() => this.Store("src").WriteAsync(path, "x", Ct));
+
+        Assert.Equal(["MEMORY.md"], Directory.GetFileSystemEntries(Path.Combine(this.root, ".freehand")).Select(Path.GetFileName));
+        Assert.Equal(["secret.txt"], Directory.GetFileSystemEntries(Path.Combine(this.root, "other")).Select(Path.GetFileName));
     }
 
     /// <summary>Папки ещё нет: другое имя не должно её создать.</summary>
     [Fact]
     public async Task OwnFolder_Missing_IsNotCreated()
     {
-        foreach (var path in new[] { ".freehand/x.txt", ".Freehand/x.txt", ".freehand::$INDEX_ALLOCATION/x.txt" }.Take(OperatingSystem.IsWindows() ? 3 : 2))
+        foreach (var path in new[] { ".freehand/x.txt", ".Freehand/x.txt", ".freehand::$INDEX_ALLOCATION/x.txt", ".freehand../x.txt", ".freehand..../x.txt" }.Take(OperatingSystem.IsWindows() ? 5 : 2))
         {
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => this.Store().WriteAsync(path, "x", Ct));
         }

@@ -116,7 +116,15 @@ public sealed class FolderLimitedFileStore : AgentFileStore
             throw new UnauthorizedAccessException($"путь «{path}» ведёт через ссылку");
         }
 
-        return Path.GetRelativePath(this.root, full);
+        // Windows снимает точку в конце имени при каждом разборе пути: «.freehand..» здесь ещё чужое имя, а на диске уже
+        // .freehand. Имён с точкой или пробелом в конце у обычных файлов там не бывает.
+        var relative = Path.GetRelativePath(this.root, full);
+        if (OperatingSystem.IsWindows() && relative != "." && relative.Split(Path.DirectorySeparatorChar).Any(name => name.EndsWith('.') || name.EndsWith(' ')))
+        {
+            throw new UnauthorizedAccessException($"в пути «{path}» есть имя с точкой или пробелом в конце");
+        }
+
+        return relative;
     }
 
     /// <summary>Границы для записи, правки и удаления: те же, что для чтения, но без папки <c>.freehand</c>.</summary>
