@@ -503,7 +503,7 @@ public sealed class GraphRunTests
             [
                 "как в чате",
                 "local-ai/qwen-b — не та, что в чате",
-                "cloud-ai/claude-sonnet-5-5 — другое подключение: ему уйдут задача и файлы, которые прочитает агент",
+                "cloud-ai/claude-sonnet-5-5 — другое подключение: туда уйдут задача и файлы, которые прочитает агент",
                 "local-ai/qwen-a",
             ],
             values.Select(v => v.Text));
@@ -513,6 +513,24 @@ public sealed class GraphRunTests
         await ui.Idle();
         Assert.Empty(ui.Model.Inputs);
     });
+
+    /// <summary>Чат запущен со своим адресом, агент назвал то же подключение и ту же модель: уйдёт всё по адресу из настроек.</summary>
+    [Fact]
+    public Task ProjectAgent_SameModelOtherAddress_HighlightedInDialog() => Run(ws =>
+    {
+        Save(ws, true, "coder", [AgentTools.FileRead], AgentApproval.Auto, model: "local-ai/qwen-a");
+        WorkflowGraphStore.Save(new WorkflowGraph("one", [new("n1", "coder", 0, 0)], []), ws.Workdir, ws.Home);
+    }, async ui =>
+    {
+        await ui.Send("/one Почини сборку");
+        var dialog = await ui.TrustDialog();
+
+        var value = dialog.GetVisualDescendants().OfType<SelectableTextBlock>().Single(t => t.DataContext is GraphTrustLine { Name: "Модель" });
+        Assert.StartsWith("local-ai/qwen-a — другой адрес, http://localhost:38000/v1", value.Text);
+        Assert.Equal(global::Avalonia.Media.FontWeight.SemiBold, value.FontWeight);
+        dialog.Close();
+        await ui.Idle();
+    }, baseUrl: "http://localhost:39999/v1");
 
     // ---- обвязка
 
@@ -551,14 +569,14 @@ public sealed class GraphRunTests
         AgentStore.Save(new AgentDefinition(name, "описание", $"Ты — {name}.", skills ?? [], model, tools, approval, folders ?? [], sites ?? [], IsProject: project),
             ws.Workdir, ws.Home);
 
-    private static Task Run(Action<TestWorkspace> arrange, Func<Ui, Task> act, bool hyperlight = false) => Session.Dispatch(
+    private static Task Run(Action<TestWorkspace> arrange, Func<Ui, Task> act, bool hyperlight = false, string? baseUrl = null) => Session.Dispatch(
         async () =>
         {
             using var ws = new TestWorkspace();
             arrange(ws);
             using var model = new Model();
             await using var vm = new MainWindowViewModel(
-                new FreehandStartupOptions { WorkingDirectory = ws.Workdir, NoMcp = true, NoHooks = true },
+                new FreehandStartupOptions { WorkingDirectory = ws.Workdir, NoMcp = true, NoHooks = true, BaseUrl = baseUrl },
                 ws.ConfigDir,
                 chatClientFactory: _ => model,
                 enableVoice: false);

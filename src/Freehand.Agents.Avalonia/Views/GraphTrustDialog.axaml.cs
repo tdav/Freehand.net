@@ -52,12 +52,14 @@ public partial class GraphTrustDialog : Window
             ];
             // Другая модель — это, возможно, другой поставщик: содержимое проекта уйдёт ему.
             var (own, chat) = (node.Model, prompt.ChatModel);
-            var sameConnection = own.Name.Equals(chat.Name, StringComparison.OrdinalIgnoreCase);
+            // Адрес сверяется отдельно: чат мог быть запущен со своим --base-url, а агент берёт адрес из настроек.
+            var sameName = own.Name.Equals(chat.Name, StringComparison.OrdinalIgnoreCase);
+            var sameConnection = sameName && own.Provider.Name == chat.Provider.Name && own.Connection.BaseUrl == chat.Connection.BaseUrl;
             var differs = !sameConnection || own.Connection.Model != chat.Connection.Model;
             lines.Add(new("Модель",
                 (string.IsNullOrWhiteSpace(agent.Model) ? "как в чате" : $"{own.Name}/{own.Connection.Model}")
                 + (!differs ? "" : sameConnection ? " — не та, что в чате"
-                    : " — другое подключение: ему уйдут задача и файлы, которые прочитает агент"),
+                    : $" — {(sameName ? $"другой адрес, {own.Connection.BaseUrl?.ToString() ?? "по умолчанию"}" : "другое подключение")}: туда уйдут задача и файлы, которые прочитает агент"),
                 differs));
             if (agent.Tools.Contains(AgentTools.Sandbox))
             {
