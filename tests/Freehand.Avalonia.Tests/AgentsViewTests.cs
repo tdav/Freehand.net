@@ -240,6 +240,46 @@ public sealed class AgentsViewTests
         Assert.False(editor.IsDirty);
     }
 
+    [Theory]
+    [InlineData(1000)]
+    [InlineData(1200)]
+    [InlineData(1500)]
+    [InlineData(1900)]
+    public Task Buttons_StayInsidePanes_AndRunIsClickable(int width) => Run(Seed, ui =>
+    {
+        ui.Window.Width = width;
+        ui.Jobs();
+        (WorkflowGraph Graph, string Task)? request = null;
+        ui.Vm.Agents.GraphRunRequested += (graph, _, task) => request = (graph, task);
+
+        ui.AssertButtonsInside();
+        ui.Capture($"agents-width-{width}");
+        ui.Press(ui.Find<Button>("RunButton"));
+        ui.Find<TextBox>("TaskBox").Text = "Задача";
+        ui.Jobs();
+        ui.AssertButtonsInside();
+        ui.Capture($"agents-width-{width}-task");
+        ui.Press(ui.Find<Button>("StartRunButton"));
+        Assert.Equal("dev-loop", request?.Graph.Name);
+
+        // Кнопки карточки агента и подтверждения удаления — тоже целиком.
+        ui.SelectAgent("coder");
+        ui.Find<ScrollViewer>("Properties").ScrollToEnd();
+        ui.Jobs();
+        ui.AssertButtonsInside();
+        ui.Click(ui.Find<Button>("DeleteAgentButton"));
+        ui.AssertButtonsInside();
+        ui.Vm.Agents.CancelDeleteCommand.Execute(null);
+
+        // Схема с ошибкой: счётчик рядом с кнопками.
+        ui.Vm.Agents.Canvas!.Links.Single(l => l.MaxRepeats is not null).MaxRepeats = null;
+        ui.Jobs();
+        Assert.True(ui.Find<TextBlock>("IssueCount").IsEffectivelyVisible);
+        ui.AssertInside(ui.Find<TextBlock>("IssueCount"), ui.Find<Border>("CanvasPane"));
+        ui.AssertButtonsInside();
+        ui.Capture($"agents-width-{width}-invalid");
+    });
+
     [Fact]
     public Task DragNode_ChangesCoordinatesAfterSave() => Run(Seed, ui =>
     {
@@ -589,6 +629,50 @@ public sealed class AgentsViewTests
             window.MouseDown(at, MouseButton.Left);
             window.MouseUp(at, MouseButton.Left);
             this.Jobs();
+        }
+
+        /// <summary>Нажатие в середину кнопки без прокрутки к ней: ровно то, что сделал бы пользователь.</summary>
+        public void Press(Button button)
+        {
+            var at = this.Center(button);
+            window.MouseDown(at, MouseButton.Left);
+            window.MouseUp(at, MouseButton.Left);
+            this.Jobs();
+        }
+
+        public void AssertInside(Control control, Control area)
+        {
+            var from = control.TranslatePoint(default, area)!.Value;
+            var to = control.TranslatePoint(new Point(control.Bounds.Width, control.Bounds.Height), area)!.Value;
+            Assert.True(from.X >= -0.5 && to.X <= area.Bounds.Width + 0.5,
+                $"{control.Name ?? (control as Button)?.Content}: {from.X:0}…{to.X:0} при ширине {area.Bounds.Width:0}");
+            var inWindow = control.TranslatePoint(new Point(control.Bounds.Width, 0), window)!.Value;
+            Assert.True(inWindow.X <= window.Bounds.Width + 0.5, $"За краем окна: {inWindow.X:0}");
+        }
+
+        /// <summary>Ни одна видимая кнопка раздела (вне самого холста) не обрезана по ширине своей колонкой.</summary>
+        public void AssertButtonsInside()
+        {
+            var layout = this.Find<Grid>("Layout");
+            foreach (var pane in layout.Children.OfType<Border>())
+            {
+                foreach (var button in pane.GetVisualDescendants().OfType<Button>()
+                    .Where(b => b.IsEffectivelyVisible && b.FindAncestorOfType<NodeZoomBorder>() is null))
+                {
+                    this.AssertInside(button, pane);
+                }
+            }
+
+            this.AssertInside(layout, this.View);
+
+            // Подписи и галочки карточки тоже не режутся краем колонки.
+            var properties = this.Find<ScrollViewer>("Properties");
+            foreach (var control in properties.GetVisualDescendants().OfType<Control>()
+                .Where(c => c.IsEffectivelyVisible && c is TextBlock or CheckBox or RadioButton or TextBox or ComboBox
+                    && c.FindAncestorOfType<TextBox>() is null))
+            {
+                this.AssertInside(control, properties);
+            }
         }
 
         public void Drag(Point from, Point to)

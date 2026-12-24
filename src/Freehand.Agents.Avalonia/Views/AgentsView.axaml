@@ -140,7 +140,8 @@
   </UserControl.Styles>
 
   <!-- Без горизонтальной прокрутки: в ней колонка холста получила бы ширину всего листа. -->
-  <Grid ColumnDefinitions="170,*,280" Margin="16" ColumnSpacing="8">
+  <!-- Ширину боковых колонок по ширине раздела задаёт AgentsView.axaml.cs. -->
+  <Grid x:Name="Layout" ColumnDefinitions="170,*,280" Margin="16" ColumnSpacing="8">
 
       <!-- Слева: графы и агенты. -->
       <Border Classes="pane">
@@ -193,7 +194,7 @@
       </Border>
 
       <!-- Центр: холст, ошибки схемы и кнопки графа. -->
-      <Border Grid.Column="1" Classes="pane" ClipToBounds="True">
+      <Border x:Name="CanvasPane" Grid.Column="1" Classes="pane" ClipToBounds="True">
         <Grid RowDefinitions="*,Auto">
           <Panel>
             <nc:NodeZoomBorder x:Name="Zoom" Stretch="None" ZoomSpeed="1.2" EnableConstrains="False"
@@ -238,15 +239,16 @@
                   <Button x:Name="StartRunButton" Classes="primary" Content="Запустить задачу" Command="{Binding StartRunCommand}" />
                 </WrapPanel>
               </StackPanel>
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding !IsAskingTask}">
-                <TextBlock x:Name="IssueCount" Text="{Binding IssuesText}" IsVisible="{Binding HasIssues}" Classes="danger"
-                           VerticalAlignment="Center" />
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+              <DockPanel IsVisible="{Binding !IsAskingTask}">
+                <TextBlock x:Name="IssueCount" DockPanel.Dock="Left" Text="{Binding IssuesText}" IsVisible="{Binding HasIssues}"
+                           Classes="danger" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <!-- Узкий холст: кнопки переносятся, оставаясь у правого края; «Запустить» — последняя. -->
+                <WrapPanel HorizontalAlignment="Right" ItemSpacing="8" LineSpacing="8">
                   <Button x:Name="SaveGraphButton" Content="Сохранить" Command="{Binding SaveGraphCommand}" IsEnabled="{Binding IsDirty}" />
                   <Button x:Name="RunButton" Classes="primary" Content="Запустить" Command="{Binding RunCommand}" IsEnabled="{Binding CanRun}"
                           ToolTip.Tip="Запуск доступен для сохранённой схемы без ошибок" ToolTip.ShowOnDisabled="True" />
-                </StackPanel>
-              </Grid>
+                </WrapPanel>
+              </DockPanel>
             </StackPanel>
           </Border>
         </Grid>
@@ -291,7 +293,7 @@
                   <ComboBox x:Name="ModelBox" ItemsSource="{Binding Models}" SelectedItem="{Binding Model}" HorizontalAlignment="Stretch" />
                 </StackPanel>
 
-                <Expander x:Name="PermissionsExpander" Header="Разрешения" IsExpanded="True" HorizontalAlignment="Stretch">
+                <Expander x:Name="PermissionsExpander" Header="Разрешения" IsExpanded="True" HorizontalAlignment="Stretch" MinWidth="0" Padding="8">
                   <StackPanel Spacing="8">
                     <TextBlock Classes="label" Text="Что агенту доступно" />
                     <WrapPanel ItemSpacing="12" LineSpacing="4">
@@ -309,9 +311,13 @@
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <TextBlock Classes="label" Text="Как подтверждать действия" />
-                    <RadioButton x:Name="ApprovalAsk" GroupName="Approval" Content="Спрашивать меня" IsChecked="{Binding IsAsk}" />
-                    <RadioButton x:Name="ApprovalAuto" GroupName="Approval" Content="Выполнять сразу" IsChecked="{Binding IsAuto}" />
+                    <TextBlock Classes="label" Text="Как подтверждать действия" TextWrapping="Wrap" />
+                    <RadioButton x:Name="ApprovalAsk" GroupName="Approval" IsChecked="{Binding IsAsk}">
+                      <TextBlock Text="Спрашивать меня" TextWrapping="Wrap" />
+                    </RadioButton>
+                    <RadioButton x:Name="ApprovalAuto" GroupName="Approval" IsChecked="{Binding IsAuto}">
+                      <TextBlock Text="Выполнять сразу" TextWrapping="Wrap" />
+                    </RadioButton>
 
                     <TextBlock Classes="label" Text="Папки (пусто — вся рабочая папка)" TextWrapping="Wrap" />
                     <TextBlock Classes="caption" Text="Запись в .freehand закрыта, пока папка не названа здесь явно" TextWrapping="Wrap" />
@@ -386,7 +392,7 @@
             <StackPanel x:Name="GraphPanel" Spacing="12" IsVisible="{Binding ShowGraph}">
               <TextBlock Classes="h3" Text="Граф" />
               <StackPanel Spacing="4">
-                <TextBlock Classes="label" Text="Имя (запуск из чата: /имя)" />
+                <TextBlock Classes="label" Text="Имя (запуск из чата: /имя)" TextWrapping="Wrap" />
                 <TextBox x:Name="GraphNameBox" Text="{Binding GraphName}" />
               </StackPanel>
               <TextBlock Classes="caption" TextWrapping="Wrap"

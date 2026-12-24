@@ -56,6 +56,13 @@ public partial class AgentsView : UserControl
             }
         }, RoutingStrategies.Bubble, handledEventsToo: true);
 
+        // Узкое окно: боковые колонки уступают место холсту, иначе кнопки под ним не помещаются.
+        this.SizeChanged += (_, e) =>
+        {
+            this.Layout.ColumnDefinitions[0].Width = new GridLength(Math.Clamp(e.NewSize.Width * 0.22, 145, 170));
+            this.Layout.ColumnDefinitions[2].Width = new GridLength(Math.Clamp(e.NewSize.Width * 0.34, 230, 280));
+        };
+
         this.ActualThemeVariantChanged += (_, _) => this.ApplyThemeBrushes();
         this.DataContextChanged += (_, _) => this.Watch();
     }
