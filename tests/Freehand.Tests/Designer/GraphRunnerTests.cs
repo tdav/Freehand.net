@@ -388,4 +388,174 @@ public sealed class GraphRunnerTests
         Assert.Equal(GraphRunStatus.Completed, end.Status);
         Assert.Equal([("c", "APPROVED"), ("z", "z-2")], end.Results.Order());
     }
+
+    [Fact]
+    public async Task NodeThrows_RunFinishedNodeFailed()
+    {
+        var (events, end) = await RunAsync(Graph("abc", new("a", "b"), new("b", "c")),
+            new() { ["b"] = (_, _) => throw new InvalidOperationException("модель недоступна") });
+
+        Assert.Equal(GraphRunStatus.NodeFailed, end.Status);
+        Assert.Equal("Узел agent-b (b) завершился ошибкой: модель недоступна", end.Message);
+        Assert.DoesNotContain(events, e => e is NodeStarted { NodeId: "c" });
+    }
+
+    /// <summary>Таймаут HTTP приходит как OperationCanceledException, но запуск никто не отменял.</summary>
+    [Fact]
+    public async Task NodeThrowsOperationCanceled_WithoutCancel_IsNodeFailed()
+    {
+        var (_, end) = await RunAsync(Graph("a"), new() { ["a"] = (_, _) => throw new TaskCanceledException("таймаут модели") });
+
+        Assert.Equal(GraphRunStatus.NodeFailed, end.Status);
+        Assert.Contains("agent-a (a) завершился ошибкой: таймаут модели", end.Message);
+    }
+
+    /// <summary>Сосед, прерванный чужой ошибкой, тоже бросает; назван должен быть виновник.</summary>
+    [Fact]
+    public async Task NodeThrows_ParallelBranchStopped_FirstCauseWins()
+    {
+        var started = new TaskCompletionSource();
+        var cancelled = false;
+        var (_, end) = await RunAsync(Graph("abc", new("a", "b"), new("a", "c")), new()
+        {
+            ["b"] = async (_, ct) => { await started.Task.WaitAsync(ct); throw new InvalidOperationException("сбой b"); },
+            ["c"] = async (_, ct) =>
+            {
+                started.SetResult();
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, ct);
+                }
+                finally
+                {
+                    cancelled = ct.IsCancellationRequested;
+                }
+
+                return "";
+            },
+        });
+
+        Assert.Equal(GraphRunStatus.NodeFailed, end.Status);
+        Assert.Equal("Узел agent-b (b) завершился ошибкой: сбой b", end.Message);
+        Assert.True(cancelled);
+    }
+
+    [Fact]
+    public async Task Cancel_MidNode_FinishesCancelled()
+    {
+        using var cts = new CancellationTokenSource();
+        var cancelled = false;
+        var (events, end) = await RunAsync(Graph("ab", new GraphEdge("a", "b")), new()
+        {
+            ["a"] = async (_, ct) =>
+            {
+                cts.CancelAfter(50);
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, ct);
+                }
+                finally
+                {
+                    cancelled = ct.IsCancellationRequested;
+                }
+
+                return "";
+            },
+        }, cancel: cts);
+
+        Assert.Equal(GraphRunStatus.Cancelled, end.Status);
+        Assert.Equal("Запуск графа отменён", end.Message);
+        Assert.Empty(end.Results);
+        Assert.True(cancelled);
+        Assert.Equal([new NodeStarted("a", "agent-a", 1)], events[..^1]);
+    }
+
+    [Fact]
+    public async Task Cancel_ParallelBranch()
+    {
+        using var cts = new CancellationTokenSource();
+        var cStarted = new TaskCompletionSource();
+        var (_, end) = await RunAsync(Graph("abcd", new("a", "b"), new("a", "c"), new("b", "d"), new("c", "d")), new()
+        {
+            // Ошибка узла из-за отмены — это отмена, а не ошибка узла.
+            ["b"] = async (_, ct) =>
+            {
+                await cStarted.Task.WaitAsync(ct);
+                await cts.CancelAsync();
+                throw new IOException("соединение закрыто");
+            },
+            ["c"] = async (_, ct) => { cStarted.SetResult(); await Task.Delay(Timeout.Infinite, ct); return ""; },
+        }, cancel: cts);
+
+        Assert.Equal(GraphRunStatus.Cancelled, end.Status);
+        Assert.Empty(InputsOf("d"));
+    }
+
+    [Fact]
+    public async Task Cancel_WhileNodeIgnoresToken_FinishesCancelledAfterNodeEnds()
+    {
+        using var cts = new CancellationTokenSource();
+        var ended = false;
+        var (events, end) = await RunAsync(Graph("ab", new GraphEdge("a", "b")), new()
+        {
+            ["a"] = async (_, _) =>
+            {
+                await cts.CancelAsync();
+                await Task.Delay(500, CancellationToken.None);
+                ended = true;
+                return "поздний отчёт";
+            },
+        }, cancel: cts);
+
+        Assert.Equal(GraphRunStatus.Cancelled, end.Status);
+        Assert.True(ended);
+        Assert.Contains(new NodeCompleted("a", "поздний отчёт"), events);
+        Assert.Empty(events.OfType<EdgeFired>());
+        Assert.Empty(InputsOf("b"));
+    }
+
+    [Fact]
+    public async Task Cancel_BeforeStart_RunsNothing()
+    {
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+        var (events, end) = await RunAsync(Graph("a"), cancel: cts);
+
+        Assert.Single(events);
+        Assert.Equal(GraphRunStatus.Cancelled, end.Status);
+        Assert.Empty(this.inputs);
+    }
+
+    /// <summary>Читатель бросил перебор: узел получает отмену, и перебор не возвращает управление, пока узел жив.</summary>
+    [Fact]
+    public async Task ConsumerStopsReading_NodeIsStopped()
+    {
+        var cancelled = false;
+        var runner = new GraphRunner(async (_, _, _, ct) =>
+        {
+            try
+            {
+                await Task.Delay(Timeout.Infinite, ct);
+            }
+            finally
+            {
+                cancelled = ct.IsCancellationRequested;
+            }
+
+            return "";
+        }, 1_000);
+        var agent = new AgentDefinition("agent-a", "описание", "промпт", [], null, [], AgentApproval.Auto, [], []);
+
+        async Task readFirstAsync()
+        {
+            await foreach (var e in runner.RunAsync(Graph("a"), [agent], "ЗАДАЧА", CancellationToken.None))
+            {
+                Assert.IsType<NodeStarted>(e);
+                break;
+            }
+        }
+
+        await readFirstAsync().WaitAsync(Limit, TestContext.Current.CancellationToken);
+        Assert.True(cancelled);
+    }
 }
