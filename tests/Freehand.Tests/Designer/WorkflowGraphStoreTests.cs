@@ -158,6 +158,10 @@ public sealed class WorkflowGraphStoreTests : IDisposable
     [InlineData("{ \"name\": \"g\", \"edges\": [] }")]
     [InlineData("{ \"name\": \"g\", \"nodes\": null, \"edges\": [] }")]
     [InlineData("{ \"name\": \"g\", \"nodes\": [ { \"id\": \"a\", \"x\": 0, \"y\": 0 } ], \"edges\": [] }")]
+    // null вместо узла или связи.
+    [InlineData("{ \"name\": \"g\", \"nodes\": [ null ], \"edges\": [] }")]
+    [InlineData("{ \"name\": \"g\", \"nodes\": [], \"edges\": [ null ] }")]
+    [InlineData("{ \"name\": \"g\", \"nodes\": [ { \"id\": null, \"agent\": \"x\", \"x\": 0, \"y\": 0 } ], \"edges\": [] }")]
     // Повтор id, пустой id, связь в никуда.
     [InlineData("{ \"name\": \"g\", \"nodes\": [ { \"id\": \"a\", \"agent\": \"x\", \"x\": 0, \"y\": 0 }, { \"id\": \"a\", \"agent\": \"y\", \"x\": 0, \"y\": 0 } ], \"edges\": [] }")]
     [InlineData("{ \"name\": \"g\", \"nodes\": [ { \"id\": \" \", \"agent\": \"x\", \"x\": 0, \"y\": 0 } ], \"edges\": [] }")]
@@ -233,7 +237,7 @@ public sealed class WorkflowGraphStoreTests : IDisposable
             Assert.Empty(WorkflowGraphStore.Discover(this.Work, this.Home));
 
             var graph = WorkflowGraphStore.Parse(before) with { IsProject = true, Nodes = [] };
-            Assert.Throws<InvalidOperationException>(() => WorkflowGraphStore.Save(graph, WorkflowGraphStore.ProjectRoot(this.Work)));
+            Assert.Throws<InvalidOperationException>(() => WorkflowGraphStore.Save(graph, this.Work, this.Home));
             Assert.Throws<InvalidOperationException>(() =>
                 WorkflowGraphStore.Delete(graph with { FilePath = throughLink }, this.Work, this.Home));
             Assert.Equal(before, File.ReadAllText(victim));
@@ -250,17 +254,21 @@ public sealed class WorkflowGraphStoreTests : IDisposable
     {
         var graph = WorkflowGraphStore.Parse(SpecExample) with { Name = "Dev Loop" };
 
-        var saved = WorkflowGraphStore.Save(graph, WorkflowGraphStore.HomeRoot(this.Home));
+        var saved = WorkflowGraphStore.Save(graph, this.Work, this.Home);
 
         Assert.Null(saved.Error);
         Assert.Equal("dev-loop", saved.Name);
         Assert.Equal(Path.Combine(WorkflowGraphStore.HomeRoot(this.Home), "dev-loop.json"), saved.FilePath);
         Assert.Equal(graph.Edges, Assert.Single(WorkflowGraphStore.Discover(this.Work, this.Home)).Edges);
-        Assert.Throws<ArgumentException>(() => WorkflowGraphStore.Save(graph with { Name = "../Граф" }, WorkflowGraphStore.HomeRoot(this.Home)));
+        var project = WorkflowGraphStore.Save(graph with { IsProject = true }, this.Work, this.Home);
+        Assert.True(project.IsProject);
+        Assert.Equal(Path.Combine(WorkflowGraphStore.ProjectRoot(this.Work), "dev-loop.json"), project.FilePath);
+        WorkflowGraphStore.Delete(project, this.Work, this.Home);
+        Assert.Throws<ArgumentException>(() => WorkflowGraphStore.Save(graph with { Name = "../Граф" }, this.Work, this.Home));
 
         // Граф, прочитанный с ошибкой, пуст: его запись стёрла бы файл, который ещё можно исправить.
         var broken = WorkflowGraphStore.Parse("{ oops", saved.FilePath);
-        Assert.Throws<InvalidOperationException>(() => WorkflowGraphStore.Save(broken, WorkflowGraphStore.HomeRoot(this.Home)));
+        Assert.Throws<InvalidOperationException>(() => WorkflowGraphStore.Save(broken, this.Work, this.Home));
         Assert.Equal(3, WorkflowGraphStore.Parse(File.ReadAllText(saved.FilePath!), saved.FilePath).Nodes.Count);
     }
 

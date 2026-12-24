@@ -95,6 +95,11 @@ public static class WorkflowGraphStore
         try
         {
             var graph = JsonSerializer.Deserialize<WorkflowGraph>(json, JsonOptions) ?? throw new JsonException("в файле null вместо графа");
+            if (graph.Nodes.Contains(null!) || graph.Edges.Contains(null!))
+            {
+                throw new JsonException("null вместо узла или связи");
+            }
+
             var ids = new HashSet<string>(StringComparer.Ordinal);
             string? error = null;
             if (path is not null && !graph.Name.Equals(fileName, StringComparison.OrdinalIgnoreCase))
@@ -129,12 +134,12 @@ public static class WorkflowGraphStore
     public static string Format(WorkflowGraph graph) => JsonSerializer.Serialize(graph, JsonOptions) + "\n";
 
     /// <summary>
-    /// Записывает граф в <c>&lt;root&gt;/&lt;имя&gt;.json</c> и возвращает его таким, каким он читается с диска.
-    /// Имя приводится <see cref="AgentStore.NormalizeName"/>. Для проектного графа (<see cref="WorkflowGraph.IsProject"/>)
-    /// запись через папку-ссылку — отказ. Граф с <see cref="WorkflowGraph.Error"/> не сохраняется: запись стёрла бы
+    /// Записывает граф в <c>&lt;корень&gt;/&lt;имя&gt;.json</c> и возвращает его таким, каким он читается с диска.
+    /// Корень выбирает <see cref="WorkflowGraph.IsProject"/>: папка проекта либо домашняя — поэтому проверка ссылок
+    /// не может разойтись с местом записи. Имя приводится <see cref="AgentStore.NormalizeName"/>. Запись в проект через ссылку — отказ. Граф с <see cref="WorkflowGraph.Error"/> не сохраняется: запись стёрла бы
     /// файл, который человек ещё может исправить.
     /// </summary>
-    public static WorkflowGraph Save(WorkflowGraph graph, string root)
+    public static WorkflowGraph Save(WorkflowGraph graph, string workingDirectory, string freehandHome)
     {
         var name = AgentStore.NormalizeName(graph.Name);
         if (name.Length == 0)
@@ -147,7 +152,7 @@ public static class WorkflowGraphStore
             throw new InvalidOperationException($"Граф «{name}» прочитан с ошибкой и не сохраняется: исправьте файл. {graph.Error}");
         }
 
-        var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(graph.IsProject ? ProjectRoot(workingDirectory) : HomeRoot(freehandHome)));
         var file = Path.Combine(fullRoot, name + ".json");
         if (graph.IsProject && (AgentStore.IsLinked(fullRoot) || new FileInfo(file).LinkTarget is not null))
         {

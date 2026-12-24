@@ -292,12 +292,12 @@ public static class AgentStore
     }
 
     /// <summary>
-    /// Записывает агента в <c>&lt;root&gt;/&lt;имя&gt;/AGENT.md</c> и возвращает его таким, каким он читается с диска.
-    /// Имя приводится <see cref="NormalizeName"/>. Для проектного агента (<see cref="AgentDefinition.IsProject"/>)
-    /// запись через папку-ссылку — отказ. Агент с <see cref="AgentDefinition.Error"/> не сохраняется: запись стёрла бы
+    /// Записывает агента в <c>&lt;корень&gt;/&lt;имя&gt;/AGENT.md</c> и возвращает его таким, каким он читается с диска.
+    /// Корень выбирает <see cref="AgentDefinition.IsProject"/>: папка проекта либо домашняя — поэтому проверка ссылок
+    /// не может разойтись с местом записи. Имя приводится <see cref="NormalizeName"/>. Запись в проект через ссылку — отказ. Агент с <see cref="AgentDefinition.Error"/> не сохраняется: запись стёрла бы
     /// файл, который человек ещё может исправить.
     /// </summary>
-    public static AgentDefinition Save(AgentDefinition agent, string root)
+    public static AgentDefinition Save(AgentDefinition agent, string workingDirectory, string freehandHome)
     {
         var name = NormalizeName(agent.Name);
         if (name.Length == 0)
@@ -310,7 +310,7 @@ public static class AgentStore
             throw new InvalidOperationException($"Агент «{name}» прочитан с ошибкой и не сохраняется: исправьте файл. {agent.Error}");
         }
 
-        var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        var fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(agent.IsProject ? ProjectRoot(workingDirectory) : HomeRoot(freehandHome)));
         var directory = Path.Combine(fullRoot, name);
         var file = Path.Combine(directory, "AGENT.md");
         if (agent.IsProject

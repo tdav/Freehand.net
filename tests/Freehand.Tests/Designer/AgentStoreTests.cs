@@ -211,7 +211,7 @@ public sealed class AgentStoreTests : IDisposable
         var broken = Assert.Single(AgentStore.Discover(this.Work, this.Home));
 
         Assert.NotNull(broken.Error);
-        Assert.Throws<InvalidOperationException>(() => AgentStore.Save(broken, AgentStore.HomeRoot(this.Home)));
+        Assert.Throws<InvalidOperationException>(() => AgentStore.Save(broken, this.Work, this.Home));
         Assert.Contains("tool: [shell]", File.ReadAllText(file));
     }
 
@@ -298,7 +298,7 @@ public sealed class AgentStoreTests : IDisposable
             Assert.Empty(AgentStore.Discover(this.Work, this.Home));
 
             var agent = AgentStore.Parse(before) with { IsProject = true, Description = "перезаписан" };
-            Assert.Throws<InvalidOperationException>(() => AgentStore.Save(agent, AgentStore.ProjectRoot(this.Work)));
+            Assert.Throws<InvalidOperationException>(() => AgentStore.Save(agent, this.Work, this.Home));
             Assert.Equal(before, File.ReadAllText(victim));
         }
         finally
@@ -324,7 +324,7 @@ public sealed class AgentStoreTests : IDisposable
     {
         var agent = AgentStore.Parse(SpecExample) with { Name = "My Reviewer" };
 
-        var saved = AgentStore.Save(agent, AgentStore.HomeRoot(this.Home));
+        var saved = AgentStore.Save(agent, this.Work, this.Home);
 
         Assert.Equal("my-reviewer", saved.Name);
         Assert.Equal(Path.Combine(AgentStore.HomeRoot(this.Home), "my-reviewer", "AGENT.md"), saved.FilePath);
@@ -333,7 +333,13 @@ public sealed class AgentStoreTests : IDisposable
         Assert.Equal(saved.Name, found.Name);
         Assert.Equal(saved.Tools, found.Tools);
         Assert.Equal(saved.Prompt, found.Prompt);
-        Assert.Throws<ArgumentException>(() => AgentStore.Save(agent with { Name = "Ревьюер" }, AgentStore.HomeRoot(this.Home)));
+        // Место записи выбирает IsProject: проектный агент ложится в рабочую папку и перекрывает общего.
+        var project = AgentStore.Save(agent with { IsProject = true, Description = "проектный" }, this.Work, this.Home);
+        Assert.True(project.IsProject);
+        Assert.Equal(Path.Combine(AgentStore.ProjectRoot(this.Work), "my-reviewer", "AGENT.md"), project.FilePath);
+        Assert.Equal("проектный", Assert.Single(AgentStore.Discover(this.Work, this.Home)).Description);
+        Assert.Empty(Directory.GetFiles(AgentStore.ProjectRoot(this.Work), "*.tmp", SearchOption.AllDirectories));
+        Assert.Throws<ArgumentException>(() => AgentStore.Save(agent with { Name = "Ревьюер" }, this.Work, this.Home));
     }
 
     [Fact]
