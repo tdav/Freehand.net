@@ -108,6 +108,7 @@ public partial class MainWindow : Window
         vm.Environment.PickFolderHandler = this.PickFolderAsync;
         vm.Skills.PickFolderHandler = this.PickFolderAsync;
         vm.AskMcpTrustHandler = this.AskMcpTrustAsync;
+        vm.Chat.AskGraphTrustHandler = prompt => Dispatcher.UIThread.InvokeAsync(() => new GraphTrustDialog(prompt).ShowDialog<bool>(this));
         vm.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(MainWindowViewModel.SelectedNavItem))
