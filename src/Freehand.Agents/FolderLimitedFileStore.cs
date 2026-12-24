@@ -23,6 +23,10 @@ public sealed class FolderLimitedFileStore : AgentFileStore
     // (Freehand.Core/Skills.cs; .freehand/skills входит в .freehand): новую папку там надо добавить и сюда.
     private static readonly string[] InstructionFolders = [".freehand", ".claude/skills", ".agents/skills"];
 
+    private const int MaxLinks = 40;
+
+    private static readonly EnumerationOptions AllEntries = new() { AttributesToSkip = 0, IgnoreInaccessible = true };
+
     private readonly string root;
     private readonly string[] readOnlyFolders;
     private readonly FileSystemAgentFileStore inner;
@@ -30,12 +34,12 @@ public sealed class FolderLimitedFileStore : AgentFileStore
     /// <summary>Создаёт хранилище; пустой список папок — вся рабочая папка.</summary>
     /// <param name="workingDirectory">Рабочая папка.</param>
     /// <param name="folders">Разрешённые папки агента.</param>
-    /// <param name="skillDirectories">
-    /// Дополнительные папки скиллов из настроек. Лежащие внутри рабочей закрыты для записи; сама рабочая папка не
-    /// закрывается: тогда писать было бы некуда.
+    /// <param name="instructionDirectories">
+    /// Другие папки, откуда приложение берёт указания агентам: скиллы из настроек, домашняя папка Freehand. Лежащие
+    /// внутри рабочей закрыты для записи; сама рабочая папка не закрывается: тогда писать было бы некуда.
     /// </param>
     /// <exception cref="InvalidOperationException">Папка из списка лежит вне рабочей папки или ведёт через ссылку.</exception>
-    public FolderLimitedFileStore(string workingDirectory, IReadOnlyList<string> folders, IReadOnlyList<string>? skillDirectories = null)
+    public FolderLimitedFileStore(string workingDirectory, IReadOnlyList<string> folders, IReadOnlyList<string>? instructionDirectories = null)
     {
         this.root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(workingDirectory));
         var resolved = new List<string>();
@@ -56,13 +60,9 @@ public sealed class FolderLimitedFileStore : AgentFileStore
         }
 
         this.Folders = resolved.Count > 0 ? resolved : [this.root];
-        this.readOnlyFolders =
-        [
-            .. InstructionFolders.Concat(skillDirectories ?? [])
-                .Where(folder => !string.IsNullOrWhiteSpace(folder))
-                .Select(folder => Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder, this.root)))
-                .Where(full => IsInside(full, this.root) && full.Length > this.root.Length),
-        ];
+        this.readOnlyFolders = this.FindReadOnly(InstructionFolders.Concat(instructionDirectories ?? [])
+            .Where(folder => !string.IsNullOrWhiteSpace(folder))
+            .Select(folder => Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder, this.root))));
         this.inner = new FileSystemAgentFileStore(this.root);
     }
 
@@ -168,6 +168,86 @@ public sealed class FolderLimitedFileStore : AgentFileStore
         }
 
         return relative;
+    }
+
+    /// <summary>
+    /// Что закрыто для записи внутри рабочей папки: сами папки и всё, куда ведут ссылки на них и из них. Запись через
+    /// ссылку отклоняется и так, но файл скилла можно подменить и по его настоящему пути.
+    /// </summary>
+    private string[] FindReadOnly(IEnumerable<string> folders)
+    {
+        var links = MaxLinks;
+        var realRoot = RealPath(this.root, ref links);
+        var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var pending = new Queue<string>();
+        foreach (var folder in folders)
+        {
+            pending.Enqueue(folder);
+
+            // Папка вне рабочей сама не закрывается, но её скилл может быть ссылкой внутрь проекта. Смотрим один уровень:
+            // скиллы и агенты лежат прямо в своих папках, а обходить чужое дерево целиком незачем.
+            links = MaxLinks;
+            var outside = RealPath(folder, ref links);
+            if (!IsInside(outside, realRoot) && Directory.Exists(outside))
+            {
+                foreach (var entry in new DirectoryInfo(outside).EnumerateFileSystemInfos("*", AllEntries).Where(e => e.Attributes.HasFlag(FileAttributes.ReparsePoint)))
+                {
+                    pending.Enqueue(entry.FullName);
+                }
+            }
+        }
+
+        while (pending.TryDequeue(out var path))
+        {
+            // Рабочая папка сама может быть открыта через ссылку: настоящий путь переводится обратно в её имя.
+            links = MaxLinks;
+            var real = RealPath(path, ref links);
+            string[] candidates = IsInside(real, realRoot) ? [path, Path.GetFullPath(Path.GetRelativePath(realRoot, real), this.root)] : [path];
+            foreach (var candidate in candidates.Where(c => IsInside(c, this.root) && c.Length > this.root.Length && found.Add(c)))
+            {
+                if (!Directory.Exists(candidate) || this.HasLink(candidate))
+                {
+                    continue;   // содержимое ссылки обходится по настоящему пути
+                }
+
+                foreach (var entry in new DirectoryInfo(candidate).EnumerateFileSystemInfos("*", AllEntries))
+                {
+                    // Обычные вложенные папки только обходятся: их уже закрывает родитель.
+                    if (entry is DirectoryInfo || entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                    {
+                        pending.Enqueue(entry.FullName);
+                    }
+                }
+            }
+        }
+
+        return [.. found];
+    }
+
+    /// <summary>
+    /// Путь без ссылок в любой его части. Битая ссылка остаётся как есть; <paramref name="links"/> ограничивает число
+    /// переходов: ссылки чужого проекта могут вести друг через друга по кругу.
+    /// </summary>
+    private static string RealPath(string path, ref int links)
+    {
+        var parent = Path.GetDirectoryName(path);
+        if (parent is null)
+        {
+            return path;
+        }
+
+        var self = Path.Combine(RealPath(parent, ref links), Path.GetFileName(path));
+        try
+        {
+            var target = File.ResolveLinkTarget(self, returnFinalTarget: true)?.FullName;
+            return target is null || target.Equals(self, PathComparison) || links-- <= 0
+                ? self
+                : RealPath(Path.TrimEndingDirectorySeparator(target), ref links);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return self;
+        }
     }
 
     /// <summary>Есть ли ссылка (символическая или junction) между рабочей папкой и путём. Сама рабочая папка — выбор пользователя.</summary>

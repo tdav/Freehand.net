@@ -26,12 +26,6 @@ public sealed class FolderLimitedFileStoreTests : IDisposable
 
     public void Dispose()
     {
-        // Сначала сами ссылки: рекурсивное удаление не должно идти сквозь них.
-        foreach (var link in Directory.GetDirectories(this.temp, "link*", SearchOption.AllDirectories))
-        {
-            Directory.Delete(link);
-        }
-
         Directory.Delete(this.temp, recursive: true);
     }
 
@@ -307,6 +301,76 @@ public sealed class FolderLimitedFileStoreTests : IDisposable
         {
             Assert.Equal(["keep.md"], Directory.GetFileSystemEntries(Path.Combine(this.root, folder, "skills")).Select(Path.GetFileName));
         }
+    }
+
+    /// <summary>
+    /// Скилл подменяется и по настоящему пути: закрыты цели ссылок на папку скиллов, на отдельный скилл и цепочки ссылок,
+    /// в том числе когда папка из настроек лежит вне проекта, а ведёт внутрь.
+    /// </summary>
+    [Fact]
+    public async Task SkillFolders_LinkTargets_AreReadOnly()
+    {
+        this.Put("shared/all/one/SKILL.md", "1");
+        this.Put("shared/two/SKILL.md", "2");
+        this.Put("shared/three/SKILL.md", "3");
+        this.Put("shared/four/skills/x/SKILL.md", "4");
+        this.Put("shared/free.txt", "0");
+        await AgentStoreTests.LinkAsync(Path.Combine(this.root, ".claude", "skills"), Path.Combine(this.root, "shared", "all"));   // вся папка
+        await AgentStoreTests.LinkAsync(Path.Combine(this.root, "shared", "all", "two"), Path.Combine(this.root, "shared", "two"));   // скилл в ней
+        await AgentStoreTests.LinkAsync(Path.Combine(this.root, ".agents", "skills", "three"), Path.Combine(this.root, "shared", "three"));
+        await AgentStoreTests.LinkAsync(Path.Combine(this.temp, "outside"), Path.Combine(this.root, "shared", "four"));   // ссылка в родителе папки
+        await AgentStoreTests.LinkAsync(Path.Combine(this.root, ".agents", "skills", "loop"), Path.Combine(this.root, ".agents"));   // цикл не вешает
+        var store = this.StoreWithSkills([Path.Combine(this.temp, "outside", "skills")]);
+
+        foreach (var file in new[] { "shared/all/one/SKILL.md", "shared/two/SKILL.md", "shared/three/SKILL.md", "shared/four/skills/x/SKILL.md" })
+        {
+            Assert.Single((await store.ReadAsync(file, Ct))!);
+            var refusal = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.WriteAsync(file, "x", Ct));
+            Assert.Contains("только для чтения", refusal.Message);
+        }
+
+        await store.WriteAsync("shared/free.txt", "x", Ct);
+        await this.Store("shared/two").WriteAsync("shared/two/SKILL.md", "x", Ct);   // названа явно
+    }
+
+    /// <summary>Общая папка скиллов вне проекта, а скилл в ней — ссылка внутрь проекта: так скилл держат во время разработки.</summary>
+    [Fact]
+    public async Task SkillFolders_OutsideWithLinkInside_TargetIsReadOnly()
+    {
+        this.Put("shared/skill/SKILL.md", "1");
+        var outside = Path.Combine(this.temp, "outside");
+        await AgentStoreTests.LinkAsync(Path.Combine(outside, "mine"), Path.Combine(this.root, "shared", "skill"));
+        await AgentStoreTests.LinkAsync(Path.Combine(outside, "whole"), this.root);   // ссылка на весь проект запись не отнимает
+        var store = this.StoreWithSkills([outside]);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.WriteAsync("shared/skill/SKILL.md", "x", Ct));
+        await store.WriteAsync("shared/free.txt", "x", Ct);
+        await this.StoreWithSkills([outside], "shared/skill").WriteAsync("shared/skill/SKILL.md", "x", Ct);
+    }
+
+    /// <summary>Ссылки чужого проекта ведут друг через друга: хранилище создаётся, а не роняет приложение переполнением стека.</summary>
+    [Fact]
+    public async Task SkillFolders_LinksThroughEachOther_DoNotHang()
+    {
+        var skills = Path.Combine(this.root, ".claude", "skills");
+        await AgentStoreTests.LinkAsync(Path.Combine(skills, "a"), Path.Combine(skills, "b", "x"));
+        await AgentStoreTests.LinkAsync(Path.Combine(skills, "b"), Path.Combine(skills, "a", "y"));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => this.Store().WriteAsync(".claude/skills/a/SKILL.md", "x", Ct));
+        await this.Store().WriteAsync("src/new.txt", "x", Ct);
+    }
+
+    /// <summary>Рабочая папка открыта через ссылку: цели ссылок указывают на её настоящий путь, а не на имя.</summary>
+    [Fact]
+    public async Task SkillFolders_LinkTargets_WorkingDirectoryIsLink()
+    {
+        this.Put("shared/skills/x/SKILL.md", "1");
+        await AgentStoreTests.LinkAsync(Path.Combine(this.root, ".claude", "skills"), Path.Combine(this.root, "shared", "skills"));
+        await AgentStoreTests.LinkAsync(Path.Combine(this.temp, "wd-link"), this.root);
+        var store = new FolderLimitedFileStore(Path.Combine(this.temp, "wd-link"), []);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => store.WriteAsync("shared/skills/x/SKILL.md", "x", Ct));
+        await store.WriteAsync("shared/a.txt", "x", Ct);
     }
 
     /// <summary>Папка скиллов вне проекта недоступна и так; рабочая папка в этой настройке не лишает агента записи.</summary>
