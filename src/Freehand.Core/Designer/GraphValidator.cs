@@ -230,6 +230,11 @@ public static class GraphValidator
                 issues.Add(new GraphIssue("sandbox-disabled", $"Агент «{agent.Name}»: «Код в песочнице» включён, а Hyperlight в настройках приложения выключен — включите его или снимите галочку", node.Id));
             }
 
+            if (has.Contains(AgentTools.Sandbox) && agent.Folders.Count > 1)
+            {
+                issues.Add(new GraphIssue("sandbox-one-folder", $"Агент «{agent.Name}»: песочнице можно отдать только одну папку, а задано {agent.Folders.Count} — оставьте одну или уберите песочницу", node.Id));
+            }
+
             if (context.SandboxNeedsFileWrite && has.Contains(AgentTools.Sandbox) && !has.Contains(AgentTools.FileWrite))
             {
                 issues.Add(new GraphIssue("sandbox-needs-write", $"Агент «{agent.Name}»: песочница пишет в смонтированные папки, «только чтение» ей не обеспечить — добавьте «Запись файлов» или уберите песочницу", node.Id));
