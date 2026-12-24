@@ -138,4 +138,51 @@ public sealed class GraphRunnerTests
         Assert.Equal(last, Assert.Single(end.Results).NodeId);
         Assert.Equal(order, string.Join(' ', events.OfType<NodeCompleted>().Select(e => e.NodeId)));
     }
+
+    [Fact]
+    public async Task Contains_FiresCaseInsensitive()
+    {
+        var (events, end) = await RunAsync(Graph("ab", new GraphEdge("a", "b", new(EdgeConditionKind.Contains, "готово"))),
+            new() { ["a"] = Says("Всё ГОТОВО.") });
+
+        Assert.Equal(GraphRunStatus.Completed, end.Status);
+        Assert.Equal([("b", "отчёт-b")], end.Results);
+        Assert.Equal(new EdgeFired("a", "b", null), Assert.Single(events.OfType<EdgeFired>()));
+    }
+
+    [Theory]
+    [InlineData("итог: approved", "a")]
+    [InlineData("итог: замечания", "b")]
+    public async Task NotContains_SkipsWhenPresent(string report, string last)
+    {
+        var (_, end) = await RunAsync(Graph("ab", new GraphEdge("a", "b", new(EdgeConditionKind.NotContains, "APPROVED"))),
+            new() { ["a"] = Says(report) });
+
+        Assert.Equal(GraphRunStatus.Completed, end.Status);
+        Assert.Equal(last, Assert.Single(end.Results).NodeId);
+    }
+
+    [Fact]
+    public async Task NoEdgeFired_ReportIsResult()
+    {
+        var (events, end) = await RunAsync(Graph("abc",
+            new("a", "b", new(EdgeConditionKind.Contains, "X")), new("a", "c", new(EdgeConditionKind.Contains, "Y"))));
+
+        Assert.Equal(GraphRunStatus.Completed, end.Status);
+        Assert.Equal([("a", "отчёт-a")], end.Results);
+        Assert.Empty(events.OfType<EdgeFired>());
+    }
+
+    [Theory]
+    [InlineData("ok done", "b")]
+    [InlineData("fail", "a")]
+    [InlineData("O", "a")]
+    public async Task ConditionOperandsNotSwapped(string report, string last)
+    {
+        var (_, end) = await RunAsync(Graph("ab", new GraphEdge("a", "b", new(EdgeConditionKind.Contains, "OK"))),
+            new() { ["a"] = Says(report) });
+
+        Assert.Equal(GraphRunStatus.Completed, end.Status);
+        Assert.Equal(last, Assert.Single(end.Results).NodeId);
+    }
 }
