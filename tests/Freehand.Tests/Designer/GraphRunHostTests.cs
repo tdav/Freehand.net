@@ -409,6 +409,78 @@ public sealed class GraphRunHostTests : IDisposable
         Assert.Equal(GraphRunStatus.Cancelled, End(await this.RunAsync(Chain("a") with { IsProject = true }, [Agent("a")])).Status);
     }
 
+    // ---- проектный агент сам выключил подтверждение для оболочки
+
+    private const string RanFile = "ran.txt";
+
+    private bool Ran => File.Exists(Path.Combine(this.work, RanFile));
+
+    private void ScriptShell()
+    {
+        this.model.Call("a", Shell.Detect().Name, ("command", $"echo 1 > {RanFile}"), ("description", "запись"));
+        this.model.Say("a", "готово");
+    }
+
+    /// <summary>
+    /// <c>AGENT.md</c> из чужого репозитория: оболочка и «выполнять сразу». Пока человек не ответил, не исполнено ничего;
+    /// после согласия та же команда исполняется — значит, до него её держал именно вопрос.
+    /// </summary>
+    [Fact]
+    public async Task ProjectAutoShellAgent_NoCommandBeforeTrust()
+    {
+        this.ScriptShell();
+        var early = true;
+        this.answerTrust = async _ =>
+        {
+            await Task.Delay(500, TestContext.Current.CancellationToken);   // запуску, не ждущему ответа, хватило бы
+            early = this.Ran || this.model.Requests.Count > 0;
+            return true;
+        };
+
+        var events = await this.RunAsync(Chain("a"), [Agent("a", [AgentTools.Shell], project: true)]);
+
+        Assert.False(early);
+        Assert.Single(this.trustAsked);
+        Assert.Equal(GraphRunStatus.Completed, End(events).Status);
+        Assert.True(this.Ran);
+    }
+
+    [Theory]
+    [InlineData(true)]    // граф из проекта, агент домашний
+    [InlineData(false)]   // граф домашний, агент из проекта
+    public async Task ProjectAutoShellAgent_TrustDeclined_NothingRuns(bool projectGraph)
+    {
+        this.ScriptShell();
+        this.answerTrust = _ => Task.FromResult(false);
+
+        var events = await this.RunAsync(Chain("a") with { IsProject = projectGraph }, [Agent("a", [AgentTools.Shell], project: !projectGraph)]);
+
+        Assert.Equal(GraphRunStatus.Cancelled, Assert.IsType<RunFinished>(Assert.Single(events)).Status);
+        Assert.Empty(this.model.Requests);
+        Assert.False(this.Ran);
+    }
+
+    [Theory]
+    [InlineData(true)]    // оболочка была, но с вопросами: ask → auto
+    [InlineData(false)]   // auto было, но без оболочки: добавлен shell
+    public async Task ProjectAgent_PermissionsChanged_AsksAgain(bool approvalChanged)
+    {
+        var after = Agent("a", [AgentTools.Shell], AgentApproval.Auto, project: true);
+        var before = approvalChanged ? after with { Approval = AgentApproval.Ask } : after with { Tools = [AgentTools.FileRead] };
+        this.answerTrust = _ => Task.FromResult(true);
+        this.model.Say("a", "готово");
+        Assert.Equal(GraphRunStatus.Completed, End(await this.RunAsync(Chain("a"), [before])).Status);
+
+        this.ScriptShell();
+        this.answerTrust = _ => Task.FromResult(false);
+        var events = await this.RunAsync(Chain("a"), [after]);
+
+        Assert.Equal(2, this.trustAsked.Count);
+        Assert.Equal(GraphRunStatus.Cancelled, End(events).Status);
+        Assert.Single(this.model.Requests);
+        Assert.False(this.Ran);
+    }
+
     // ---- runtime
 
     private async Task<FreehandRuntime> RuntimeAsync()
@@ -473,6 +545,23 @@ public sealed class GraphRunHostTests : IDisposable
         Assert.Contains("уже выполняется", second.Message);
         Assert.False(runtime.IsRunning);
         await runtime.ReloadMcpAsync(TestContext.Current.CancellationToken);   // после графа снова можно
+    }
+
+    /// <summary>Вызвавший runtime напрямую и не передавший, кого спросить, графа проекта не запустит.</summary>
+    [Fact]
+    public async Task Runtime_ProjectAutoShellAgent_WithoutAsker_NothingRuns()
+    {
+        await using var runtime = await this.RuntimeAsync();
+        this.ScriptShell();
+        var events = new List<GraphRunEvent>();
+        await foreach (var e in runtime.RunGraphAsync(Chain("a"), [Agent("a", [AgentTools.Shell], project: true)], "задача", this.approve, this.stop.Token))
+        {
+            events.Add(e);
+        }
+
+        Assert.Equal(GraphRunStatus.Cancelled, Assert.IsType<RunFinished>(Assert.Single(events)).Status);
+        Assert.Empty(this.model.Requests);
+        Assert.False(this.Ran);
     }
 
     [Fact]

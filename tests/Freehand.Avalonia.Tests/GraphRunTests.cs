@@ -325,7 +325,88 @@ public sealed class GraphRunTests
         Assert.False(File.Exists(Path.Combine(ui.Home, "trusted-graphs.txt")));
     });
 
+    /// <summary>
+    /// Проектный агент с оболочкой и «выполнять сразу», оба входа приложения: при открытом диалоге не исполнено ничего, после
+    /// отказа — тоже, после согласия команда исполняется.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task ProjectAutoShellAgent_NoCommandBeforeTrust(bool command) => Run(SeedShell, async ui =>
+    {
+        var ran = Path.Combine(ui.Workdir, "ran.txt");
+        ui.Model.Call("coder", Freehand.Core.Shell.Detect().Name, ("command", "echo 1 > ran.txt"), ("description", "запись"));
+        ui.Model.Say("coder", "готово");
+
+        await ui.Start(command);
+        var dialog = await ui.TrustDialog();
+        Assert.Contains(dialog.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Полный доступ к компьютеру без вопросов" && t.IsEffectivelyVisible);
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+        ui.Jobs();
+        Assert.Empty(ui.Model.Inputs);
+        Assert.False(File.Exists(ran));
+        if (command)
+        {
+            ui.CaptureBoth("graph-trust-shell", dialog);
+        }
+
+        ui.Click(dialog.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "TrustButton"), dialog);
+        await ui.Idle();
+        Assert.True(File.Exists(ran));
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task ProjectAutoShellAgent_TrustDeclined_NothingRuns(bool command) => Run(SeedShell, async ui =>
+    {
+        ui.Model.Call("coder", Freehand.Core.Shell.Detect().Name, ("command", "echo 1 > ran.txt"), ("description", "запись"));
+
+        await ui.Start(command);
+        var dialog = await ui.TrustDialog();
+        ui.Click(dialog.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "CancelButton"), dialog);
+        await ui.Idle();
+
+        Assert.True(ui.Has("Запуск остановлен"));
+        Assert.Empty(ui.Model.Inputs);
+        Assert.False(File.Exists(Path.Combine(ui.Workdir, "ran.txt")));
+    });
+
+    /// <summary>Согласие дано агенту с вопросами; затем правка <c>AGENT.md</c> на диске их выключила.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task ProjectAgent_PermissionsChanged_AsksAgain(bool command) => Run(SeedShell, async ui =>
+    {
+        var file = Path.Combine(AgentStore.ProjectRoot(ui.Workdir), "coder", "AGENT.md");
+        var text = File.ReadAllText(file);
+        Assert.Contains("approval: auto", text);
+        File.WriteAllText(file, text.Replace("approval: auto", "approval: ask"));
+        ui.Model.Say("coder", "готово");
+        await ui.Start(command);
+        var first = await ui.TrustDialog();
+        ui.Click(first.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "TrustButton"), first);
+        await ui.Idle();
+        Assert.Single(ui.Model.Inputs);
+
+        File.WriteAllText(file, text);
+        ui.Model.Call("coder", Freehand.Core.Shell.Detect().Name, ("command", "echo 1 > ran.txt"), ("description", "запись"));
+        await ui.Start(command);
+        (await ui.TrustDialog()).Close();
+        await ui.Idle();
+
+        Assert.Single(ui.Model.Inputs);
+        Assert.False(File.Exists(Path.Combine(ui.Workdir, "ran.txt")));
+    });
+
     // ---- обвязка
+
+    /// <summary>Домашний граф из одного узла, а агент подложен проектом: оболочка и «выполнять сразу».</summary>
+    private static void SeedShell(TestWorkspace ws)
+    {
+        Save(ws, true, "coder", [AgentTools.Shell], AgentApproval.Auto);
+        WorkflowGraphStore.Save(new WorkflowGraph("one", [new("n1", "coder", 40, 96)], []), ws.Workdir, ws.Home);
+    }
 
     /// <summary>Граф спецификации. В домашней папке — без вопроса о доверии; в проекте — с песочницей и скиллом для диалога.</summary>
     private static void Seed(TestWorkspace ws, bool project = false, int repeats = 3)
@@ -431,6 +512,24 @@ public sealed class GraphRunTests
             await this.Until(() => vm.Chat.Messages.Count > before);
         }
 
+        /// <summary>Запускает единственный граф: командой чата или кнопками раздела «Агенты».</summary>
+        public async Task Start(bool command)
+        {
+            if (command)
+            {
+                await this.Send("/one задача");
+                return;
+            }
+
+            window.Width = 1500;   // в узком окне кнопка «Запустить» обрезана краем холста
+            vm.SelectSection(DrawerSection.Agents);
+            this.Jobs();
+            this.Click(window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "RunButton"));
+            window.GetVisualDescendants().OfType<TextBox>().Single(b => b.Name == "TaskBox").Text = "задача";
+            this.Jobs();
+            this.Click(window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "StartRunButton"));
+        }
+
         public async Task<GraphTrustDialog> TrustDialog()
         {
             await this.Until(() => window.OwnedWindows.OfType<GraphTrustDialog>().Any());
@@ -452,7 +551,7 @@ public sealed class GraphRunTests
             var target = owner ?? window;
             control.BringIntoView();
             this.Jobs();
-            Assert.True(control.IsEffectivelyVisible && control.IsEffectivelyEnabled, "Недоступно для нажатия");
+            Assert.True(control.IsEffectivelyVisible && control.IsEffectivelyEnabled, $"Недоступно для нажатия: {control.Name}, видна {control.IsEffectivelyVisible}, включена {control.IsEffectivelyEnabled}");
             var at = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), target)!.Value;
             target.MouseDown(at, MouseButton.Left);
             target.MouseUp(at, MouseButton.Left);
