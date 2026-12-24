@@ -36,6 +36,8 @@
     <PackageVersion Include="ModelContextProtocol" Version="2.4.0" />
     <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.0" />
     <PackageVersion Include="NAudio.Core" Version="3.3.0" />
+    <PackageVersion Include="NodeEditorAvalonia" Version="12.2.0" />
+    <PackageVersion Include="NodeEditorAvalonia.Model" Version="12.2.0" />
     <PackageVersion Include="Serilog.Settings.Configuration" Version="11.0.1" />
     <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.2" />
     <PackageVersion Include="Serilog.Sinks.File" Version="8.0.0" />

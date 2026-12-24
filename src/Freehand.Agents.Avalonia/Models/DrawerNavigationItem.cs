@@ -33,6 +33,9 @@ public enum DrawerSection
     Sandbox,
     Logs,
     Theme,
+
+    /// <summary>Дизайнер агентов.</summary>
+    Agents,
 }
 
 /// <summary>Пункт навигации в боковом Drawer Menu.</summary>

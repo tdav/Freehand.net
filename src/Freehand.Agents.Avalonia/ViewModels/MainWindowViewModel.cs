@@ -77,6 +77,7 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
         this.Sessions = new SessionsViewModel();
         this.Mcp = new McpViewModel();
         this.Skills = new SkillsViewModel();
+        this.Agents = new AgentsViewModel();
         this.Voice = new VoiceViewModel(this.dispatch);
         this.Environment = new EnvironmentViewModel(this.dispatch);
         this.HooksPanel = new HooksPanelViewModel(this.dispatch);
@@ -91,6 +92,7 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
             new(DrawerSection.Cache, "Кэширование", "Данные в памяти текущего процесса", Icons.Cache),
             new(DrawerSection.Mcp, "MCP", "Подключения к серверам инструментов", Icons.Mcp),
             new(DrawerSection.Skills, "Скиллы", "Инструкции и навыки для задач проекта", Icons.Skills),
+            new(DrawerSection.Agents, "Агенты", "Свои агенты и граф их совместной работы", Icons.Agents),
             new(DrawerSection.Sandbox, "Песочница", "Изолированное выполнение кода в Hyperlight", Icons.Sandbox),
             new(DrawerSection.Logs, "Хуки и логи", "События, ошибки и служебные пути", Icons.Logs),
             new(DrawerSection.Sessions, "Сессии", "История чатов и статистика использования", Icons.Sessions),
@@ -266,6 +268,9 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
 
     /// <summary>ViewModel раздела «Скиллы».</summary>
     public SkillsViewModel Skills { get; }
+
+    /// <summary>Дизайнер агентов.</summary>
+    public AgentsViewModel Agents { get; }
 
     /// <summary>ViewModel раздела «Голос».</summary>
     public VoiceViewModel Voice { get; }
@@ -741,6 +746,7 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
         this.Sessions.AttachRuntime(nextRuntime, refresh: this.SelectedNavItem.Section == DrawerSection.Sessions);
         this.Mcp.AttachRuntime(nextRuntime);
         this.Skills.AttachRuntime(nextRuntime);
+        this.Agents.AttachRuntime(nextRuntime);
         this.Voice.AttachRuntime(nextRuntime);
         if (this.SelectedNavItem.Section == DrawerSection.Voice)
         {
@@ -986,6 +992,7 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
             DrawerSection.Sessions => this.Sessions,
             DrawerSection.Mcp => this.Mcp,
             DrawerSection.Skills => this.Skills,
+            DrawerSection.Agents => this.Agents,
             DrawerSection.Voice => this.Voice,
             DrawerSection.Theme => this.Theme,
             DrawerSection.Environment or DrawerSection.Memory or DrawerSection.Cache
@@ -1000,6 +1007,7 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
             case DrawerSection.Sessions: this.Sessions.Refresh(); break;
             case DrawerSection.Mcp: this.Mcp.Refresh(); break;
             case DrawerSection.Skills: this.Skills.Refresh(); break;
+            case DrawerSection.Agents: this.Agents.Refresh(); break;
             case DrawerSection.Voice: this.Voice.Refresh(); break;
         }
     }
@@ -1094,6 +1102,7 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
         this.Models.Refresh();
         this.Mcp.Refresh();
         this.Skills.Refresh();
+        this.Agents.Refresh();
         this.RefreshShell();
     }
 

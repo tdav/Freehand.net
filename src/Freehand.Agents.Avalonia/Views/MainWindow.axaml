@@ -31,6 +31,9 @@
     <DataTemplate DataType="vm:SkillsViewModel">
       <views:SkillsView />
     </DataTemplate>
+    <DataTemplate DataType="vm:AgentsViewModel">
+      <views:AgentsView />
+    </DataTemplate>
     <DataTemplate DataType="vm:VoiceViewModel">
       <views:VoiceView />
     </DataTemplate>

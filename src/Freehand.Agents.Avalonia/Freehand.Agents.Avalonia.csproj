@@ -18,6 +18,8 @@
     <PackageReference Include="Meziantou.Framework.Markdown" />
     <PackageReference Include="Meziantou.Framework.Mermaid" />
     <PackageReference Include="Meziantou.Framework.SyntaxHighlighting" />
+    <PackageReference Include="NodeEditorAvalonia" />
+    <PackageReference Include="NodeEditorAvalonia.Model" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Freehand.Host\Freehand.Host.csproj" />

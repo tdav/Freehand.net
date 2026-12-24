@@ -11,6 +11,7 @@ public static class Icons
     public static Geometry Memory { get; } = Geometry.Parse("M7 3H19V21H7Q4 21 4 18V6Q4 3 7 3ZM4 18Q4 15 7 15H19M9 3V15M13 8H15");
     public static Geometry Cache { get; } = Geometry.Parse("M4 6C4 2 20 2 20 6C20 10 4 10 4 6ZM4 6V18C4 22 20 22 20 18V6M4 12C4 16 20 16 20 12");
     public static Geometry Mcp { get; } = Geometry.Parse("M8 8V3M16 8V3M5 8H19M6 8V12A6 6 0 0 0 18 12V8M12 18V22");
+    public static Geometry Agents { get; } = Geometry.Parse("M3 9H9V15H3ZM15 3H21V9H15ZM15 15H21V21H15ZM9 12H12V6H15M12 12V18H15");
     public static Geometry Skills { get; } = Geometry.Parse("M10 4Q11 12 19 13Q11 14 10 22Q9 14 1.5 13Q9 12 10 4ZM19 2V8M16 5H22");
     public static Geometry Sandbox { get; } = Geometry.Parse("M12 2Q16 5 20 5V11Q20 18 12 22Q4 18 4 11V5Q8 5 12 2ZM8.5 12L11 14.5L16 9.5");
     public static Geometry Logs { get; } = Geometry.Parse("M6 4h12q3 0 3 3v10q0 3 -3 3h-12q-3 0 -3 -3v-10q0 -3 3 -3ZM7 9L10 12L7 15M13 15H17");
