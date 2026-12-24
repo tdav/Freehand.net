@@ -1754,6 +1754,56 @@ public sealed class FreehandRuntime : IAsyncDisposable
         return result;
     }
 
+    /// <summary>
+    /// Безвозвратно удаляет скилл из системной или проектной папки, переписывает её <c>index.json</c> и перечитывает реестр.
+    /// Скилл из внешней папки или из проектной папки-ссылки не удаляется: <see cref="InvalidOperationException"/>.
+    /// </summary>
+    public void DeleteSkill(SkillDefinition skill)
+    {
+        var (path, root, refusal) = SkillRegistry.GetRemovalTarget(skill, this.SystemSkillsDirectory, this.ProjectSkillsDirectory);
+        if (path is null || root is null)
+        {
+            throw new InvalidOperationException($"Скилл «{skill.Name}» не удалён. {refusal}.");
+        }
+
+        var directory = new DirectoryInfo(path);
+        if (!directory.Exists)
+        {
+            File.Delete(path);
+        }
+        else if (directory.LinkTarget is not null)
+        {
+            // Ссылка на каталог: убирается только она, содержимое цели не трогается.
+            directory.Delete();
+        }
+        else
+        {
+            // SKILL.md уходит последним: если какой-то файл занят, скилл остаётся в списке и удаление можно повторить.
+            foreach (var entry in directory.EnumerateFileSystemInfos())
+            {
+                if (entry.Name.Equals("SKILL.md", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (entry is DirectoryInfo { LinkTarget: null } child)
+                {
+                    child.Delete(recursive: true);
+                }
+                else
+                {
+                    entry.Delete();
+                }
+            }
+
+            directory.Delete(recursive: true);
+        }
+
+        this.ReloadSkills();
+        this.Skills.WriteIndex(root);
+        this.Journal.Write(LogEventLevel.Information, $"freehand-desktop: удалён скилл «{skill.Name}» ({path})");
+    }
+
     /// <summary>Перечитывает скиллы с диска и обновляет системный промпт и инструменты агента.</summary>
     public void ReloadSkills()
     {

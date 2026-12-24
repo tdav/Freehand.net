@@ -132,7 +132,21 @@
             <SelectableTextBlock Text="{Binding SelectedSkillBody}" Classes="code" TextWrapping="Wrap" />
           </ScrollViewer>
           <TextBox PlaceholderText="Текст задачи (необязательно)" Text="{Binding SkillTaskInput, Mode=TwoWay}" />
-          <Button HorizontalAlignment="Right" Content="Запустить в чате" Command="{Binding RunSkillInChatCommand}" />
+          <TextBlock Text="{Binding DeleteErrorText}" TextWrapping="Wrap" Foreground="{DynamicResource Swiss.Danger}"
+                     IsVisible="{Binding DeleteErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <WrapPanel HorizontalAlignment="Right" ItemSpacing="8" LineSpacing="8" IsVisible="{Binding !IsConfirmingDelete}">
+            <Button x:Name="DeleteSkillButton" Classes="with-icon danger" Tag="{x:Static models:Icons.Delete}" Content="Удалить скилл"
+                    Command="{Binding DeleteSkillCommand}"
+                    ToolTip.Tip="{Binding DeleteSkillHint}" ToolTip.ShowOnDisabled="True" />
+            <Button Content="Запустить в чате" Command="{Binding RunSkillInChatCommand}" />
+          </WrapPanel>
+          <StackPanel x:Name="DeleteSkillConfirmation" Spacing="8" IsVisible="{Binding IsConfirmingDelete}">
+            <TextBlock Text="{Binding DeleteConfirmationText}" TextWrapping="Wrap" />
+            <WrapPanel HorizontalAlignment="Right" ItemSpacing="8" LineSpacing="8">
+              <Button Content="Отмена" Command="{Binding CancelDeleteCommand}" />
+              <Button x:Name="ConfirmDeleteSkillButton" Classes="danger" Content="Удалить" Command="{Binding ConfirmDeleteCommand}" />
+            </WrapPanel>
+          </StackPanel>
         </StackPanel>
       </Border>
     </StackPanel>

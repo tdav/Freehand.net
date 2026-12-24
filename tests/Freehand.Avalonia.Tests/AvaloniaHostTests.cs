@@ -1199,6 +1199,94 @@ public sealed class AvaloniaHostTests
         Assert.True(ok);
     }
 
+    [Fact]
+    public async Task Skills_DeleteAsksForConfirmationAndRemovesFolder()
+    {
+        await Session.Dispatch(
+            async () =>
+            {
+                using var ws = new TestWorkspace();
+                var folder = Path.Combine(ws.Home, "skills", "demo-skill");
+                var external = Path.Combine(ws.Workdir, ".claude", "skills", "outer-skill");
+                foreach (var dir in new[] { folder, external })
+                {
+                    Directory.CreateDirectory(dir);
+                    File.WriteAllText(Path.Combine(dir, "SKILL.md"),
+                        $"---\nname: {Path.GetFileName(dir)}\ndescription: Проверка удаления\n---\nШаги.\n");
+                }
+
+                await using var vm = await CreateInitializedViewModelAsync(ws, new ScriptedChatClient());
+                vm.SetThemeMode(ThemeMode.Light);
+                var window = new MainWindow { DataContext = vm, Width = 1200, Height = 900 };
+                window.Show();
+                vm.SelectSection(DrawerSection.Skills);
+                Dispatcher.UIThread.RunJobs();
+                var view = Assert.Single(window.GetVisualDescendants().OfType<SkillsView>());
+                var delete = view.FindControl<Button>("DeleteSkillButton")!;
+                var confirmation = view.FindControl<StackPanel>("DeleteSkillConfirmation")!;
+
+                void Capture(string name)
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    if (Environment.GetEnvironmentVariable("FREEHAND_UI_RENDER_DIR") is not { Length: > 0 } dir)
+                    {
+                        return;
+                    }
+
+                    delete.BringIntoView();
+                    confirmation.BringIntoView();
+                    window.UpdateLayout();
+                    Dispatcher.UIThread.RunJobs();
+                    using var frame = window.CaptureRenderedFrame();
+                    Assert.NotNull(frame);
+                    Directory.CreateDirectory(dir);
+                    frame.Save(Path.Combine(dir, name + ".png"), PngBitmapEncoderOptions.Default);
+                }
+
+                vm.Skills.SelectedSkill = vm.Skills.Skills.Single(s => s.Name == "outer-skill");
+                Dispatcher.UIThread.RunJobs();
+                Assert.False(delete.IsEffectivelyEnabled);
+                Assert.Equal("Скилл из внешней папки — удалите его там", ToolTip.GetTip(delete));
+                Capture("skill-delete-external");
+
+                vm.Skills.SelectedSkill = vm.Skills.Skills.Single(s => s.Name == "demo-skill");
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(delete.IsEffectivelyEnabled);
+                Assert.False(confirmation.IsEffectivelyVisible);
+                Capture("skill-delete-before");
+
+                delete.Command!.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(confirmation.IsEffectivelyVisible);
+                Assert.False(delete.IsEffectivelyVisible);
+                Assert.Contains(folder, vm.Skills.DeleteConfirmationText);
+                Capture("skill-delete-confirm");
+
+                // Выбор другого скилла закрывает подтверждение и ничего не удаляет.
+                vm.Skills.SelectedSkill = vm.Skills.Skills.Single(s => s.Name == "outer-skill");
+                Assert.False(vm.Skills.IsConfirmingDelete);
+                vm.Skills.SelectedSkill = vm.Skills.Skills.Single(s => s.Name == "demo-skill");
+                vm.Skills.DeleteSkillCommand.Execute(null);
+                vm.Skills.CancelDeleteCommand.Execute(null);
+                Assert.False(vm.Skills.IsConfirmingDelete);
+                Assert.True(Directory.Exists(folder));
+
+                var changed = 0;
+                vm.Skills.SkillsChanged += () => changed++;
+                vm.Skills.DeleteSkillCommand.Execute(null);
+                vm.Skills.ConfirmDeleteCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                Assert.False(Directory.Exists(folder));
+                Assert.DoesNotContain(vm.Skills.Skills, s => s.Name == "demo-skill");
+                Assert.False(vm.Skills.IsConfirmingDelete);
+                Assert.Equal(1, changed);
+
+                window.Close();
+                return true;
+            },
+            TestContext.Current.CancellationToken);
+    }
+
     private static async Task<MainWindowViewModel> CreateInitializedViewModelAsync(TestWorkspace ws, ScriptedChatClient client,
         TestSpeechOutput? speechOutput = null)
     {

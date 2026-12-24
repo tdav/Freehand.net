@@ -81,6 +81,8 @@ public sealed class SkillsViewModel : ObservableObject, IDisposable
     private bool isInstallingSkills;
     private string installerStatusText = string.Empty;
     private bool isInstallerStatusError;
+    private bool isConfirmingDelete;
+    private string deleteErrorText = string.Empty;
 
     /// <summary>Создаёт ViewModel скиллов.</summary>
     public SkillsViewModel()
@@ -95,6 +97,9 @@ public sealed class SkillsViewModel : ObservableObject, IDisposable
             () => this.OpenBuilderHandler?.Invoke() ?? Task.CompletedTask,
             () => this.WorkflowEnabled && !this.IsBusyInstaller && this.CanOpenBuilder);
         this.RunSkillInChatCommand = new RelayCommand(this.RunSelectedSkill, () => this.SelectedSkill is not null);
+        this.DeleteSkillCommand = new RelayCommand(() => this.IsConfirmingDelete = true, () => this.GetDeleteTarget().Path is not null);
+        this.CancelDeleteCommand = new RelayCommand(() => this.IsConfirmingDelete = false);
+        this.ConfirmDeleteCommand = new RelayCommand(this.DeleteSelectedSkill);
         this.ToggleInstallerCommand = new RelayCommand(() => this.IsInstallerOpen = !this.IsInstallerOpen);
         this.BrowseSkillSourceFolderCommand = new AsyncRelayCommand(this.BrowseSkillSourceFolderAsync, () => !this.IsBusyInstaller);
         this.DiscoverSkillsCommand = new AsyncRelayCommand(this.DiscoverSkillsAsync, () => !this.IsBusyInstaller && this.runtime is not null && !string.IsNullOrWhiteSpace(this.InstallSourceInput));
@@ -150,6 +155,11 @@ public sealed class SkillsViewModel : ObservableObject, IDisposable
             if (this.SetProperty(ref this.selectedSkill, value))
             {
                 this.RunSkillInChatCommand.NotifyCanExecuteChanged();
+                this.IsConfirmingDelete = false;
+                this.DeleteErrorText = string.Empty;
+                this.DeleteSkillCommand.NotifyCanExecuteChanged();
+                this.OnPropertyChanged(nameof(this.DeleteSkillHint));
+                this.OnPropertyChanged(nameof(this.DeleteConfirmationText));
                 this.LoadSelectedBody();
             }
         }
@@ -168,6 +178,47 @@ public sealed class SkillsViewModel : ObservableObject, IDisposable
         get => this.skillTaskInput;
         set => this.SetProperty(ref this.skillTaskInput, value);
     }
+
+    /// <summary>Показано ли подтверждение удаления выбранного скилла.</summary>
+    public bool IsConfirmingDelete
+    {
+        get => this.isConfirmingDelete;
+        private set => this.SetProperty(ref this.isConfirmingDelete, value);
+    }
+
+    /// <summary>Вопрос подтверждения с именем скилла и тем, что будет удалено.</summary>
+    public string DeleteConfirmationText
+    {
+        get
+        {
+            if (this.GetDeleteTarget().Path is not { } path)
+            {
+                return string.Empty;
+            }
+
+            var what = Directory.Exists(path) ? "Папка будет удалена" : "Файл будет удалён";
+            return $"Удалить скилл «{this.selectedSkill!.Name}»? {what} безвозвратно: {path}";
+        }
+    }
+
+    /// <summary>Подсказка, почему выбранный скилл нельзя удалить; <see langword="null"/>, если можно.</summary>
+    public string? DeleteSkillHint => this.GetDeleteTarget().Refusal;
+
+    /// <summary>Сообщение о неудачном удалении.</summary>
+    public string DeleteErrorText
+    {
+        get => this.deleteErrorText;
+        private set => this.SetProperty(ref this.deleteErrorText, value);
+    }
+
+    /// <summary>Показать подтверждение удаления выбранного скилла.</summary>
+    public IRelayCommand DeleteSkillCommand { get; }
+
+    /// <summary>Закрыть подтверждение без удаления.</summary>
+    public IRelayCommand CancelDeleteCommand { get; }
+
+    /// <summary>Удалить выбранный скилл после подтверждения.</summary>
+    public IRelayCommand ConfirmDeleteCommand { get; }
 
     /// <summary>Открыта ли панель установщика скиллов.</summary>
     public bool IsInstallerOpen
@@ -349,6 +400,32 @@ public sealed class SkillsViewModel : ObservableObject, IDisposable
     {
         this.activeDiscovery?.Dispose();
         this.activeDiscovery = null;
+    }
+
+    private (string? Path, string? Root, string? Refusal) GetDeleteTarget() => this.runtime is null || this.selectedSkill is null
+        ? default
+        : SkillRegistry.GetRemovalTarget(this.selectedSkill.Definition, this.runtime.SystemSkillsDirectory, this.runtime.ProjectSkillsDirectory);
+
+    private void DeleteSelectedSkill()
+    {
+        if (this.runtime is null || this.selectedSkill is null)
+        {
+            return;
+        }
+
+        try
+        {
+            this.runtime.DeleteSkill(this.selectedSkill.Definition);
+        }
+        catch (Exception ex)
+        {
+            this.IsConfirmingDelete = false;
+            this.DeleteErrorText = $"Не удалось удалить скилл: {ex.Message}";
+            return;
+        }
+
+        this.Refresh();
+        this.SkillsChanged?.Invoke();
     }
 
     private void ReloadAndRefresh()
