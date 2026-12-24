@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Diagnostics;
 using Freehand.Agents.Host;
 using Freehand.Core;
 using Xunit;
@@ -104,6 +105,57 @@ public sealed class SkillDeleteTests : IDisposable
 
         Assert.False(Directory.Exists(link));
         Assert.True(File.Exists(Path.Combine(target, "SKILL.md")));
+    }
+
+    [Theory]
+    [InlineData(".freehand")]
+    [InlineData(".freehand/skills")]
+    public async Task DeleteSkill_RefusesWhenProjectSkillsFolderIsLink(string linked)
+    {
+        await using var runtime = await this.CreateRuntimeAsync();
+        var target = Path.Combine(this.directory, "elsewhere");
+        var link = Path.Combine([runtime.WorkingDirectory, .. linked.Split('/')]);
+        var skills = linked == ".freehand" ? Path.Combine(target, "skills") : target;
+        var real = WriteSkill(Path.Combine(skills, "victim", "SKILL.md"), "victim");
+
+        // Приложение уже могло завести свою .freehand — на её месте должна оказаться ссылка.
+        if (Directory.Exists(link))
+        {
+            Directory.Delete(link, recursive: true);
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(link)!);
+        if (OperatingSystem.IsWindows())
+        {
+            // Junction, в отличие от символической ссылки, не требует прав.
+            using var mklink = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"")
+            {
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+            })!;
+            await mklink.WaitForExitAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(0, mklink.ExitCode);
+        }
+        else
+        {
+            Directory.CreateSymbolicLink(link, target);
+        }
+
+        try
+        {
+            runtime.ReloadSkills();
+            Assert.True(runtime.Skills.TryGet("victim", out var skill));
+            var removal = SkillRegistry.GetRemovalTarget(skill!, runtime.SystemSkillsDirectory, runtime.ProjectSkillsDirectory);
+            Assert.Null(removal.Path);
+            Assert.Contains("ссылка", removal.Refusal);
+            Assert.Throws<InvalidOperationException>(() => runtime.DeleteSkill(skill!));
+            Assert.True(File.Exists(Path.Combine(real, "SKILL.md")));
+        }
+        finally
+        {
+            // Убирается только ссылка, чтобы очистка временной папки не шла по ней.
+            Directory.Delete(link);
+        }
     }
 
     [Fact]

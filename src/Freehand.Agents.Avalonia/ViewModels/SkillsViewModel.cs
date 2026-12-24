@@ -97,7 +97,7 @@ public sealed class SkillsViewModel : ObservableObject, IDisposable
             () => this.OpenBuilderHandler?.Invoke() ?? Task.CompletedTask,
             () => this.WorkflowEnabled && !this.IsBusyInstaller && this.CanOpenBuilder);
         this.RunSkillInChatCommand = new RelayCommand(this.RunSelectedSkill, () => this.SelectedSkill is not null);
-        this.DeleteSkillCommand = new RelayCommand(() => this.IsConfirmingDelete = true, () => this.GetDeleteTarget() is not null);
+        this.DeleteSkillCommand = new RelayCommand(() => this.IsConfirmingDelete = true, () => this.GetDeleteTarget().Path is not null);
         this.CancelDeleteCommand = new RelayCommand(() => this.IsConfirmingDelete = false);
         this.ConfirmDeleteCommand = new RelayCommand(this.DeleteSelectedSkill);
         this.ToggleInstallerCommand = new RelayCommand(() => this.IsInstallerOpen = !this.IsInstallerOpen);
@@ -191,20 +191,18 @@ public sealed class SkillsViewModel : ObservableObject, IDisposable
     {
         get
         {
-            if (this.GetDeleteTarget() is not { } target)
+            if (this.GetDeleteTarget().Path is not { } path)
             {
                 return string.Empty;
             }
 
-            var what = Directory.Exists(target.Path) ? "Папка будет удалена" : "Файл будет удалён";
-            return $"Удалить скилл «{this.selectedSkill!.Name}»? {what} безвозвратно: {target.Path}";
+            var what = Directory.Exists(path) ? "Папка будет удалена" : "Файл будет удалён";
+            return $"Удалить скилл «{this.selectedSkill!.Name}»? {what} безвозвратно: {path}";
         }
     }
 
     /// <summary>Подсказка, почему выбранный скилл нельзя удалить; <see langword="null"/>, если можно.</summary>
-    public string? DeleteSkillHint => this.selectedSkill is not null && this.GetDeleteTarget() is null
-        ? "Скилл из внешней папки — удалите его там"
-        : null;
+    public string? DeleteSkillHint => this.GetDeleteTarget().Refusal;
 
     /// <summary>Сообщение о неудачном удалении.</summary>
     public string DeleteErrorText
@@ -404,8 +402,8 @@ public sealed class SkillsViewModel : ObservableObject, IDisposable
         this.activeDiscovery = null;
     }
 
-    private (string Path, string Root)? GetDeleteTarget() => this.runtime is null || this.selectedSkill is null
-        ? null
+    private (string? Path, string? Root, string? Refusal) GetDeleteTarget() => this.runtime is null || this.selectedSkill is null
+        ? default
         : SkillRegistry.GetRemovalTarget(this.selectedSkill.Definition, this.runtime.SystemSkillsDirectory, this.runtime.ProjectSkillsDirectory);
 
     private void DeleteSelectedSkill()

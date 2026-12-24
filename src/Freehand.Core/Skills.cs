@@ -475,21 +475,34 @@ public sealed class SkillRegistry
 
     /// <summary>
     /// Что удалять с диска вместе с навыком: каталог с <c>SKILL.md</c> или одиночный файл <c>*.md</c> в корне.
-    /// Возвращает <see langword="null"/>, если это не лежит строго внутри одного из <paramref name="allowedRoots"/>.
-    /// Ссылки не разыменовываются: проверяется сам путь.
+    /// Удалять можно только то, что лежит строго внутри <paramref name="systemRoot"/> или <paramref name="projectRoot"/>;
+    /// иначе <c>Refusal</c> объясняет отказ, а пути равны <see langword="null"/>.
+    /// Проектной папке нельзя доверять: если <c>.freehand</c> или <c>.freehand/skills</c> в ней — ссылка, это тоже отказ.
     /// </summary>
-    public static (string Path, string Root)? GetRemovalTarget(SkillDefinition skill, params string[] allowedRoots)
+    public static (string? Path, string? Root, string? Refusal) GetRemovalTarget(SkillDefinition skill, string systemRoot, string projectRoot)
     {
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var file = System.IO.Path.GetFullPath(skill.FilePath);
         var parent = System.IO.Path.GetDirectoryName(file)!;
         var isSkillFile = System.IO.Path.GetFileName(file).Equals("SKILL.md", comparison);
-        var roots = allowedRoots.Select(r => System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(r))).ToList();
+        var roots = new[] { systemRoot, projectRoot }.Select(r => System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(r))).ToList();
 
         // Корень целиком не удаляется никогда: если файл лежит прямо в нём, уходит только файл.
         var target = isSkillFile && !roots.Any(r => r.Equals(parent, comparison)) ? parent : file;
         var root = roots.Find(r => target.StartsWith(r + System.IO.Path.DirectorySeparatorChar, comparison));
-        return root is null ? null : (target, root);
+        if (root is null)
+        {
+            return (null, null, "Скилл из внешней папки — удалите его там");
+        }
+
+        // Папку самого пользователя (~/.freehand) ссылкой переносят намеренно, поэтому проверяется только проектная.
+        if (!root.Equals(roots[0], comparison)
+            && (new DirectoryInfo(root).LinkTarget is not null || new DirectoryInfo(root).Parent?.LinkTarget is not null))
+        {
+            return (null, null, "Папка скиллов проекта — ссылка: удалите скилл там, куда она ведёт");
+        }
+
+        return (target, root, null);
     }
 
     /// <summary>Читает тело инструкций навыка (без YAML frontmatter).</summary>

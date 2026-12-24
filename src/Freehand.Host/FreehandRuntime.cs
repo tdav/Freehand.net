@@ -1756,12 +1756,15 @@ public sealed class FreehandRuntime : IAsyncDisposable
 
     /// <summary>
     /// Безвозвратно удаляет скилл из системной или проектной папки, переписывает её <c>index.json</c> и перечитывает реестр.
-    /// Скилл из внешней папки не удаляется: <see cref="InvalidOperationException"/>.
+    /// Скилл из внешней папки или из проектной папки-ссылки не удаляется: <see cref="InvalidOperationException"/>.
     /// </summary>
     public void DeleteSkill(SkillDefinition skill)
     {
-        var (path, root) = SkillRegistry.GetRemovalTarget(skill, this.SystemSkillsDirectory, this.ProjectSkillsDirectory)
-            ?? throw new InvalidOperationException($"Скилл «{skill.Name}» лежит во внешней папке — удалите его там.");
+        var (path, root, refusal) = SkillRegistry.GetRemovalTarget(skill, this.SystemSkillsDirectory, this.ProjectSkillsDirectory);
+        if (path is null || root is null)
+        {
+            throw new InvalidOperationException($"Скилл «{skill.Name}» не удалён. {refusal}.");
+        }
 
         var directory = new DirectoryInfo(path);
         if (!directory.Exists)
