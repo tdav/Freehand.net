@@ -196,6 +196,51 @@ public sealed class AgentsViewTests
     });
 
     [Fact]
+    public Task OpenGraph_ShowsNodesAtNaturalSize() => Run(Seed, ui =>
+    {
+        var zoom = ui.Find<NodeZoomBorder>("Zoom");
+        Assert.Equal(1, zoom.ZoomX);
+        var node = ui.NodeControl("n1");
+        var height = node.TranslatePoint(new Point(0, node.Bounds.Height), ui.Window)!.Value.Y - node.TranslatePoint(default, ui.Window)!.Value.Y;
+        Assert.True(height >= AgentNode.CardHeight - 0.5, $"Высота карточки {height}");
+
+        // Первый узел виден целиком и не прижат к краю.
+        var corner = node.TranslatePoint(default, zoom)!.Value;
+        Assert.True(corner.X >= 16 && corner.Y >= 16, $"{corner}");
+
+        // Масштаб колесом остаётся, а перечитывание с диска не сбрасывает его.
+        ui.ZoomOut();
+        ui.Vm.Agents.Refresh();
+        ui.Jobs();
+        Assert.Equal(0.5, zoom.ZoomX);
+
+        // В широком окне граф виден целиком в натуральную величину.
+        ui.Window.Width = 2100;
+        ui.Vm.SelectSection(DrawerSection.Skills);
+        ui.Vm.SelectSection(DrawerSection.Agents);
+        ui.Jobs();
+        Assert.Equal(1, ui.Find<NodeZoomBorder>("Zoom").ZoomX);
+        ui.Capture("agents-graph-wide-light");
+        ui.Theme(ThemeVariant.Dark);
+        ui.Capture("agents-graph-wide-dark");
+    });
+
+    [Fact]
+    public void McpList_UnitesConfiguredAndStatuses()
+    {
+        var agent = AgentStore.Templates[0] with { Tools = ["mcp:GitHub"] };
+        var editor = new AgentEditor(agent, [], ["github", "offline"],
+            [new McpServerStatus("GITHUB", "stdio", true, []), new McpServerStatus("serper", "http", true, []), new McpServerStatus("offline", "stdio", false, [])],
+            []);
+
+        Assert.Equal(["github", "offline — не подключён", "serper"], editor.McpServers.Select(s => s.Label));
+        // Регистр имени в файле не плодит вторую галочку.
+        Assert.Equal(["github"], editor.McpServers.Where(s => s.IsChecked).Select(s => s.Name));
+        Assert.Equal(["mcp:github"], editor.ToDefinition().Tools);
+        Assert.False(editor.IsDirty);
+    }
+
+    [Fact]
     public Task DragNode_ChangesCoordinatesAfterSave() => Run(Seed, ui =>
     {
         var before = ui.DiskGraph().Nodes.Single(n => n.Id == "n1");
@@ -213,9 +258,9 @@ public sealed class AgentsViewTests
     [Fact]
     public Task SelectNode_ShowsAgentCard() => Run(Seed, ui =>
     {
-        ui.Click(ui.NodeControl("n3"));
+        ui.Click(ui.NodeControl("n2"));
 
-        Assert.Equal("reviewer", ui.Vm.Agents.Editor?.Name);
+        Assert.Equal("coder", ui.Vm.Agents.Editor?.Name);
         Assert.True(ui.Find<Button>("DeleteNodeButton").IsEffectivelyVisible);
         ui.Capture("agents-node-selected-light");
         ui.Theme(ThemeVariant.Dark);
@@ -229,6 +274,7 @@ public sealed class AgentsViewTests
         var nodes = canvas.AgentNodes.ToDictionary(n => n.Id);
 
         // Тянем от правого вывода researcher к левому вводу reviewer.
+        ui.ZoomOut();
         ui.Drag(ui.Center(ui.PinControl(nodes["n1"].Output)), ui.Center(ui.PinControl(nodes["n3"].Input)));
 
         Assert.Equal(4, canvas.Links.Count());
@@ -247,6 +293,7 @@ public sealed class AgentsViewTests
         var canvas = ui.Vm.Agents.Canvas!;
         var nodes = canvas.AgentNodes.ToDictionary(n => n.Id);
 
+        ui.ZoomOut();
         ui.Drag(ui.Center(ui.PinControl(nodes["n3"].ReturnOutput)), ui.Center(ui.PinControl(nodes["n1"].ReturnInput)));
 
         var added = canvas.Links.Single(l => l.Start!.Parent == nodes["n3"] && l.End!.Parent == nodes["n1"]);
@@ -286,7 +333,7 @@ public sealed class AgentsViewTests
         Assert.Equal(3, canvas.AgentNodes.Count());
 
         // Узел, выбранный щелчком, удаляется вместе со своими связями.
-        ui.Click(ui.NodeControl("n3"));
+        ui.Click(ui.NodeControl("n2"));
         ui.Window.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, null);
         ui.Jobs();
         Assert.Equal(2, canvas.AgentNodes.Count());
@@ -553,6 +600,12 @@ public sealed class AgentsViewTests
             window.MouseMove(to, RawInputModifiers.LeftMouseButton);
             this.Jobs();
             window.MouseUp(to, MouseButton.Left);
+            this.Jobs();
+        }
+
+        public void ZoomOut()
+        {
+            this.Find<NodeZoomBorder>("Zoom").SetMatrix(Matrix.CreateScale(0.5, 0.5));
             this.Jobs();
         }
 

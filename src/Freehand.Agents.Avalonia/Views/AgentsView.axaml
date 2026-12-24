@@ -305,7 +305,7 @@
                     <ItemsControl x:Name="McpList" ItemsSource="{Binding McpServers}">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:CheckItem">
-                          <CheckBox Content="{Binding Name}" IsChecked="{Binding IsChecked}" />
+                          <CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked}" />
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
@@ -314,6 +314,7 @@
                     <RadioButton x:Name="ApprovalAuto" GroupName="Approval" Content="Выполнять сразу" IsChecked="{Binding IsAuto}" />
 
                     <TextBlock Classes="label" Text="Папки (пусто — вся рабочая папка)" TextWrapping="Wrap" />
+                    <TextBlock Classes="caption" Text="Запись в .freehand закрыта, пока папка не названа здесь явно" TextWrapping="Wrap" />
                     <ItemsControl ItemsSource="{Binding Folders}">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="x:String">
@@ -331,7 +332,7 @@
                       <Button x:Name="AddFolderButton" Grid.Column="1" Content="+" Command="{Binding AddFolderCommand}" />
                     </Grid>
 
-                    <TextBlock Classes="label" Text="Сайты (пусто — без ограничения)" TextWrapping="Wrap" />
+                    <TextBlock Classes="label" Text="Сайты для песочницы (пусто — сети нет)" TextWrapping="Wrap" />
                     <ItemsControl ItemsSource="{Binding Sites}">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="x:String">

@@ -19,7 +19,7 @@ public enum AgentApproval
 /// <param name="Tools">Выданные инструменты — значения <see cref="AgentTools"/>.</param>
 /// <param name="Approval">Способ подтверждения действий.</param>
 /// <param name="Folders">Папки, которыми ограничены файловые инструменты и песочница; пусто — вся рабочая папка.</param>
-/// <param name="Sites">Домены, которыми ограничена сеть песочницы; пусто — без ограничения.</param>
+/// <param name="Sites">Домены, доступные песочнице; пусто — сети в песочнице нет.</param>
 /// <param name="FilePath">Полный путь к <c>AGENT.md</c>, если агент прочитан с диска или сохранён.</param>
 /// <param name="IsProject">Агент лежит в рабочей папке (<c>.freehand/agents</c>), а не в домашней.</param>
 /// <param name="Error">Почему файл не разобран; такой агент показывается с ошибкой и не запускается.</param>

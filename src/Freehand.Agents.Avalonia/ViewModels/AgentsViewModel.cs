@@ -21,6 +21,8 @@ public sealed partial class DesignerListItem(string key, string name) : Observab
 public sealed partial class CheckItem(string name, bool isChecked) : ObservableObject
 {
     public string Name { get; } = name;
+    public string? Note { get; init; }
+    public string Label => this.Note is null ? this.Name : $"{this.Name} — {this.Note}";
     [ObservableProperty] public partial bool IsChecked { get; set; } = isChecked;
 }
 
@@ -29,7 +31,8 @@ public sealed partial class AgentEditor : ObservableObject
 {
     public const string ChatModel = "как в чате";
 
-    public AgentEditor(AgentDefinition agent, IEnumerable<string> skills, IEnumerable<string> mcpServers, IEnumerable<string> models)
+    public AgentEditor(AgentDefinition agent, IEnumerable<string> skills, IEnumerable<string> mcpConfigured,
+        IReadOnlyList<McpServerStatus> mcpStatuses, IEnumerable<string> models)
     {
         this.Original = agent;
         this.Name = agent.Name;
@@ -48,7 +51,14 @@ public sealed partial class AgentEditor : ObservableObject
         var granted = agent.Tools.Where(t => t.StartsWith(AgentTools.McpPrefix, StringComparison.Ordinal))
             .Select(t => t[AgentTools.McpPrefix.Length..]).ToList();
         this.Skills = [.. skills.Union(agent.Skills).Select(s => new CheckItem(s, agent.Skills.Contains(s)))];
-        this.McpServers = [.. mcpServers.Union(granted, StringComparer.Ordinal).Select(s => new CheckItem(s, granted.Contains(s)))];
+        // Настроенные и те, что известны только по статусам (встроенные провайдеры). Имена — без учёта регистра, как в настройках.
+        this.McpServers = [.. mcpConfigured.Concat(mcpStatuses.Select(s => s.Name)).Concat(granted)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .Select(name => new CheckItem(name, granted.Contains(name, StringComparer.OrdinalIgnoreCase))
+            {
+                Note = mcpStatuses.Any(s => s.Connected && s.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ? null : "не подключён",
+            })];
         this.Models = [.. new[] { ChatModel }.Concat(models).Append(this.Model).Distinct()];
         this.Folders = [.. agent.Folders];
         this.Sites = [.. agent.Sites];
@@ -732,6 +742,7 @@ public sealed partial class AgentsViewModel : ObservableObject
                 agent,
                 this.runtime.Skills.Skills.Select(s => s.Name),
                 this.runtime.ListConfiguredMcpServers().Select(s => s.Name),
+                this.runtime.Mcp.Statuses,
                 this.runtime.Settings.ListAvailableModels().Select(m => $"{m.ProviderName}/{m.ModelId}"));
             this.drafts[name] = editor;
         }

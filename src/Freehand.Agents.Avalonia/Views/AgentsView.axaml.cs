@@ -11,9 +11,14 @@ namespace Freehand.Agents.Avalonia.Views;
 /// <summary>Представление раздела «Агенты»: холст графа и жесты мыши и клавиатуры.</summary>
 public partial class AgentsView : UserControl
 {
+    /// <summary>Мельче этого подписи карточки (12 px) читаются плохо.</summary>
+    private const double MinReadableScale = 0.85;
+    private const double Gap = 24;
+
     private DesignerListItem? dragged;
     private Point pressedAt;
     private AgentsViewModel? watched;
+    private AgentGraph? placed;
 
     /// <summary>Создаёт представление дизайнера агентов.</summary>
     public AgentsView()
@@ -88,7 +93,7 @@ public partial class AgentsView : UserControl
         if (this.watched is not null)
         {
             this.watched.PropertyChanged += this.OnViewModelChanged;
-            Dispatcher.UIThread.Post(this.Fit, DispatcherPriority.Background);
+            Dispatcher.UIThread.Post(this.Place, DispatcherPriority.Background);
         }
     }
 
@@ -96,7 +101,7 @@ public partial class AgentsView : UserControl
     {
         if (e.PropertyName == nameof(AgentsViewModel.Canvas))
         {
-            Dispatcher.UIThread.Post(this.Fit, DispatcherPriority.Background);
+            Dispatcher.UIThread.Post(this.Place, DispatcherPriority.Background);
         }
 
         // Подтверждение и ошибка стоят внизу карточки: докручиваем до них.
@@ -112,20 +117,31 @@ public partial class AgentsView : UserControl
         }
     }
 
-    /// <summary>Открытый граф помещается в видимую часть холста: не увеличивая и не мельче читаемого — дальше панорама.</summary>
-    private void Fit()
+    /// <summary>
+    /// Ставит открытый граф в видимую часть холста: в натуральную величину, по центру, а не помещающийся — от левого
+    /// верхнего края. Уменьшает лишь тогда, когда граф целиком встанет не мельче <see cref="MinReadableScale"/>:
+    /// иначе текст карточек не читается, и лучше панорама. Только при смене графа — сдвиг пользователя сохраняется.
+    /// </summary>
+    private void Place()
     {
-        var nodes = this.watched?.Canvas?.AgentNodes.ToList();
+        var canvas = this.watched?.Canvas;
         var size = this.Zoom.Bounds.Size;
-        if (nodes is not { Count: > 0 } || size.Width <= 0)
+        if (canvas is null || canvas == this.placed || size.Width <= 0 || !canvas.AgentNodes.Any())
         {
             return;
         }
 
-        var width = nodes.Max(n => n.X) + AgentNode.CardWidth + 40;
-        var height = nodes.Max(n => n.Y) + AgentNode.CardHeight + 140;
-        var scale = Math.Clamp(Math.Min(size.Width / width, size.Height / height), 0.55, 1);
-        this.Zoom.SetMatrix(Matrix.CreateScale(scale, scale));
+        this.placed = canvas;
+        var nodes = canvas.AgentNodes.ToList();
+        var (left, top) = (nodes.Min(n => n.X), nodes.Min(n => n.Y));
+        var width = nodes.Max(n => n.X) + AgentNode.CardWidth - left;
+        // Под нижним рядом идёт дуга возврата с подписью.
+        var height = nodes.Max(n => n.Y) + AgentNode.CardHeight - top + (canvas.Links.Any(l => l.MaxRepeats is not null) ? 100 : 0);
+        var fit = Math.Min((size.Width - (2 * Gap)) / width, (size.Height - (2 * Gap)) / height);
+        var scale = fit is < 1 and >= MinReadableScale ? fit : 1;
+        var x = Math.Max(Gap, (size.Width - (width * scale)) / 2) - (left * scale);
+        var y = Math.Max(Gap, (size.Height - (height * scale)) / 2) - (top * scale);
+        this.Zoom.SetMatrix(new Matrix(scale, 0, 0, scale, x, y));
     }
 
     /// <summary>Кисти выделения и отказа связи библиотека берёт по своим ключам: подставляем кисти темы.</summary>
