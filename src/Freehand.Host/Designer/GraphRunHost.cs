@@ -167,7 +167,9 @@ public sealed class GraphRunHost(
                 return new RunFinished(GraphRunStatus.NodeFailed, "Граф не запущен: " + string.Join("; ", issues), []);
             }
 
-            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(workingDirectory)) + Path.DirectorySeparatorChar;
+            // У корня диска разделитель уже есть; второй не совпал бы ни с одним путём.
+            var root = Path.GetFullPath(workingDirectory);
+            root = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
 
             // Скилл ищем тем же TryGet, что и запуск узла: иначе имя с пробелом нашлось бы там, а в вопрос не попало.
             var projectSkills = nodes.SelectMany(n => n.Agent.Skills)

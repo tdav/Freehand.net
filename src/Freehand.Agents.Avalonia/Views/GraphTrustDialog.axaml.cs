@@ -58,7 +58,7 @@ public partial class GraphTrustDialog : Window
 
             if (agent.Skills.Count > 0)
             {
-                lines.Add(new("Скиллы", string.Join(", ", agent.Skills.Select(s => projectSkills.Contains(s) ? s + " (из проекта)" : s))));
+                lines.Add(new("Скиллы", string.Join(", ", agent.Skills.Select(s => projectSkills.Contains(s.Trim()) ? s + " (из проекта)" : s))));
             }
 
             if (agent.FilePath is { } file)

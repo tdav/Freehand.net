@@ -72,9 +72,9 @@ public sealed class GraphRunHostTests : IDisposable
         return file;
     }
 
-    private async Task<List<GraphRunEvent>> RunAsync(WorkflowGraph graph, IReadOnlyList<AgentDefinition> agents, FreehandSettings? settings = null, int seconds = 10)
+    private async Task<List<GraphRunEvent>> RunAsync(WorkflowGraph graph, IReadOnlyList<AgentDefinition> agents, FreehandSettings? settings = null, int seconds = 10, string? workingDirectory = null)
     {
-        var host = new GraphRunHost(settings ?? new FreehandSettings(), this.work, this.home, this.Skills(), this.statuses, this.tools,
+        var host = new GraphRunHost(settings ?? new FreehandSettings(), workingDirectory ?? this.work, this.home, this.Skills(), this.statuses, this.tools,
             name => name == "нет/такой"
                 ? throw new ArgumentException("нет подключения «нет»")
                 : new ModelSelection("test", new OpenAIChatClientProvider(), new ChatProviderSettings("test", name ?? "chat-model"), 64_000, 4_000, true),
@@ -372,6 +372,10 @@ public sealed class GraphRunHostTests : IDisposable
 
         Assert.Equal(GraphRunStatus.Cancelled, End(events).Status);
         Assert.Equal(["audit"], Assert.Single(this.trustAsked).ProjectSkills.Select(s => s.Name));
+
+        // Рабочая папка — корень диска: путь к нему уже кончается разделителем.
+        await this.RunAsync(Chain("a"), [Agent("a", skills: ["audit"])], workingDirectory: Path.GetPathRoot(this.work));
+        Assert.Equal(2, this.trustAsked.Count);
         Assert.Empty(this.model.Requests);
     }
 

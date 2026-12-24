@@ -90,7 +90,9 @@ public static class GraphTrust
                 (ref FileSystemEntry e) => e.ToFileSystemInfo(),
                 new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.None, IgnoreInaccessible = false })
             {
-                ShouldRecursePredicate = (ref FileSystemEntry e) => !e.Attributes.HasFlag(FileAttributes.ReparsePoint),
+                // Не всякая точка повторной обработки — ссылка (файлы в облаке): обходим всё, кроме ссылок, а они ниже — отказ.
+                ShouldRecursePredicate = (ref FileSystemEntry e) =>
+                    !e.Attributes.HasFlag(FileAttributes.ReparsePoint) || e.ToFileSystemInfo().LinkTarget is null,
             };
             foreach (var entry in entries.OrderBy(e => e.FullName, StringComparer.Ordinal))
             {
