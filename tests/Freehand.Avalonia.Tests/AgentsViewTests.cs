@@ -254,13 +254,6 @@ public sealed class AgentsViewTests
 
         ui.AssertButtonsInside();
         ui.Capture($"agents-width-{width}");
-        ui.Press(ui.Find<Button>("RunButton"));
-        ui.Find<TextBox>("TaskBox").Text = "Задача";
-        ui.Jobs();
-        ui.AssertButtonsInside();
-        ui.Capture($"agents-width-{width}-task");
-        ui.Press(ui.Find<Button>("StartRunButton"));
-        Assert.Equal("dev-loop", request?.Graph.Name);
 
         // Кнопки карточки агента и подтверждения удаления — тоже целиком.
         ui.SelectAgent("coder");
@@ -272,12 +265,25 @@ public sealed class AgentsViewTests
         ui.Vm.Agents.CancelDeleteCommand.Execute(null);
 
         // Схема с ошибкой: счётчик рядом с кнопками.
-        ui.Vm.Agents.Canvas!.Links.Single(l => l.MaxRepeats is not null).MaxRepeats = null;
+        var back = ui.Vm.Agents.Canvas!.Links.Single(l => l.MaxRepeats is not null);
+        back.MaxRepeats = null;
         ui.Jobs();
         Assert.True(ui.Find<TextBlock>("IssueCount").IsEffectivelyVisible);
         ui.AssertInside(ui.Find<TextBlock>("IssueCount"), ui.Find<Border>("CanvasPane"));
         ui.AssertButtonsInside();
         ui.Capture($"agents-width-{width}-invalid");
+
+        // Запуск — последним: приложение уходит из раздела в чат.
+        back.MaxRepeats = 3;
+        ui.Jobs();
+        ui.Press(ui.Find<Button>("RunButton"));
+        ui.Find<TextBox>("TaskBox").Text = "Задача";
+        ui.Jobs();
+        ui.AssertButtonsInside();
+        ui.Capture($"agents-width-{width}-task");
+        ui.Press(ui.Find<Button>("StartRunButton"));
+        Assert.Equal("dev-loop", request?.Graph.Name);
+        ui.AssertRunDeclined();
     });
 
     [Fact]
@@ -494,6 +500,7 @@ public sealed class AgentsViewTests
         Assert.Equal("dev-loop", request.Value.Graph.Name);
         Assert.Equal("Почини сборку", request.Value.Task);
         Assert.Equal(4, request.Value.Agents.Count);
+        ui.AssertRunDeclined();
     });
 
     [Fact]
@@ -571,10 +578,11 @@ public sealed class AgentsViewTests
         {
             using var ws = new TestWorkspace();
             arrange(ws);
+            var model = new ScriptedChatClient();
             await using var vm = new MainWindowViewModel(
                 new FreehandStartupOptions { WorkingDirectory = ws.Workdir, NoMcp = true, NoHooks = true },
                 ws.ConfigDir,
-                chatClientFactory: _ => new ScriptedChatClient(),
+                chatClientFactory: _ => model,
                 enableVoice: false);
             await vm.InitializeAsync();
             Assert.False(vm.HasInitializationError);
@@ -586,7 +594,15 @@ public sealed class AgentsViewTests
             window.Show();
             try
             {
-                var ui = new Ui(window, vm, ws.Workdir, ws.Home);
+                var ui = new Ui(window, vm, model, ws.Workdir, ws.Home);
+
+                // Сам запуск проверяет GraphRunTests. Здесь граф проекта не получает доверия: запуск кончается до первого
+                // узла, без диалога, который некому закрыть, и без обращений к модели.
+                vm.Chat.AskGraphTrustHandler = _ =>
+                {
+                    ui.TrustQuestions++;
+                    return Task.FromResult(false);
+                };
                 ui.Jobs();
                 act(ui);
             }
@@ -600,8 +616,9 @@ public sealed class AgentsViewTests
         },
         TestContext.Current.CancellationToken);
 
-    private sealed class Ui(MainWindow window, MainWindowViewModel vm, string workdir, string home)
+    private sealed class Ui(MainWindow window, MainWindowViewModel vm, ScriptedChatClient model, string workdir, string home)
     {
+        public int TrustQuestions { get; set; }
         public MainWindow Window => window;
         public MainWindowViewModel Vm => vm;
         public string Workdir => workdir;
@@ -629,6 +646,21 @@ public sealed class AgentsViewTests
             window.MouseDown(at, MouseButton.Left);
             window.MouseUp(at, MouseButton.Left);
             this.Jobs();
+        }
+
+        /// <summary>Приложение приняло запрос запуска (спросило о доверии), после отказа запуск кончился, модель не вызывалась.</summary>
+        public void AssertRunDeclined()
+        {
+            for (var end = DateTime.UtcNow.AddSeconds(10); this.TrustQuestions == 0 || vm.Chat.IsBusy;)
+            {
+                Assert.True(DateTime.UtcNow < end, $"Запуск не кончился: вопросов о доверии {this.TrustQuestions}");
+                Thread.Sleep(15);
+                this.Jobs();
+            }
+
+            Assert.Equal(1, this.TrustQuestions);
+            Assert.False(vm.Runtime!.IsRunning);
+            Assert.Empty(model.Requests);
         }
 
         /// <summary>Нажатие в середину кнопки без прокрутки к ней: ровно то, что сделал бы пользователь.</summary>
