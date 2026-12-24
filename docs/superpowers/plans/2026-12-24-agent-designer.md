@@ -13,6 +13,20 @@
 
 **Журнал:** `docs/superpowers/plans/2026-12-24-agent-designer-ledger.md` — каждая сессия дописывает в свой раздел выводы, меняющие чужие задачи (уточнённые сигнатуры, найденные ограничения). Читать журнал перед началом обязательно.
 
+## Поправки после волн 0 и 1 (читать до своего раздела; при расхождении с текстом ниже правы поправки и журнал)
+
+Волна 1 слита в master. Её контракт — в коде `src/Freehand.Core/Designer/` и в журнале, раздел «Волна 1»; факты движка и песочницы — в журнале, раздел «Волна 0». Оба раздела обязательны к прочтению.
+
+1. **`Save` в обоих хранилищах** — `Save(x, string workingDirectory, string freehandHome)`, корень выбирает `IsProject`; возвращает запись, перечитанную с диска. Переименование — `Save` нового + `Delete` старого + правка узлов графов (делает интерфейс).
+2. **Файл с ошибкой прав не даёт** и не перезаписывается; его содержимое интерфейс показывает чтением файла. Имя в файле обязано совпадать с именем папки/файла. Код `graph-file-error` добавлен; `unreachable` всегда приходит вместе с `cycle-without-limit`.
+3. **Движок графа (волна 2а)** — по журналу, раздел «Волна 0»: запуск `InProcessExecution.OffThread.RunStreamingAsync` + `run.WatchStreamAsync(ct)` (токен обязательно во `WatchStreamAsync`, токен в `RunStreamingAsync` исполнителей не отменяет); адресная отправка требует ребра `AddEdge`, неизвестный `targetId` и `YieldOutputAsync` без `WithOutputFrom` — молчаливая потеря; у останова нет события — свой флаг; ошибку узла ловить внутри узла (из `OnMessageDeliveryFinishedAsync` она приходит без id узла); встроенного предела шагов нет; перед `RunFinished` дождаться `DisposeAsync`. Порядок определения статуса — как в рекомендации журнала. Общее состояние запуска защищать `lock`: получатели одного шага идут одновременно. Обязательные тесты сверх списка 2а: `AllTargetsHaveEdges_AllNodesInOutput` ⚑ (для графа из спецификации у каждой связи есть ребро и каждый узел объявлен источником итога) и `Cancel_WhileNodeIgnoresToken_FinishesCancelledAfterNodeEnds`.
+4. **Песочница (волна 2б)**: гостю виден только один каталог `HostInputDirectory` → `/input`, всегда только для чтения; `FileMounts` не работают; записи из песочницы на диск хоста нет. Поэтому: `sandbox` получает `HostInputDirectory` = единственная папка из `agent.Folders` либо рабочая папка; новое правило схемы `sandbox-one-folder` — «Код в песочнице» и больше одной папки (волна 2б добавляет его в `GraphValidator.cs` и `GraphValidatorTests.cs` — единственная разрешённая ей правка файлов волны 1); `SandboxNeedsFileWrite` всегда `false`. Python-гость в проекте несовместим (`Guest.Python 0.8.0` против `Api 0.10.0`): волна 2б поднимает версию гостя до `0.10.0` в `Directory.Packages.props` (одна строка) и добавляет тест, который реально исполняет код в песочнице. `AllowedDomains` запуском не проверялись — проверить в 2б.4 или прямо написать «не проверено».
+5. **Файлы (волна 2б)**: `FileSystemAgentFileStore` запечатан — обёртка композицией над `AgentFileStore`; корневые `ls`/`grep` приходят с путём `''` — пропускать и фильтровать результат до разрешённых папок и их предков; текст отказа модели даёт промежуточный слой вызова функций (образец в журнале).
+6. **Одобрение (волны 2б, 3)**: `ToolApprovalRequestContent` приходит в стриме, поток кончается, ответ `CreateResponse(...)` отправляется следующим запуском того же агента с той же сессией (цикл-образец в журнале). Проверить на `FreehandHarnessAgent` с хуками — на нём не проверялось.
+7. **Доверие (волна 3)**: спрашивать при `graph.IsProject` **или** если хотя бы в одном узле стоит проектный агент. В отпечаток добавить содержимое проектных скиллов, названных в `skills` агентов графа: новая перегрузка `GraphTrust.Fingerprint(graph, agents, IReadOnlyList<SkillDefinition> skills)` в `GraphTrust.cs` + тест `Fingerprint_ChangesWhenProjectSkillChanges` ⚑ (волне 3 разрешена эта правка файла волны 1).
+8. **`Directory.Packages.props`** правят две сессии: 2б — одну строку версии `Guest.Python`, 2в — добавляет строки `NodeEditorAvalonia*`. Других строк не трогать.
+9. **Модель сессий**: волны 2а, 2б, 3 — Opus (`claude-opus-5-6`), 2в — Sonnet.
+
 ## Общие ограничения
 
 - Правила проекта — `CLAUDE.md` (разделы «Правила кода» и «Дочерняя сессия»): предупреждения — ошибки; комментарии и коммиты на русском; приватные поля без `_`, через `this.`; без лишних private-помощников, интерфейсов с одной реализацией и фабрик одного продукта.
@@ -94,7 +108,7 @@ public static class AgentStore
     public static IReadOnlyList<AgentDefinition> Discover(string workingDirectory, string freehandHome);
     public static AgentDefinition Parse(string text, string? filePath = null, bool isProject = false);
     public static string Format(AgentDefinition agent);
-    public static AgentDefinition Save(AgentDefinition agent, string root);
+    public static AgentDefinition Save(AgentDefinition agent, string workingDirectory, string freehandHome); // корень по IsProject
     public static void Delete(AgentDefinition agent, string workingDirectory, string freehandHome);
     public static string NormalizeName(string raw);              // как SkillRegistry: [a-z0-9-]
     public static IReadOnlyList<AgentDefinition> Templates { get; }
@@ -114,7 +128,7 @@ public static class WorkflowGraphStore
     public static IReadOnlyList<WorkflowGraph> Discover(string workingDirectory, string freehandHome);
     public static WorkflowGraph Parse(string json, string? filePath = null, bool isProject = false);
     public static string Format(WorkflowGraph graph);
-    public static WorkflowGraph Save(WorkflowGraph graph, string root);
+    public static WorkflowGraph Save(WorkflowGraph graph, string workingDirectory, string freehandHome); // корень по IsProject
     public static void Delete(WorkflowGraph graph, string workingDirectory, string freehandHome);
 }
 

@@ -5,7 +5,158 @@
 
 ## Волна 0 — пробы фактов
 
-(пусто)
+Ветка пробы `x-/designer-w0-facts-407362` (не сливать), код — `scratch/DesignerFacts/`.
+Запуск: `dotnet run --project scratch/DesignerFacts -- graph|graph2|graph3|files|approval|hyperlight [js]|mounts`.
+Всё ниже запускалось (net11.0, Workflows 1.29.0, Harness 1.29.0, Hyperlight 1.29.0-preview.261207.1), если не помечено «не проверено».
+
+### 0.1 Одновременность получателей одного шага
+**Да, но кооперативно (async), а не потоками.** `Default`, `OffThread`, `Lockstep`: два обработчика с `await Task.Delay(300)` начинаются оба в 0 мс и кончаются в ~309 мс.
+С `Thread.Sleep(300)` (синхронный код) — по очереди, ~610 мс. Включать ничего не нужно.
+`InProcessExecution.Concurrent` — это про параллельные *запуски* одного графа; с обычными экземплярами исполнителей падает:
+`InvalidOperationException: Workflow must only consist of cross-run share-capable or factory-created executors`.
+После `await` продолжения идут на пуле потоков — общее состояние запуска защищать `lock`.
+Два узла, делающие работу в `OnMessageDeliveryFinishedAsync`, тоже идут одновременно (оба 0→309 мс).
+
+```csharp
+var a = new Node("a", async (m, c, ct) => await c.SendMessageAsync(new Msg("a", 1), ct));
+var b = new Node("b", work); var d = new Node("c", work);   // work: await Task.Delay(300, ct)
+var wf = new WorkflowBuilder(a).AddEdge(a, b).AddEdge(a, d).Build();
+await using var run = await InProcessExecution.OffThread.RunStreamingAsync(wf, new Msg("start", 0));
+await foreach (var e in run.WatchStreamAsync()) { }
+```
+
+### 0.2 Адресная отправка, итог, останов
+Сигнатуры:
+- `ValueTask IWorkflowContext.SendMessageAsync(object message, string? targetId, CancellationToken)`
+- `ValueTask YieldOutputAsync(object, CancellationToken)`; `ValueTask RequestHaltAsync()`; `ValueTask AddEventAsync(WorkflowEvent, CancellationToken)`
+- `Executor<TInput>(string id, …)`; переопределять `ValueTask HandleAsync(TInput, IWorkflowContext, CancellationToken)`,
+  `ValueTask OnMessageDeliveryFinishedAsync(IWorkflowContext, CancellationToken)` (protected),
+  `ProtocolBuilder ConfigureProtocol(ProtocolBuilder)` → `base.ConfigureProtocol(b).SendsMessage<Msg>().YieldsOutput<string>()`.
+
+Ответы:
+- **Ребро нужно.** `targetId` только выбирает среди получателей по рёбрам. Без ребра a→c (есть a→b→c) сообщение для c пропадает молча.
+- **Неизвестный `targetId` — тишина**: ни исключения, ни события, статус `Idle`.
+- **`YieldOutputAsync` без `WithOutputFrom(узел)` — тоже тишина**: `WorkflowOutputEvent` не приходит. В `WithOutputFrom` перечислить все узлы.
+- `OnMessageDeliveryFinishedAsync` — **один раз на шаг на исполнителя** после всех доставок (b и c → d в одном шаге: два `HandleAsync`, один вызов; f → d шагом позже: ещё один вызов). Из него можно слать сообщения, отдавать итог, добавлять события.
+- События из `AddEventAsync` приходят в поток сразу, пока исполнитель ещё работает (NodeStarted на 1 мс, NodeCompleted на 701 мс) — годятся для прогресса. `ExecutorInvokedEvent`/`Completed` относятся к `HandleAsync`, а не к работе в `Finished`.
+- **`RequestHaltAsync`**: поток просто заканчивается, **отдельного события halt в нём нет**; статус `Idle` (параллелей нет) или `Running` (параллельный узел ещё работал). Параллельным узлам отменяется `ct`. Код после вызова в том же исполнителе продолжает выполняться.
+
+```csharp
+var b = new Node("b", async (m, c, ct) => {
+    await c.AddEventAsync(new WorkflowEvent("RepeatLimit"), ct);  // причину сообщить самим
+    await c.RequestHaltAsync();
+});
+var wf = new WorkflowBuilder(a).AddEdge(a, b).AddEdge(a, slow).WithOutputFrom(slow).Build();
+// поток: ... WorkflowEvent → конец; status=Running; slow: ОТМЕНЁН
+```
+
+### 0.3 Цикл
+**Да, без настроек; встроенного предела шагов нет**: 2000 передач a↔b за 47 мс, 2001 `SuperStepStartedEvent`, статус `Idle`. Предел повторов — только свой.
+
+### 0.4 Отмена
+- **Токен в `RunStreamingAsync` работу исполнителей НЕ отменяет**: `ct` остаётся неотменённым, запуск кончается нормально (`Idle`, есть итог). Это и есть «отмена = успех».
+- **Токен в `WatchStreamAsync(token)` или `run.CancelRunAsync()`**: поток кончается **без исключения и без события**, статус `Running`; `ct` исполнителя отменяется (OCE он получает уже после конца потока).
+- Исполнитель, не слушающий `ct`, доработает сам; `DisposeAsync` его ждёт (поток кончился на 201 мс, Dispose вернулся на 1501 мс).
+
+```csharp
+using var cts = new CancellationTokenSource(500);
+await using var run = await InProcessExecution.OffThread.RunStreamingAsync(wf, msg);
+await foreach (var e in run.WatchStreamAsync(cts.Token)) { }
+// исключения нет; status == RunStatus.Running; отмену видно только по cts.IsCancellationRequested
+```
+
+Ошибка исполнителя (в т. ч. в `OnMessageDeliveryFinishedAsync`): исключения наружу нет.
+Из `HandleAsync` — `ExecutorFailedEvent(ExecutorId, Data: Exception)` + `WorkflowErrorEvent(Exception = TargetInvocationException)`.
+Из `OnMessageDeliveryFinishedAsync` — **только `WorkflowErrorEvent`, без `ExecutorFailedEvent`**: id узла взять неоткуда, ловить исключение внутри узла самим.
+Параллельные соседи по шагу дорабатывают, следующий шаг не запускается, статус `Ended`.
+`OperationCanceledException`, брошенный исполнителем самим, выглядит как обычная ошибка.
+
+### 0.5 Hyperlight
+**Запускается. Но Python-бэкенд в проекте сейчас сломан**: `Guest.Python 0.8.0` против транзитивных `Api/PInvoke 0.10.0` →
+`SandboxException: failed to load Wasm module: … Module was compiled with incompatible Wasmtime version '36.0.14'` на каждом `execute_code`.
+С `Hyperlight.HyperlightSandbox.Guest.Python 0.10.0` (проверено через `VersionOverride` в пробе) Python работает.
+`Python` — значение по умолчанию `FreehandHyperlightOptions.Backend`; существующие тесты код не исполняют. JavaScript работает и так.
+
+- `HostInputDirectory` → `/input`, **только чтение** (перезапись и создание отклоняются в обоих бэкендах; файл на хосте не изменён). Режима записи на хост нет. Изменения на хосте видны сразу.
+- `/output` — запись есть, но это временная область песочницы (свойства для папки хоста у `HyperlightCodeActProviderOptions` нет).
+- **`FileMounts` гостю не виден** ни в одном из проверенных путей (`/extra`, `extra`, `/input/extra`, `/output/extra`, без `HostInputDirectory`), хотя описание инструмента его перечисляет. `FileMount(hostPath, mountPath)`.
+- Кроме монтирований гость не видит: абсолютные пути хоста, `C:/Windows/win.ini`, `/input/../secret.txt`, junction внутри `/input` — всё отказ.
+- JS: вложенные папки `/input` читаются (`read_file(path)`, `write_file`; байты, кириллицу декодировать самим). **Python: читаются только файлы в корне `/input`**; `/input/sub/in.txt` → `OSError [Errno 28]`, `os.listdir('/input')` — тоже.
+- **Две песочницы (два провайдера) работают одновременно**: одна 2,0 с занятого цикла, две — 2,0 с (JS и Python 0.10.0).
+
+```csharp
+var o = HyperlightCodeActProviderOptions.CreateForJavaScript();
+o.HostInputDirectory = folder;                       // единственный рабочий способ дать файлы
+using var p = new HyperlightCodeActProvider(o);
+var ctx = await p.InvokingAsync(new AIContextProvider.InvokingContext(agent, session, new AIContext()));
+var exec = ctx.Tools!.OfType<AIFunction>().Single(t => t.Name == "execute_code");
+var r = await exec.InvokeAsync(new AIFunctionArguments { ["code"] = "write_file('/input/a.txt','x')" });
+// Error: path must be rooted at /output: /input/a.txt
+```
+
+Следствия для плана: «только чтение» обеспечено само собой (сочетание «песочница без записи» допустимо; записи из песочницы на диск нет вовсе);
+`agent.Folders` из двух и более папок песочнице отдать нельзя — нужна ошибка схемы («песочница: одна папка») или иное решение; 2б.4 «монтирование только agent.Folders» — через `HostInputDirectory`.
+
+### 0.6 Harness: файлы и одобрения
+- `FileAccessProviderOptions { bool DisableWriteTools; bool DisableReadOnlyToolApproval; bool DisableWriteToolApproval; string Instructions }`, `HarnessAgentOptions.FileAccessStore` / `.FileAccessProviderOptions`.
+- `DisableWriteTools=true` → только `file_access_read, _read_lines, _ls, _grep`; вызов write: `Error: Requested function "file_access_write" not found.`
+- `abstract class AgentFileStore` (abstract: `WriteAsync`, `ReadAsync`, `DeleteAsync`, `ListChildrenAsync`, `FileExistsAsync`, `CreateDirectoryAsync`; virtual: `SearchAsync`, `FindMatchingFilesAsync`). **`FileSystemAgentFileStore` — sealed**: обёртка композицией.
+- Пути приходят относительные; корень — `''`. `..` и абсолютные пути отклоняются ещё до вызова хранилища; junction отклоняет внутренний `FileSystemAgentFileStore`.
+- **Корневые `ls` и `grep` приходят с `''`** — простая проверка префикса их запрещает. Обёртке надо пропускать корень и фильтровать результат (и предков разрешённых папок).
+- Исключение из хранилища модель видит как `Error: Function failed.` без причины. Текст отказа даёт промежуточный слой:
+
+```csharp
+public sealed class LimitedStore(string root, string[] folders) : AgentFileStore
+{   // Check: full = Path.GetFullPath(path, root); вне folders → throw UnauthorizedAccessException
+    public override Task<string?> ReadAsync(string p, CancellationToken ct = default) => this.inner.ReadAsync(this.Check(p), ct);
+}
+var limited = agent.AsBuilder().Use(async (a, context, next, ct) =>
+{
+    try { return await next(context, ct); }
+    catch (UnauthorizedAccessException ex) { return "Отказ: " + ex.Message; }
+}).Build();   // middleware -> Отказ: Путь 'other/s.txt' вне разрешённых папок: src
+```
+
+**Одобрение второго агента — тем же способом, что у основного.** `ToolApprovalRequestContent : InputRequestContent` (`string RequestId`, `ToolCallContent ToolCall` → `FunctionCallContent.Name/.Arguments`) приходит в `update.Contents`; поток заканчивается; ответ `request.CreateResponse(bool approved, string? reason)` отправляется следующим запуском того же агента с той же `AgentSession`.
+Два агента с висящими одновременно запросами друг другу не мешают. Отказ: инструмент не выполнен, модель получает `Tool call invocation rejected. <reason>`, агент продолжает.
+
+```csharp
+List<ChatMessage> next = [new(ChatRole.User, "пиши")];
+while (next.Count > 0) {
+    var requests = new List<ToolApprovalRequestContent>();
+    await foreach (var u in agent.RunStreamingAsync(next, session, cancellationToken: ct))
+        requests.AddRange(u.Contents.OfType<ToolApprovalRequestContent>());
+    var responses = new List<AIContent>();
+    foreach (var r in requests) responses.Add(r.CreateResponse(await handler(r), reason));
+    next = responses.Count == 0 ? [] : [new ChatMessage(ChatRole.User, responses)];
+}
+```
+
+### Отдельные ответы
+- (а) Получатели одного шага — одновременно, если работа асинхронная.
+- (б) Ребро нужно; неизвестный `targetId` — молчаливая потеря.
+- (в) По статусу и событиям одним отличить нельзя. Ошибка: есть `WorkflowErrorEvent`. Отмена: `token.IsCancellationRequested` после цикла. Останов: свой флаг/событие перед `RequestHaltAsync`. Иначе — нормальный итог.
+- (г) Только чтение — `HostInputDirectory` всегда только чтение, записи на хост нет; `FileMounts` не работают; две песочницы сразу работают; Python требует гостя 0.10.0.
+- (д) Обёртка `AgentFileStore` + `DisableWriteTools`.
+- (е) `ToolApprovalRequestContent` в стриме → `CreateResponse` → повторный запуск с той же сессией.
+
+### Рекомендация для сессии исполнения графа
+`InProcessExecution.OffThread.RunStreamingAsync<TInput>(workflow, input, sessionId: null, cancellationToken: ct)` + `run.WatchStreamAsync(ct)` — **токен обязательно в `WatchStreamAsync`**; `await using` на `StreamingRun`. `Concurrent` не использовать.
+(`Default` вёл себя так же; `OffThread` выбран явно. `RunAsync` не годится: нет прогресса.)
+
+Порядок разбора после цикла: 1) `ct.IsCancellationRequested` → Cancelled; 2) поймана ошибка узла (своя, внутри узла, плюс `WorkflowErrorEvent` как страховка) → NodeFailed; 3) свой флаг предела → RepeatLimit; 4) у узлов есть неполные входы → Starved; 5) Completed.
+
+- Всю работу агента в узле обернуть в `try/catch`: запомнить узел и ошибку в состоянии запуска.
+- Все узлы — в `WithOutputFrom`; все цели `targetId` — с ребром `AddEdge`; проверить это тестом (отказы молчаливые).
+- События прогресса — `AddEventAsync` со своим наследником `WorkflowEvent`.
+- Перед `yield RunFinished` дождаться `run.DisposeAsync()`: после отмены узлы ещё дорабатывают.
+
+### Не проверено
+- `WatchStreamAsync`/отмена во время ожидания одобрения *внутри* исполнителя графа (по отдельности проверено и то и другое).
+- Ссылки-симлинки на файлы (проверен только junction папки); UNC-пути; `replace`/`delete` через обёртку (те же методы хранилища, не запускались).
+- `AllowedDomains` — в пробе не запускались.
+- Python: почему не читаются вложенные папки (ограничение гостя или бэкенда) — не выяснялось; Linux/KVM не проверялся.
+- Одобрение проверено на `AsHarnessAgent`, не на `FreehandHarnessAgent` с хуками.
 
 ## Волна 1 — модель и проверка схемы
 
