@@ -10,7 +10,6 @@ using Freehand.Agents;
 using Freehand.Agents.Avalonia.Models;
 using Freehand.Agents.Avalonia.Services;
 using Freehand.Agents.Host;
-using Freehand.Core.Designer;
 using Freehand.Tts.Audio;
 using Freehand.Voice.Models;
 using Microsoft.Extensions.AI;
@@ -988,17 +987,8 @@ public sealed partial class ChatViewModel : ObservableObject
                     return true;
                 }
 
-                // Графы читаются с диска в момент команды; доверие и схему проверяет сам запуск — тот же, что у кнопки «Запустить».
-                if (WorkflowGraphStore.Discover(this.runtime.WorkingDirectory, this.runtime.HomeDirectory)
-                    .FirstOrDefault(g => g.Name.Equals(candidate, StringComparison.OrdinalIgnoreCase)) is { } graph)
+                if (await this.TryRunGraphCommandAsync(this.runtime, input))
                 {
-                    if (arg.Length == 0)
-                    {
-                        this.AddMessage(new ChatMessageItem(ChatMessageKind.System, $"Граф {graph.Name}", $"Укажите задачу: /{graph.Name} <задача>"));
-                        return true;
-                    }
-
-                    await this.RunGraphAsync(graph, AgentStore.Discover(this.runtime.WorkingDirectory, this.runtime.HomeDirectory), arg);
                     return true;
                 }
 

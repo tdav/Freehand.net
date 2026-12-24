@@ -232,6 +232,26 @@ public sealed partial class AgentsViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// То же для запуска по имени из чата, где открыт может быть и другой граф: что сохранить до запуска; пусто — мешать нечему.
+    /// </summary>
+    /// <param name="name">Имя графа из команды.</param>
+    /// <param name="onDisk">Граф с этим именем на диске; <see langword="null"/> — его там нет.</param>
+    public string UnsavedBeforeRun(string name, WorkflowGraph? onDisk)
+    {
+        // Графа на диске нет — возможно, это новый или переименованный рисунок, который ещё не сохранён.
+        if (this.opened.Any(o => o.Directory == this.runtime?.WorkingDirectory && o.IsDirty && (onDisk is null
+            ? AgentStore.NormalizeName(o.Drawing.Name ?? string.Empty) == name
+            : o.Saved?.FilePath == onDisk.FilePath)))
+        {
+            return $"Сохраните граф {name}";
+        }
+
+        var names = onDisk?.Nodes.Select(n => n.Agent).Distinct().Where(this.IsUnsaved).ToList();
+        return names is not { Count: > 0 } ? string.Empty
+            : names.Count == 1 ? $"Сохраните агента {names[0]}" : $"Сохраните агентов: {string.Join(", ", names)}";
+    }
+
     public bool CanRun => this.current is { IsDirty: false } && this.Issues.Count == 0 && this.UnsavedText.Length == 0;
     public bool ShowEdge => this.SelectedEdge is not null;
     public bool ShowAgent => this.Editor is not null && !this.ShowEdge && this.Broken is null;

@@ -227,6 +227,7 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
             _ = this.Chat.RunSkillAsync(name, task);
         };
         this.Skills.SkillsChanged += this.RefreshAllViews;
+        this.Chat.UnsavedDesignHandler = this.Agents.UnsavedBeforeRun;
         this.Agents.GraphRunRequested += (graph, agents, task) =>
         {
             this.SelectSection(DrawerSection.Chat);

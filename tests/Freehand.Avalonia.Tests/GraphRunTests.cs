@@ -228,6 +228,86 @@ public sealed class GraphRunTests
         await ui.Idle();
     });
 
+    // ---- несохранённое в разделе «Агенты»
+
+    /// <summary>В карточке право уже снято, а на диске ещё есть: по команде выполнилось бы не то, что показано.</summary>
+    [Fact]
+    public Task SlashGraph_RefusesWhenAgentDraftDirty() => Run(ws => Seed(ws), async ui =>
+    {
+        ui.EditCoder();
+
+        await ui.Send("/dev-loop Почини сборку");
+        await ui.Idle();
+
+        Assert.Contains("Сохраните агента coder в разделе «Агенты»", ui.Item("Граф не запущен").Body);
+        Assert.Equal("/dev-loop Почини сборку", ui.Vm.Chat.InputText);
+        Assert.Empty(ui.Model.Inputs);
+    });
+
+    [Fact]
+    public Task SlashGraph_RunsAfterAgentSaved() => Run(ws => Seed(ws), async ui =>
+    {
+        ui.Model.Say("researcher", "план");
+        ui.Model.Say("coder", "готово");
+        ui.Model.Say("reviewer", "APPROVED");
+        ui.EditCoder();
+        await ui.Send("/dev-loop Почини сборку");
+        Assert.Empty(ui.Model.Inputs);
+
+        ui.Vm.Agents.SaveAgentCommand.Execute(null);
+        await ui.Send("/dev-loop Почини сборку");
+        await ui.Idle();
+
+        Assert.True(ui.Has("Итог графа dev-loop · reviewer"));
+        Assert.DoesNotContain(AgentTools.FileWrite, AgentStore.Discover(ui.Workdir, ui.Home).Single(a => a.Name == "coder").Tools);
+    });
+
+    [Fact]
+    public Task SlashGraph_RefusesWhenGraphUnsaved() => Run(ws => Seed(ws), async ui =>
+    {
+        ui.Vm.SelectSection(DrawerSection.Agents);
+        ui.Jobs();
+        ui.Vm.Agents.Canvas!.Links.Single(l => l.MaxRepeats is not null).MaxRepeats = 1;
+        ui.Jobs();
+        Assert.True(ui.Vm.Agents.IsDirty);
+
+        await ui.Send("/dev-loop Почини сборку");
+
+        Assert.Contains("Сохраните граф dev-loop в разделе «Агенты»", ui.Item("Граф не запущен").Body);
+        Assert.Empty(ui.Model.Inputs);
+
+        // Переименован и не сохранён: на диске такого имени ещё нет, но человек его уже видит.
+        ui.Vm.Agents.GraphName = "renamed";
+        ui.Jobs();
+        await ui.Send("/renamed Почини сборку");
+        Assert.Contains("Сохраните граф renamed", ui.Item("Граф не запущен").Body);
+    });
+
+    [Fact]
+    public Task SlashGraph_MultilineTask_RunsGraph() => Run(ws => Seed(ws), async ui =>
+    {
+        ui.Model.Say("researcher", "план");
+        ui.Model.Say("coder", "готово");
+        ui.Model.Say("reviewer", "APPROVED");
+
+        await ui.Send("/dev-loop\nпервая строка\nвторая");
+        await ui.Idle();
+
+        Assert.Equal("первая строка\nвторая", ui.Item("Граф /dev-loop").Body);
+        Assert.Contains("первая строка\nвторая", ui.Model.Inputs[0].Text);
+        Assert.True(ui.Has("Итог графа dev-loop · reviewer"));
+
+        // Остальные команды и скиллы разбираются как раньше.
+        await ui.Send("/model qwen-b");
+        Assert.Equal("qwen-b", ui.Vm.Runtime!.CurrentSelection.Connection.Model);
+        await ui.Send("/model\nqwen-a");
+        Assert.True(ui.Has("Неизвестная команда"));
+        Assert.Equal("qwen-b", ui.Vm.Runtime.CurrentSelection.Connection.Model);
+        await ui.Send("/code-audit проверь\nвторая строка");
+        await ui.Idle();
+        Assert.Equal("проверь\nвторая строка", ui.Item("Скилл /code-audit").Body);
+    });
+
     // ---- доверие
 
     [Fact]
@@ -399,6 +479,41 @@ public sealed class GraphRunTests
         Assert.False(File.Exists(Path.Combine(ui.Workdir, "ran.txt")));
     });
 
+    /// <summary>Агент проекта выбрал другое подключение: в диалоге это видно и выделено.</summary>
+    [Fact]
+    public Task ProjectAgent_OtherModel_HighlightedInDialog() => Run(ws =>
+    {
+        foreach (var (name, model) in new[] { ("researcher", null), ("coder", "local-ai/qwen-b"), ("reviewer", "cloud-ai/claude-sonnet-5-5"), ("left", "local-ai/qwen-a") })
+        {
+            Save(ws, true, name, [AgentTools.FileRead], AgentApproval.Auto, model: model);
+        }
+
+        WorkflowGraphStore.Save(new WorkflowGraph("models",
+            [new("n1", "researcher", 0, 0), new("n2", "coder", 300, 0), new("n3", "reviewer", 600, 0), new("n4", "left", 900, 0)],
+            [new("n1", "n2"), new("n2", "n3"), new("n3", "n4")]), ws.Workdir, ws.Home);
+    }, async ui =>
+    {
+        await ui.Send("/models Почини сборку");
+        var dialog = await ui.TrustDialog();
+        dialog.Height = 760;
+        ui.Jobs();
+
+        var values = dialog.GetVisualDescendants().OfType<SelectableTextBlock>().Where(t => t.DataContext is GraphTrustLine { Name: "Модель" }).ToList();
+        Assert.Equal(
+            [
+                "как в чате",
+                "local-ai/qwen-b — не та, что в чате",
+                "cloud-ai/claude-sonnet-5-5 — другое подключение: ему уйдут задача и файлы, которые прочитает агент",
+                "local-ai/qwen-a",
+            ],
+            values.Select(v => v.Text));
+        Assert.Equal([false, true, true, false], values.Select(v => v.FontWeight == global::Avalonia.Media.FontWeight.SemiBold));
+        ui.CaptureBoth("graph-trust-model", dialog);
+        dialog.Close();
+        await ui.Idle();
+        Assert.Empty(ui.Model.Inputs);
+    });
+
     // ---- обвязка
 
     /// <summary>Домашний граф из одного узла, а агент подложен проектом: оболочка и «выполнять сразу».</summary>
@@ -432,8 +547,8 @@ public sealed class GraphRunTests
     }
 
     private static void Save(TestWorkspace ws, bool project, string name, string[] tools, AgentApproval approval,
-        string[]? folders = null, string[]? sites = null, string[]? skills = null) =>
-        AgentStore.Save(new AgentDefinition(name, "описание", $"Ты — {name}.", skills ?? [], null, tools, approval, folders ?? [], sites ?? [], IsProject: project),
+        string[]? folders = null, string[]? sites = null, string[]? skills = null, string? model = null) =>
+        AgentStore.Save(new AgentDefinition(name, "описание", $"Ты — {name}.", skills ?? [], model, tools, approval, folders ?? [], sites ?? [], IsProject: project),
             ws.Workdir, ws.Home);
 
     private static Task Run(Action<TestWorkspace> arrange, Func<Ui, Task> act, bool hyperlight = false) => Session.Dispatch(
@@ -510,6 +625,15 @@ public sealed class GraphRunTests
             this.Jobs();
             this.Click(this.Button("Отправить"));
             await this.Until(() => vm.Chat.Messages.Count > before);
+        }
+
+        /// <summary>Снимает у coder «Запись файлов» в карточке и не сохраняет.</summary>
+        public void EditCoder()
+        {
+            vm.SelectSection(DrawerSection.Agents);
+            vm.Agents.SelectAgentCommand.Execute(vm.Agents.Agents.Single(a => a.Name == "coder"));
+            vm.Agents.Editor!.CanWrite = false;
+            this.Jobs();
         }
 
         /// <summary>Запускает единственный граф: командой чата или кнопками раздела «Агенты».</summary>

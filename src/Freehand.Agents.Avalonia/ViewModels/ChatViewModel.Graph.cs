@@ -10,6 +10,47 @@ public sealed partial class ChatViewModel
     /// <summary>Диалог доверия к графу проекта (подключается из <c>MainWindow</c>); без него такие графы не запускаются.</summary>
     public Func<GraphTrustPrompt, Task<bool>>? AskGraphTrustHandler { get; set; }
 
+    /// <summary>
+    /// Что в разделе «Агенты» не сохранено и мешает запустить граф по имени; пусто — ничего (подключается из
+    /// <see cref="MainWindowViewModel"/>). Команда берёт файлы с диска, а человек видит в карточке свои правки.
+    /// </summary>
+    public Func<string, WorkflowGraph?, string>? UnsavedDesignHandler { get; set; }
+
+    /// <summary>Команда <c>/имя задача</c>; <see langword="false"/> — графа с таким именем нет.</summary>
+    private async Task<bool> TryRunGraphCommandAsync(FreehandRuntime host, string input)
+    {
+        // Задача графа обычно в несколько строк, поэтому имя кончается на любом пробельном символе, а не только на пробеле.
+        var end = input.AsSpan().IndexOfAny(" \t\r\n");
+        var name = (end < 0 ? input[1..] : input[1..end]).ToLowerInvariant();
+        var task = end < 0 ? string.Empty : input[end..].Trim();
+        var graph = WorkflowGraphStore.Discover(host.WorkingDirectory, host.HomeDirectory)
+            .FirstOrDefault(g => g.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+        if (this.UnsavedDesignHandler?.Invoke(name, graph) is { Length: > 0 } unsaved)
+        {
+            this.InputText = input;
+            this.CaretIndex = input.Length;
+            this.AddMessage(new ChatMessageItem(ChatMessageKind.System, "Граф не запущен",
+                $"{unsaved} в разделе «Агенты»: запуск берёт сохранённое, а там есть правки. Затем отправьте команду ещё раз."));
+            return true;
+        }
+
+        if (graph is null)
+        {
+            return false;
+        }
+
+        if (task.Length == 0)
+        {
+            this.AddMessage(new ChatMessageItem(ChatMessageKind.System, $"Граф {graph.Name}", $"Укажите задачу: /{graph.Name} <задача>"));
+            return true;
+        }
+
+        // Доверие и схему проверяет сам запуск — тот же, что у кнопки «Запустить».
+        await this.RunGraphAsync(graph, AgentStore.Discover(host.WorkingDirectory, host.HomeDirectory), task);
+        return true;
+    }
+
     /// <summary>Запускает граф: из раздела «Агенты» или командой <c>/имя задача</c>.</summary>
     public async Task RunGraphAsync(WorkflowGraph graph, IReadOnlyList<AgentDefinition> agents, string task)
     {
