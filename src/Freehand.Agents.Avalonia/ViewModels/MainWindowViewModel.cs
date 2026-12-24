@@ -227,6 +227,11 @@ public sealed class MainWindowViewModel : ObservableObject, IAsyncDisposable
             _ = this.Chat.RunSkillAsync(name, task);
         };
         this.Skills.SkillsChanged += this.RefreshAllViews;
+        this.Agents.GraphRunRequested += (graph, agents, task) =>
+        {
+            this.SelectSection(DrawerSection.Chat);
+            _ = this.Chat.RunGraphAsync(graph, agents, task);
+        };
         this.Skills.OpenBuilderHandler = () =>
         {
             this.SelectSection(DrawerSection.Chat);
