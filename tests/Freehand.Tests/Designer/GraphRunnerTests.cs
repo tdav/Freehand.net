@@ -288,4 +288,104 @@ public sealed class GraphRunnerTests
         Assert.Contains("coder (n1)\n\nотчёт-n1", Assert.Single(InputsOf("n2")));
         Assert.Equal([("n2", "отчёт-n2")], end.Results);
     }
+
+    [Fact]
+    public async Task Loop_StopsWhenConditionClears()
+    {
+        var (events, end) = await RunAsync(Loop(), new() { ["c"] = Says("плохо", "APPROVED") });
+
+        Assert.Equal(GraphRunStatus.Completed, end.Status);
+        Assert.Equal([("c", "APPROVED")], end.Results);
+        Assert.Equal([1, 2], events.OfType<NodeStarted>().Where(e => e.NodeId == "b").Select(e => e.Attempt));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public async Task Loop_RepeatLimit(int limit)
+    {
+        var (events, end) = await RunAsync(Loop(limit), new() { ["c"] = Says("плохо") });
+
+        Assert.Equal(GraphRunStatus.RepeatLimit, end.Status);
+        Assert.Equal($"Связь agent-c (c) → agent-b (b) исчерпала предел повторов: {limit}", end.Message);
+        Assert.Equal(limit, events.OfType<EdgeFired>().Count(e => e is { From: "c", To: "b" }));
+        Assert.Equal(limit + 1, InputsOf("b").Length);
+    }
+
+    [Fact]
+    public async Task Loop_RepeatLimit_StopsParallelBranch()
+    {
+        var graph = Loop(1);
+        graph = graph with { Nodes = [.. graph.Nodes, new("z", "agent-z", 0, 0)], Edges = [.. graph.Edges, new("b", "z")] };
+        var cancelled = false;
+        var secondZ = new TaskCompletionSource();
+        var (zCalls, cCalls) = (0, 0);
+        var (_, end) = await RunAsync(graph, new()
+        {
+            // На втором проходе c исчерпывает предел, когда z уже работает.
+            ["c"] = async (_, ct) =>
+            {
+                if (cCalls++ > 0)
+                {
+                    await secondZ.Task.WaitAsync(ct);
+                }
+
+                return "плохо";
+            },
+            ["z"] = async (_, ct) =>
+            {
+                if (zCalls++ > 0)
+                {
+                    secondZ.SetResult();
+                    try
+                    {
+                        await Task.Delay(Timeout.Infinite, ct);
+                    }
+                    finally
+                    {
+                        cancelled = ct.IsCancellationRequested;
+                    }
+                }
+
+                return "из z";
+            },
+        });
+
+        Assert.Equal(GraphRunStatus.RepeatLimit, end.Status);
+        Assert.True(cancelled);
+    }
+
+    [Fact]
+    public async Task Loop_SecondAttemptSeesOwnPreviousReport()
+    {
+        await RunAsync(Loop(), new() { ["b"] = Says("код-1", "код-2"), ["c"] = Says("замечание", "APPROVED") });
+
+        var runs = InputsOf("b");
+        Assert.Equal(2, runs.Length);
+        Assert.DoesNotContain("предыдущий отчёт", runs[0]);
+        Assert.Contains("ЗАДАЧА", runs[1]);
+        Assert.Contains("отчёт-a", runs[1]);
+        Assert.Contains("замечание", runs[1]);
+        Assert.Contains("## Твой предыдущий отчёт\n\nкод-1", runs[1]);
+    }
+
+    [Fact]
+    public async Task EdgeFired_RepeatsLeft_CountsDown()
+    {
+        var (events, _) = await RunAsync(Loop(), new() { ["c"] = Says("плохо") });
+
+        Assert.Equal([2, 1, 0], events.OfType<EdgeFired>().Where(e => e.From == "c").Select(e => e.RepeatsLeft));
+    }
+
+    /// <summary>Боковой узел отработал на каждом проходе — итог у него один, последний.</summary>
+    [Fact]
+    public async Task Loop_RepeatedResult_KeepsLast()
+    {
+        var graph = Loop();
+        graph = graph with { Nodes = [.. graph.Nodes, new("z", "agent-z", 0, 0)], Edges = [.. graph.Edges, new("b", "z")] };
+        var (_, end) = await RunAsync(graph, new() { ["c"] = Says("плохо", "APPROVED"), ["z"] = Says("z-1", "z-2") });
+
+        Assert.Equal(GraphRunStatus.Completed, end.Status);
+        Assert.Equal([("c", "APPROVED"), ("z", "z-2")], end.Results.Order());
+    }
 }
