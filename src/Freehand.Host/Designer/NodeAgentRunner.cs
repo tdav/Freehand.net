@@ -47,6 +47,10 @@ public sealed class NodeAgentRunner : IDisposable
     private readonly NodeApprovalHandler approve;
     private readonly FreehandHooks? hooks;
     private readonly int shellTimeoutSeconds;
+    private readonly string freehandHome;
+
+    // Общие скиллы пользователя: тот же путь, что в SkillRegistry.Discover.
+    private readonly string userSkills = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".agents", "skills");
     private readonly Lazy<Shell> shell = new(Shell.Detect);
 
     /// <summary>Создаёт запуск агентов узлов. Переданные объекты принадлежат вызывающему.</summary>
@@ -60,6 +64,9 @@ public sealed class NodeAgentRunner : IDisposable
     /// <param name="approve">Кого спрашивать об одобрении.</param>
     /// <param name="hooks">Хуки приложения; при принуждении их запреты действуют и на агентов узлов.</param>
     /// <param name="shellTimeoutSeconds">Таймаут команды оболочки, если модель не задала свой.</param>
+    /// <param name="freehandHome">
+    /// Домашняя папка Freehand; <see langword="null"/> — <see cref="FreehandPaths.Home"/>. Если она внутри рабочей, узлы в неё не пишут.
+    /// </param>
     public NodeAgentRunner(
         FreehandSettings settings,
         string workingDirectory,
@@ -70,7 +77,8 @@ public sealed class NodeAgentRunner : IDisposable
         AgentCoordinator coordinator,
         NodeApprovalHandler approve,
         FreehandHooks? hooks = null,
-        int shellTimeoutSeconds = 120)
+        int shellTimeoutSeconds = 120,
+        string? freehandHome = null)
     {
         this.settings = settings;
         this.workingDirectory = Path.GetFullPath(workingDirectory);
@@ -82,6 +90,7 @@ public sealed class NodeAgentRunner : IDisposable
         this.approve = approve;
         this.hooks = hooks;
         this.shellTimeoutSeconds = shellTimeoutSeconds;
+        this.freehandHome = freehandHome ?? FreehandPaths.Home();
     }
 
     /// <summary>
@@ -134,7 +143,11 @@ public sealed class NodeAgentRunner : IDisposable
         }
 
         // Список папок проверяется всегда, даже если файловых инструментов нет: неверная папка — не повод работать без неё.
-        var files = new FolderLimitedFileStore(this.workingDirectory, agent.Folders);
+        var files = new FolderLimitedFileStore(this.workingDirectory, agent.Folders,
+            [
+                .. this.settings.SkillDirectories, this.userSkills, this.freehandHome,
+                Path.Combine(this.freehandHome, "skills"), AgentStore.HomeRoot(this.freehandHome),
+            ]);
         var granted = agent.Tools.ToHashSet(StringComparer.Ordinal);
         var names = this.ToolNamesFor(agent);
         if (names.GroupBy(n => n, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } twice)

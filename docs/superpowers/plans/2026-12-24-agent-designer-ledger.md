@@ -316,7 +316,8 @@ public NodeAgentRunner(
     AgentCoordinator coordinator,              // общий с приложением
     NodeApprovalHandler approve,
     FreehandHooks? hooks = null,               // передать хуки приложения, иначе при Enforce=true узлы их обойдут
-    int shellTimeoutSeconds = 120);
+    int shellTimeoutSeconds = 120,
+    string? freehandHome = null);              // домашняя папка Freehand; null — FreehandPaths.Home(). Волне 3 передать runtime.HomeDirectory
 
 public IReadOnlyList<string> ToolNamesFor(AgentDefinition agent);
 public Task<string> InvokeAsync(GraphNode node, AgentDefinition agent, string input, CancellationToken ct);
@@ -404,6 +405,92 @@ public Task<string> InvokeAsync(GraphNode node, AgentDefinition agent, string in
 
 - Не проверено: сеть песочницы на настоящих сайтах по https (проверено на 127.0.0.1); Linux и macOS; живая модель; настоящий MCP-сервер;
   исполняет ли провайдер модели `web_search`; короткие имена 8.3 запуском (сравнение строковое, несовпадение — отказ).
+
+### Доработка: запись в `.freehand/` закрыта (решение пользователя)
+
+Закрывает открытый риск 1 выше. Проверка — в `FolderLimitedFileStore.CheckWrite`; сигнатуры не изменились, `NodeAgentRunner` не правился.
+
+- Запись, правка на месте, удаление и создание папок в `<рабочая папка>/.freehand/` — отказ с текстом, который видит модель; чтение и поиск работают.
+- Открывает запись только папка из `folders`, лежащая в `.freehand` (или она сама), и только внутри себя: `[.freehand/skills]` не открывает
+  `.freehand/agents`. Пустой список и `[.]` запись не открывают.
+- Регистр не различается на всех ОС. Отклоняются `..`, ссылка, короткое имя `FREEHA~1` и `.freehand::$INDEX_ALLOCATION` (на NTFS это та же папка).
+  На Windows запись по пути, где первая часть содержит двоеточие, отклоняется всегда.
+- На Windows имя с точкой или пробелом в конце отклоняется и при чтении: система снимает по точке за каждый разбор пути, и `.freehand..`
+  проходило проверку как чужое имя (найдено автоматическим ревью; воспроизведено тестом до правки).
+- Песочница ту же запись не открывает: `/input` только для чтения (`Sandbox_SeesOnlyItsFolder_ReadOnly`). Оболочка и MCP-инструменты этой проверкой не ограничены.
+
+Проверка: сборка без предупреждений; 609 тестов: 607 прошли, 0 упали, 2 пропущены. Мутации — 9 из 9 красные:
+
+| Тест | Мутация | Итог |
+|---|---|---|
+| `OwnFolder_NotNamed_IsReadOnly` | запись проверяется как чтение | красный |
+| `OwnFolder_NotNamed_IsReadOnly` | удаление проверяется как чтение | красный |
+| `OwnFolder_NamedSubfolder_WritableOnlyThere` | любая названная подпапка открывает всю .freehand | красный |
+| `OwnFolder_WriteByOtherName_Refused` | регистр различается | красный |
+| `OwnFolder_WriteByOtherName_Refused` | имя с потоком пропускается | красный |
+| `OwnFolder_WriteByOtherName_Refused` | ссылки не проверяются | красный |
+| `OwnFolder_Missing_IsNotCreated` | имя с потоком пропускается | красный |
+| `OwnFolder_WriteByOtherName_Refused` | точки в конце имени не проверяются | красный (прогон до правки) |
+| `Invoke_OwnFolder_AllWriteToolsRefusedWithText` | отказ не переводится в текст | красный |
+
+### Доработка: запись в папки скиллов закрыта (решение пользователя)
+
+- Тем же правилом, что `.freehand`, закрыты `.claude/skills`, `.agents/skills` и папки из настройки `SkillDirectories` внутри рабочей папки.
+  Остальное в `.claude` и `.agents` доступно для записи.
+- Список — в одном месте: `FolderLimitedFileStore.InstructionFolders`. Он **повторяет** список в `SkillRegistry.Discover` (`Skills.cs` не правился):
+  новая папка скиллов там требует правки и здесь. Тест `SkillFolders_NotNamed_AreReadOnly` ловит пропажу папки из нашего списка, но не
+  появление новой в `Discover`.
+- Список из настроек берётся из `settings.SkillDirectories`.
+- Если `SkillDirectories` называет саму рабочую папку или её родителя, запись не закрывается: иначе писать было бы некуда.
+- На Windows запись по пути с двоеточием отклоняется в любой его части (раньше — только в первой).
+
+Проверка: сборка без предупреждений; 622 теста: 620 прошли, 0 упали, 2 пропущены. Мутации — 10 из 10 красные:
+
+| Тест | Мутация | Итог |
+|---|---|---|
+| `SkillFolders_NotNamed_AreReadOnly` | .agents/skills убрана из списка | красный |
+| `SkillFolders_NotNamed_AreReadOnly` | папки из настроек не закрываются | красный |
+| `SkillFolders_NotNamed_AreReadOnly` | удаление проверяется как чтение | красный |
+| `SkillFolders_Named_OpensOnlyThatOne` | любая разрешённая папка открывает закрытую | красный |
+| `SkillFolders_WriteByOtherName_Refused` | регистр различается | красный |
+| `SkillFolders_WriteByOtherName_Refused` | двоеточие пропускается | красный |
+| `SkillFolders_WriteByOtherName_Refused` | точка и пробел в конце пропускаются | красный |
+| `SkillFolders_WriteByOtherName_Refused` | ссылки не проверяются | красный |
+| `SkillDirectories_OutsideOrRoot_ChangeNothing` | рабочая папка в настройке закрывает всё | красный |
+| `Invoke_SkillDirectoriesFromSettings_AreReadOnly` | настройка не передана | красный |
+
+### Доработка: цели ссылок и домашние папки
+
+- **Конструктор:** добавлен последний необязательный параметр `string? freehandHome = null`; без него берётся `FreehandPaths.Home()`.
+  Волне 3 передать `runtime.HomeDirectory`: домашняя папка runtime может отличаться от значения по умолчанию.
+- Закрыты для записи настоящие папки и файлы, куда ведут ссылки **на** закрытую папку и **из** неё, в том числе цепочкой, через ссылку в
+  родительской папке и когда сама рабочая папка открыта через ссылку. Папку, названную в `folders` явно, это не закрывает.
+- Домашняя папка Freehand и `~/.agents/skills` закрыты, когда лежат внутри рабочей. Когда лежат снаружи — закрыты цели ссылок, которые стоят
+  прямо в `~/.agents/skills`, `<домашняя>/skills`, `<домашняя>/agents` и папках из `SkillDirectories` и ведут внутрь проекта. Следствие: проект, чей
+  скилл подключён ссылкой в общую папку, узлу править нельзя, пока папка скилла не названа в `folders`.
+- Ссылка на всю рабочую папку и рабочая папка, совпавшая с домашней, запись не закрывают; в последнем случае `skills` и `agents` закрыты,
+  а остальное (`MEMORY.md`, настройки) — нет.
+- Закрытые папки обходятся при каждом запуске узла; на очень больших деревьях это время не измерялось.
+- **Не проверено на macOS:** похожие буквы Юникода (`.claude/ſkills` вместо `.claude/skills`). Диск macOS может счесть их той же папкой,
+  наше сравнение — нет. Код не менялся по решению координатора.
+- Предел в 40 переходов по ссылкам (`MaxLinks`) мутацией на Windows не доказан: без него тест со ссылками по кругу тоже зелёный. Оставлен
+  как защита от переполнения стека на Linux и macOS, там не запускалось.
+
+Проверка: сборка без предупреждений; 629 тестов: 627 прошли, 0 упали, 2 пропущены. Мутации — 11 красных, одна зелёная (предел переходов, выше):
+
+| Тест | Мутация | Итог |
+|---|---|---|
+| `SkillFolders_LinkTargets_AreReadOnly` | цели ссылок не закрываются | красный |
+| `SkillFolders_LinkTargets_AreReadOnly` | ссылки внутри папки скиллов не обходятся | красный |
+| `SkillFolders_LinkTargets_AreReadOnly` | ссылка в родителе папки не раскрывается | красный |
+| `SkillFolders_LinkTargets_WorkingDirectoryIsLink` | настоящий путь не сверяется с настоящей рабочей папкой | красный |
+| `SkillFolders_OutsideWithLinkInside_TargetIsReadOnly` | внешние папки не просматриваются | красный |
+| `Invoke_FreehandHomeLinksIntoProject_TargetsAreReadOnly` | skills домашней папки не просматривается | красный |
+| `Invoke_FreehandHomeLinksIntoProject_TargetsAreReadOnly` | agents домашней папки не просматривается | красный |
+| `SkillDirectories_OutsideOrRoot_ChangeNothing` | рабочая папка закрывается целиком | красный |
+| `Invoke_UserFolders_AreReadOnlyByDefault` | ~/.agents/skills не закрыта | красный |
+| `Invoke_UserFolders_AreReadOnlyByDefault` | нет домашней папки по умолчанию | красный |
+| `Invoke_FreehandHomeInsideWorkingDirectory_IsReadOnly` | параметр не передан хранилищу | красный |
 
 ## Волна 2в — холст дизайнера
 

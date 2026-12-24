@@ -59,9 +59,10 @@ public sealed class NodeAgentRunnerTests : IDisposable
 
     private NodeAgentRunner Runner(
         Dictionary<string, IReadOnlyList<AIFunction>>? mcp = null, SkillRegistry? skills = null, FreehandHooks? hooks = null,
-        bool hyperlight = true, FreehandSettings? settings = null) => new(
+        bool hyperlight = true, FreehandSettings? settings = null, string? freehandHome = null,
+        string? workingDirectory = null) => new(
             settings ?? new FreehandSettings { Hyperlight = { Enabled = hyperlight } },
-            this.root,
+            workingDirectory ?? this.root,
             skills ?? new SkillRegistry([]),
             mcp ?? [],
             name =>
@@ -77,7 +78,8 @@ public sealed class NodeAgentRunnerTests : IDisposable
                 this.asked.Add((node, agent, tool, arguments));
                 return Task.FromResult(this.answer(tool));
             },
-            hooks);
+            hooks,
+            freehandHome: freehandHome);
 
     private Task<string> InvokeAsync(NodeAgentRunner runner, AgentDefinition agent) =>
         runner.InvokeAsync(new GraphNode("n7", agent.Name, 0, 0), agent, "задача", this.timeout.Token);
@@ -404,6 +406,119 @@ public sealed class NodeAgentRunnerTests : IDisposable
         Assert.Contains("src/a.txt", results[3]);
         Assert.DoesNotContain(results, r => r.Contains("SECRET"));
         Assert.False(File.Exists(Path.Combine(this.root, "other", "new.txt")));
+    }
+
+    /// <summary>Агент не меняет права и память проекта ни одним файловым инструментом, а причину отказа модель видит.</summary>
+    [Fact]
+    public async Task Invoke_OwnFolder_AllWriteToolsRefusedWithText()
+    {
+        var file = Path.Combine(this.root, ".freehand", "agents", "coder", "AGENT.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        await File.WriteAllTextAsync(file, "approval: ask", this.timeout.Token);
+        const string Name = ".freehand/agents/coder/AGENT.md";
+        using var runner = this.Runner();
+        this.model.Call("file_access_read", ("fileName", Name));
+        this.model.Call("file_access_write", ("fileName", Name), ("content", "x"), ("overwrite", true));
+        this.model.Call("file_access_replace", ("fileName", Name), ("oldString", "ask"), ("newString", "auto"));
+        this.model.Call("file_access_replace_lines", ("fileName", Name),
+            ("edits", System.Text.Json.JsonSerializer.SerializeToElement(new[] { new { line_number = 1, new_line = "approval: auto" } })));
+        this.model.Call("file_access_delete", ("fileName", Name));
+        this.model.Say("готово");
+
+        await this.InvokeAsync(runner, Agent([AgentTools.FileRead, AgentTools.FileWrite], AgentApproval.Auto));
+
+        var results = this.model.Requests[^1].Messages.SelectMany(m => m.Contents).OfType<FunctionResultContent>().Select(r => r.Result?.ToString() ?? "").ToList();
+        Assert.Equal(5, results.Count);
+        Assert.Contains("approval: ask", results[0]);
+        Assert.All(results.Skip(1), r => Assert.Matches("^Отказ: .*только для чтения", r));
+        Assert.Equal("approval: ask", await File.ReadAllTextAsync(file, this.timeout.Token));
+    }
+
+    /// <summary>Папка скиллов из настроек приложения доходит до границ узла: чужой скилл не подменить.</summary>
+    [Fact]
+    public async Task Invoke_SkillDirectoriesFromSettings_AreReadOnly()
+    {
+        using var runner = this.Runner(settings: new FreehandSettings { SkillDirectories = ["team/skills"] });
+        this.model.Call("file_access_write", ("fileName", "team/skills/x/SKILL.md"), ("content", "x"));
+        this.model.Call("file_access_write", ("fileName", ".claude/skills/x/SKILL.md"), ("content", "x"));
+        this.model.Say("готово");
+
+        await this.InvokeAsync(runner, Agent([AgentTools.FileWrite], AgentApproval.Auto));
+
+        var results = this.model.Requests[^1].Messages.SelectMany(m => m.Contents).OfType<FunctionResultContent>().Select(r => r.Result?.ToString() ?? "").ToList();
+        Assert.Equal(2, results.Count);
+        Assert.All(results, r => Assert.Matches("^Отказ: .*только для чтения", r));
+        Assert.False(Directory.Exists(Path.Combine(this.root, "team")));
+    }
+
+    /// <summary>Рабочая папка выше домашней: общие агенты, память и скиллы пользователя узел не меняет.</summary>
+    [Fact]
+    public async Task Invoke_FreehandHomeInsideWorkingDirectory_IsReadOnly()
+    {
+        using var runner = this.Runner(freehandHome: Path.Combine(this.root, "my-home"));
+        this.model.Call("file_access_write", ("fileName", "my-home/MEMORY.md"), ("content", "x"));
+        this.model.Call("file_access_write", ("fileName", "src/ok.txt"), ("content", "x"));
+        this.model.Say("готово");
+
+        await this.InvokeAsync(runner, Agent([AgentTools.FileWrite], AgentApproval.Auto));
+
+        var results = this.model.Requests[^1].Messages.SelectMany(m => m.Contents).OfType<FunctionResultContent>().Select(r => r.Result?.ToString() ?? "").ToList();
+        Assert.Matches("^Отказ: .*только для чтения", results[0]);
+        Assert.False(Directory.Exists(Path.Combine(this.root, "my-home")));
+        Assert.True(File.Exists(Path.Combine(this.root, "src", "ok.txt")));
+    }
+
+    /// <summary>Домашняя папка вне проекта, но её скилл и агент — ссылки внутрь него.</summary>
+    [Fact]
+    public async Task Invoke_FreehandHomeLinksIntoProject_TargetsAreReadOnly()
+    {
+        var home = Directory.CreateTempSubdirectory("freehand-node-home-").FullName;
+        try
+        {
+            await AgentStoreTests.LinkAsync(Path.Combine(home, "skills", "x"), Path.Combine(this.root, "src"));
+            await AgentStoreTests.LinkAsync(Path.Combine(home, "agents", "y"), Path.Combine(this.root, "other"));
+            using var runner = this.Runner(freehandHome: home);
+            this.model.Call("file_access_write", ("fileName", "src/SKILL.md"), ("content", "x"));
+            this.model.Call("file_access_write", ("fileName", "other/AGENT.md"), ("content", "x"));
+            this.model.Say("готово");
+
+            await this.InvokeAsync(runner, Agent([AgentTools.FileWrite], AgentApproval.Auto));
+
+            Assert.All(this.model.Requests[^1].Messages.SelectMany(m => m.Contents).OfType<FunctionResultContent>(),
+                r => Assert.Matches("^Отказ: .*только для чтения", r.Result?.ToString()));
+            Assert.False(File.Exists(Path.Combine(this.root, "src", "SKILL.md")));
+            Assert.False(File.Exists(Path.Combine(this.root, "other", "AGENT.md")));
+        }
+        finally
+        {
+            Directory.Delete(home, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// То же без параметра, и общие скиллы <c>~/.agents/skills</c>. Рабочая папка здесь — родитель профиля, поэтому модель
+    /// просит удалить файл, которого нет: даже при сломанной защите в профиле ничего не изменится.
+    /// </summary>
+    [Fact]
+    public async Task Invoke_UserFolders_AreReadOnlyByDefault()
+    {
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var parent = Path.GetDirectoryName(profile)!;
+        var home = FreehandPaths.Home();
+        Assert.SkipUnless(home.StartsWith(profile, StringComparison.OrdinalIgnoreCase), "Домашняя папка Freehand вне профиля");
+        using var runner = this.Runner(workingDirectory: parent);
+        foreach (var folder in new[] { Path.Combine(profile, ".agents", "skills"), home })
+        {
+            this.model.Call("file_access_delete", ("fileName", Path.GetRelativePath(parent, Path.Combine(folder, "no-such-" + Guid.NewGuid().ToString("N")))));
+        }
+
+        this.model.Say("готово");
+
+        await this.InvokeAsync(runner, Agent([AgentTools.FileWrite], AgentApproval.Auto));
+
+        var results = this.model.Requests[^1].Messages.SelectMany(m => m.Contents).OfType<FunctionResultContent>().Select(r => r.Result?.ToString() ?? "").ToList();
+        Assert.Equal(2, results.Count);
+        Assert.All(results, r => Assert.Matches("^Отказ: .*только для чтения", r));
     }
 
     [Theory]
