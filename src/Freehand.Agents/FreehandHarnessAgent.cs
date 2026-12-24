@@ -140,6 +140,13 @@ public sealed class FreehandHarnessOptions
     /// </summary>
     public bool IsolatedRole { get; init; }
 
+    /// <summary>
+    /// Агент узла дизайнера: системный промпт — ровно <see cref="Instructions"/> (без общих указаний harness и совета
+    /// расширять возможности), а правил автоодобрения нет ни одного: они срабатывают по имени инструмента, и чужой
+    /// инструмент с подходящим именем прошёл бы без вопроса. <see cref="AutoApproveAllTools"/> здесь не действует.
+    /// </summary>
+    public bool ExplicitOnly { get; init; }
+
     /// <summary>Окно контекста модели в токенах (включает встроенную компакцию <see cref="HarnessAgent"/> вместе с <see cref="MaxOutputTokens"/>).</summary>
     public int? ContextWindow { get; init; }
 
@@ -265,7 +272,7 @@ public sealed class FreehandHarnessAgent : AIAgent, IDisposable
             var allowed = tools.Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
             autoApprovalRules.Add(context => ValueTask.FromResult(allowed.Contains(context.FunctionCallContent.Name)));
         }
-        else
+        else if (!options.ExplicitOnly)
         {
             autoApprovalRules.Add(FileAccessProvider.ReadOnlyToolsAutoApprovalRule);
             if (options.AutoApproveAllTools)
@@ -303,7 +310,7 @@ public sealed class FreehandHarnessAgent : AIAgent, IDisposable
                 : "Агент Microsoft.Agents.AI.Harness с компакцией контекста, файловыми инструментами и подтверждением вызовов.",
             MaxContextWindowTokens = compactionWindow,
             MaxOutputTokens = compactionOutput ?? options.MaxOutputTokens,
-            HarnessInstructions = options.IsolatedRole ? string.Empty : null,
+            HarnessInstructions = options.IsolatedRole || options.ExplicitOnly ? string.Empty : null,
             DisableCompaction = options.IsolatedRole || compactionWindow is null,
             MaximumIterationsPerRequest = options.MaximumIterationsPerRequest,
             FileAccessStore = !options.IsolatedRole && options.EnableFileAccess ? new FileSystemAgentFileStore(workdir) : null,
