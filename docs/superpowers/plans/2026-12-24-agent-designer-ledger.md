@@ -281,9 +281,10 @@ while (next.Count > 0) {
 ### Проверка
 
 - `dotnet build Freehand.slnx` — 0 предупреждений.
-- `dotnet test Freehand.slnx` — 513 тестов: 509 прошли, 2 пропущены, 2 упали: `AvaloniaHostTests.cs:243` и `:754`
-  ждут 11 пунктов меню, с «Агентами» их 12. Существующие тесты без согласия пользователя не правились.
-- UI-набор трижды: 64 теста, каждый раз только эти два падения.
+- `dotnet test Freehand.slnx` — 513 тестов: 511 прошли, 2 пропущены (`SupertonicSpeechOutputTests`), 0 упали.
+- UI-набор трижды: 64 из 64.
+- С разрешения пользователя в `AvaloniaHostTests` ожидаемое число пунктов меню 11 → 12, в перечень названий
+  добавлены «Агенты», в словарь «раздел → представление» — `AgentsView`. Остальные проверки не менялись.
 - Мутации ⚑ красные: галочка «Запись файлов» → `file-read` (`PermissionCheckboxes_MapToTools`); условие не пишется в
   граф (`SaveLoad_RoundTrip`); `CanRun` не смотрит на ошибки (`InvalidGraph_DisablesRun_ShowsIssues`).
 
