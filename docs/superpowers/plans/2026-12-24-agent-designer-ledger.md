@@ -405,6 +405,31 @@ public Task<string> InvokeAsync(GraphNode node, AgentDefinition agent, string in
 - Не проверено: сеть песочницы на настоящих сайтах по https (проверено на 127.0.0.1); Linux и macOS; живая модель; настоящий MCP-сервер;
   исполняет ли провайдер модели `web_search`; короткие имена 8.3 запуском (сравнение строковое, несовпадение — отказ).
 
+### Доработка: запись в `.freehand/` закрыта (решение пользователя)
+
+Закрывает открытый риск 1 выше. Проверка — в `FolderLimitedFileStore.CheckWrite`; сигнатуры не изменились, `NodeAgentRunner` не правился.
+
+- Запись, правка на месте, удаление и создание папок в `<рабочая папка>/.freehand/` — отказ с текстом, который видит модель; чтение и поиск работают.
+- Открывает запись только папка из `folders`, лежащая в `.freehand` (или она сама), и только внутри себя: `[.freehand/skills]` не открывает
+  `.freehand/agents`. Пустой список и `[.]` запись не открывают.
+- Регистр не различается на всех ОС. Отклоняются `..`, ссылка, короткое имя `FREEHA~1` и `.freehand::$INDEX_ALLOCATION` (на NTFS это та же папка).
+  На Windows запись по пути, где первая часть содержит двоеточие, отклоняется всегда.
+- Песочница ту же запись не открывает: `/input` только для чтения (`Sandbox_SeesOnlyItsFolder_ReadOnly`). Оболочка и MCP-инструменты этой проверкой не ограничены.
+- **Осталось открытым:** скиллы проекта `SkillRegistry.Discover` берёт ещё из `.claude/skills` и `.agents/skills`; туда узел с записью писать может. Решение пользователя их не называло.
+
+Проверка: сборка без предупреждений; 601 тест: 599 прошли, 0 упали, 2 пропущены. Мутации — 8 из 8 красные:
+
+| Тест | Мутация | Итог |
+|---|---|---|
+| `OwnFolder_NotNamed_IsReadOnly` | запись проверяется как чтение | красный |
+| `OwnFolder_NotNamed_IsReadOnly` | удаление проверяется как чтение | красный |
+| `OwnFolder_NamedSubfolder_WritableOnlyThere` | любая названная подпапка открывает всю .freehand | красный |
+| `OwnFolder_WriteByOtherName_Refused` | регистр различается | красный |
+| `OwnFolder_WriteByOtherName_Refused` | имя с потоком пропускается | красный |
+| `OwnFolder_WriteByOtherName_Refused` | ссылки не проверяются | красный |
+| `OwnFolder_Missing_IsNotCreated` | имя с потоком пропускается | красный |
+| `Invoke_OwnFolder_AllWriteToolsRefusedWithText` | отказ не переводится в текст | красный |
+
 ## Волна 2в — холст дизайнера
 
 Ветка `x-/designer-w2v-canvas-6e5f81`. Код — `Views/AgentsView.axaml(.cs)`, `ViewModels/AgentsViewModel.cs`,
