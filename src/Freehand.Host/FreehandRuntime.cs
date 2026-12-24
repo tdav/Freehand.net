@@ -1,11 +1,13 @@
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Freehand.Agents;
 using Freehand.Core;
+using Freehand.Core.Designer;
 using Freehand.Voice;
 using Microsoft.Agents.AI;
 using Microsoft.Agents.AI.Hyperlight;
@@ -343,6 +345,8 @@ public sealed class FreehandRuntime : IAsyncDisposable
     private readonly ConcurrentQueue<RuntimeHookEvent> hookQueue = new();
     private readonly ConcurrentQueue<RuntimeStreamEvent> coordinatorQueue = new();
     private CancellationTokenSource? runningCts;
+    private bool graphRunning;   // под cancelGate, как и число переподключений MCP
+    private int mcpReloads;
     private int disposed;
 
     private FreehandRuntime(
@@ -1269,6 +1273,7 @@ public sealed class FreehandRuntime : IAsyncDisposable
         bool persistToCurrentSession,
         CancellationToken cancellationToken)
     {
+        this.ThrowIfGraphRunning();
         if (string.IsNullOrWhiteSpace(nextWorkingDirectory))
         {
             throw new ArgumentException("Путь к рабочей папке не указан.", nameof(nextWorkingDirectory));
@@ -1580,56 +1585,85 @@ public sealed class FreehandRuntime : IAsyncDisposable
             return;
         }
 
-        var trustResult = await McpTrust.ResolveAsync(
-            this.Settings.McpServers,
-            this.WorkingDirectory,
-            this.HomeDirectory,
-            this.trustProjectMcp,
-            this.askTrustAsync,
-            this.Journal.Write);
-
-        var nextMcp = new McpManager(trustResult.Configs, this.WorkingDirectory, this.Settings.McpProviders)
+        // Граф держит инструменты подключённых серверов: переподключение закрыло бы их посреди работы узла.
+        lock (this.cancelGate)
         {
-            Untrusted = trustResult.Untrusted,
-            Warn = message => this.Journal.Write(LogEventLevel.Warning, message),
-        };
-
-        if (trustResult.Configs.Count > 0 || trustResult.Untrusted.Count > 0 || this.Settings.McpProviders.Count > 0)
-        {
-            await nextMcp.ConnectAllAsync(ReservedTools, cancellationToken);
+            this.ThrowIfGraphRunning();
+            this.mcpReloads++;
         }
 
-        var previousMcp = this.Mcp;
-        this.Mcp = nextMcp;
-        this.ResetWorkflow(this.explicitChat);
-        await previousMcp.DisposeAsync();
-
-        var exposedExternal = !(this.Settings.Hyperlight.Enabled && this.Settings.Hyperlight.ExposeMcpToolsInSandbox)
-            ? this.Mcp.Tools
-            : [];
-        this.ToolCatalog.ReplaceExternalTools(exposedExternal, this.BuildToolServerMap());
-        this.combinedSystemPrompt = this.BuildCombinedSystemPrompt();
-
-        if (this.Agent is FreehandAgent fa)
+        try
         {
-            var current = this.CurrentSelection;
-            fa.UpdateConfiguration(
-                directory => current.CreateAgentOptions(
-                    directory,
-                    this.WorkingDirectory,
-                    this.CommandTimeoutSeconds,
-                    this.BuildAdditionalTools(),
-                    this.combinedSystemPrompt,
-                    this.CurrentReasoning,
-                    this.Settings.Memory,
-                    dynamicToolsProvider: this.BuildAdditionalTools,
-                    fallbackToolResolver: name => this.ToolCatalog.TryGetExternalTool(name, out var fn) ? fn : null),
-                this.Session as FreehandSession);
-        }
+            var trustResult = await McpTrust.ResolveAsync(
+                this.Settings.McpServers,
+                this.WorkingDirectory,
+                this.HomeDirectory,
+                this.trustProjectMcp,
+                this.askTrustAsync,
+                this.Journal.Write);
 
-        this.Journal.Write(
-            LogEventLevel.Information,
-            $"freehand-desktop: MCP перезагружены -> {this.Mcp.ConnectedCount}/{this.Mcp.Statuses.Count} ({this.Mcp.Tools.Count} инстр.)");
+            var nextMcp = new McpManager(trustResult.Configs, this.WorkingDirectory, this.Settings.McpProviders)
+            {
+                Untrusted = trustResult.Untrusted,
+                Warn = message => this.Journal.Write(LogEventLevel.Warning, message),
+            };
+
+            if (trustResult.Configs.Count > 0 || trustResult.Untrusted.Count > 0 || this.Settings.McpProviders.Count > 0)
+            {
+                await nextMcp.ConnectAllAsync(ReservedTools, cancellationToken);
+            }
+
+            var previousMcp = this.Mcp;
+            this.Mcp = nextMcp;
+            this.ResetWorkflow(this.explicitChat);
+            await previousMcp.DisposeAsync();
+
+            var exposedExternal = !(this.Settings.Hyperlight.Enabled && this.Settings.Hyperlight.ExposeMcpToolsInSandbox)
+                ? this.Mcp.Tools
+                : [];
+            this.ToolCatalog.ReplaceExternalTools(exposedExternal, this.BuildToolServerMap());
+            this.combinedSystemPrompt = this.BuildCombinedSystemPrompt();
+
+            if (this.Agent is FreehandAgent fa)
+            {
+                var current = this.CurrentSelection;
+                fa.UpdateConfiguration(
+                    directory => current.CreateAgentOptions(
+                        directory,
+                        this.WorkingDirectory,
+                        this.CommandTimeoutSeconds,
+                        this.BuildAdditionalTools(),
+                        this.combinedSystemPrompt,
+                        this.CurrentReasoning,
+                        this.Settings.Memory,
+                        dynamicToolsProvider: this.BuildAdditionalTools,
+                        fallbackToolResolver: name => this.ToolCatalog.TryGetExternalTool(name, out var fn) ? fn : null),
+                    this.Session as FreehandSession);
+            }
+
+            this.Journal.Write(
+                LogEventLevel.Information,
+                $"freehand-desktop: MCP перезагружены -> {this.Mcp.ConnectedCount}/{this.Mcp.Statuses.Count} ({this.Mcp.Tools.Count} инстр.)");
+        }
+        finally
+        {
+            lock (this.cancelGate)
+            {
+                this.mcpReloads--;
+            }
+        }
+    }
+
+    /// <summary>Отказ менять MCP во время графа — до записи файла: иначе настройка сохранилась бы, но не применилась.</summary>
+    private void ThrowIfGraphRunning()
+    {
+        lock (this.cancelGate)
+        {
+            if (this.graphRunning)
+            {
+                throw new InvalidOperationException("Идёт запуск графа — дождитесь его конца или остановите его, затем меняйте MCP-серверы.");
+            }
+        }
     }
 
     /// <summary>Возвращает все настроенные MCP-серверы с указанием источника конфигурации.</summary>
@@ -1643,6 +1677,7 @@ public sealed class FreehandRuntime : IAsyncDisposable
         McpConfigScope scope,
         CancellationToken cancellationToken = default)
     {
+        this.ThrowIfGraphRunning();
         var trimmedName = name.Trim();
         var filePath = McpConfigStore.GetFilePath(scope, this.HomeDirectory, this.WorkingDirectory);
         McpConfigStore.SaveServer(filePath, trimmedName, settings);
@@ -1661,6 +1696,7 @@ public sealed class FreehandRuntime : IAsyncDisposable
         McpConfigScope scope,
         CancellationToken cancellationToken = default)
     {
+        this.ThrowIfGraphRunning();
         var filePath = McpConfigStore.GetFilePath(scope, this.HomeDirectory, this.WorkingDirectory);
         var removed = McpConfigStore.DeleteServer(filePath, name);
         if (removed)
@@ -1696,6 +1732,7 @@ public sealed class FreehandRuntime : IAsyncDisposable
         McpConfigScope scope,
         CancellationToken cancellationToken = default)
     {
+        this.ThrowIfGraphRunning();
         var parsed = McpConfigStore.ParseImportJson(jsonText);
         var filePath = McpConfigStore.GetFilePath(scope, this.HomeDirectory, this.WorkingDirectory);
         var importedNames = new List<string>(parsed.Count);
@@ -1826,6 +1863,122 @@ public sealed class FreehandRuntime : IAsyncDisposable
             ? $"Используй скилл «{skill.Name}» (каталог: {skill.Directory}):\n\n{body}"
             : $"Используй скилл «{skill.Name}» (каталог: {skill.Directory}) для выполнения задачи.\n\nИнструкции скилла:\n{body}\n\nЗадача:\n{taskText}";
         return true;
+    }
+
+    /// <summary>
+    /// Запускает граф дизайнера. Все отказы — схема, доверие, занятость — приходят последним событием <see cref="RunFinished"/>;
+    /// <see cref="CancelCurrent"/> отменяет запуск, как обычную задачу.
+    /// </summary>
+    /// <param name="graph">Граф.</param>
+    /// <param name="agents">Агенты на момент запуска.</param>
+    /// <param name="task">Текст задачи.</param>
+    /// <param name="approve">Вопрос об одобрении действия узла; вопросы параллельных узлов приходят одновременно.</param>
+    /// <param name="ct">Отмена запуска.</param>
+    /// <param name="askTrust">Вопрос о доверии к графу и агентам проекта; без него такие графы не запускаются.</param>
+    /// <param name="onEvent">События хуков и координатора, случившиеся во время запуска.</param>
+    public async IAsyncEnumerable<GraphRunEvent> RunGraphAsync(
+        WorkflowGraph graph,
+        IReadOnlyList<AgentDefinition> agents,
+        string task,
+        NodeApprovalHandler approve,
+        [EnumeratorCancellation] CancellationToken ct,
+        Func<GraphTrustPrompt, Task<bool>>? askTrust = null,
+        Action<RuntimeStreamEvent>? onEvent = null)
+    {
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        string? busy;
+        lock (this.cancelGate)
+        {
+            busy = this.runningCts is not null ? "уже выполняется другая задача"
+                : this.mcpReloads > 0 ? "MCP-серверы переподключаются — повторите через несколько секунд"
+                : null;
+            if (busy is null)
+            {
+                this.runningCts = linkedCts;
+                this.graphRunning = true;
+            }
+        }
+
+        if (busy is not null)
+        {
+            yield return new RunFinished(GraphRunStatus.NodeFailed, $"Граф не запущен: {busy}", []);
+            yield break;
+        }
+
+        try
+        {
+            // Модель чата — на момент запуска: её переключение не должно менять модель узлов на середине.
+            var chat = this.CurrentSelection with { Reasoning = this.CurrentReasoning };
+            var host = new GraphRunHost(
+                this.Settings, this.WorkingDirectory, this.HomeDirectory, this.Skills, this.Mcp.Statuses, this.Mcp.Tools,
+                model =>
+                {
+                    if (string.IsNullOrWhiteSpace(model))
+                    {
+                        return chat;
+                    }
+
+                    var slash = model.IndexOf('/');
+                    if (slash <= 0 || slash == model.Length - 1)
+                    {
+                        throw new ArgumentException($"модель «{model}» задана не полностью — укажите «подключение/модель»");
+                    }
+
+                    var selected = this.Settings.Resolve(model[..slash], model[(slash + 1)..]);
+                    this.Journal.AddSecret(selected.Connection.ApiKey);
+                    return selected;
+                },
+                this.rawChatClientFactory, this.Coordinator, this.Hooks, this.CommandTimeoutSeconds);
+
+            this.Journal.Write(LogEventLevel.Information, $"freehand-desktop: запуск графа «{graph.Name}», узлов {graph.Nodes.Count}");
+            await foreach (var e in host.RunAsync(graph, agents, task,
+                async (node, agent, tool, arguments, token) =>
+                {
+                    var approved = await approve(node, agent, tool, arguments, token);
+                    this.Journal.Write(LogEventLevel.Information, $"  [граф {graph.Name}, узел {agent} ({node}): {tool} {(approved ? "разрешено" : "отклонено")}]");
+                    return approved;
+                },
+                askTrust, linkedCts.Token))
+            {
+                // Эти очереди разбирает только обычный ход чата: неразобранное всплыло бы в следующей задаче.
+                while (this.hookQueue.TryDequeue(out var hookEvent))
+                {
+                    onEvent?.Invoke(hookEvent);
+                }
+
+                while (this.coordinatorQueue.TryDequeue(out var coordEvent))
+                {
+                    onEvent?.Invoke(coordEvent);
+                }
+
+                if (e is RunFinished finished)
+                {
+                    this.Journal.Write(
+                        finished.Status == GraphRunStatus.Completed ? LogEventLevel.Information : LogEventLevel.Warning,
+                        $"freehand-desktop: граф «{graph.Name}» — {finished.Status}: {finished.Message}");
+                }
+
+                yield return e;
+            }
+        }
+        finally
+        {
+            lock (this.cancelGate)
+            {
+                this.runningCts = null;
+                this.graphRunning = false;
+            }
+
+            while (this.hookQueue.TryDequeue(out var hookEvent))
+            {
+                onEvent?.Invoke(hookEvent);
+            }
+
+            while (this.coordinatorQueue.TryDequeue(out var coordEvent))
+            {
+                onEvent?.Invoke(coordEvent);
+            }
+        }
     }
 
     /// <summary>Выполняет задачу агента со стримингом всех событий в обработчик <paramref name="onEvent"/>.</summary>
