@@ -589,3 +589,32 @@ Task ChatViewModel.RunGraphAsync(WorkflowGraph graph, IReadOnlyList<AgentDefinit
 - Снимки — `.claude/process/renders/graph-*.png` этого worktree, светлая и тёмная тема.
 - **В живом приложении не проверено:** порт локальной модели `localhost:48000` принимает соединение и сразу его закрывает.
 - Не проверено также: настоящий MCP-сервер внутри графа; хуки с `Enforce=true` на узлах графа; Linux и macOS.
+
+### Дополнение: проектный агент с оболочкой и «выполнять сразу»
+
+`NodeAgentRunner` доверия не проверяет: `approval: auto` и `shell` в чужом `AGENT.md` исполняются без вопросов. Граница — `GraphRunHost.CheckAsync`,
+до первого узла. Все входы:
+
+| Вход | Путь до проверки |
+|---|---|
+| Кнопка «Запустить» | `AgentsViewModel.GraphRunRequested` → `MainWindowViewModel` → `ChatViewModel.RunGraphAsync` → `FreehandRuntime.RunGraphAsync` → `GraphRunHost.RunAsync` |
+| Команда `/имя` | `ChatViewModel.HandleSlashCommandAsync` → `ChatViewModel.RunGraphAsync` → дальше то же |
+| Прямой вызов `FreehandRuntime.RunGraphAsync` | `GraphRunHost.RunAsync`; без `askTrust` — отказ |
+
+`new GraphRunner` и `new NodeAgentRunner` в `src/` есть только внутри `GraphRunHost.RunAsync` (поиск по коду). Оба класса публичные: новый код,
+создающий их сам, проверку минует — так делать нельзя.
+
+Мутации (9 из 9 красные; «ядро» — `GraphRunHostTests`, «интерфейс» — `GraphRunTests`, там каждый тест идёт и через `/имя`, и через кнопку):
+
+| Мутация | Красный тест |
+|---|---|
+| доверие не проверяется (ядро, интерфейс) | `ProjectAutoShellAgent_NoCommandBeforeTrust`, `ProjectAutoShellAgent_TrustDeclined_NothingRuns` |
+| отказ не останавливает (ядро, интерфейс) | `ProjectAutoShellAgent_TrustDeclined_NothingRuns` |
+| узлы стартуют, не дожидаясь ответа (ядро, интерфейс) | `ProjectAutoShellAgent_NoCommandBeforeTrust` |
+| `approval` и `tools` вне отпечатка (ядро, интерфейс) | `ProjectAgent_PermissionsChanged_AsksAgain` |
+| спросить некого — запуск разрешён (ядро) | `Runtime_ProjectAutoShellAgent_WithoutAsker_NothingRuns` |
+
+Полный прогон после дополнения: 647 тестов, 645 прошли, 0 упали, 2 пропущены.
+
+**Находка для раздела «Агенты»:** при ширине окна 1200 px кнопка «Запустить» обрезана краем холста, и нажатие в её середину не срабатывает.
+При 1500 px всё в порядке. `AgentsView.axaml` занят другой сессией, не правил.
