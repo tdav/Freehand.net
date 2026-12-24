@@ -63,7 +63,18 @@ public sealed partial class AgentEditor : ObservableObject
         this.Folders = [.. agent.Folders];
         this.Sites = [.. agent.Sites];
         this.saved = AgentStore.Format(this.ToDefinition());
+
+        this.PropertyChanged += (_, _) => this.Changed?.Invoke();
+        this.Folders.CollectionChanged += (_, _) => this.Changed?.Invoke();
+        this.Sites.CollectionChanged += (_, _) => this.Changed?.Invoke();
+        foreach (var item in this.Skills.Concat(this.McpServers))
+        {
+            item.PropertyChanged += (_, _) => this.Changed?.Invoke();
+        }
     }
+
+    /// <summary>Что-то в карточке изменилось.</summary>
+    public event Action? Changed;
 
     private readonly string saved;
 
@@ -206,7 +217,22 @@ public sealed partial class AgentsViewModel : ObservableObject
     public bool HasIssues => this.Issues.Count > 0;
     public string IssuesText => this.Issues.Count is var n && n % 10 == 1 && n % 100 != 11 ? $"⚠ {n} ошибка"
         : n % 10 is >= 2 and <= 4 && n % 100 is < 12 or > 14 ? $"⚠ {n} ошибки" : $"⚠ {n} ошибок";
-    public bool CanRun => this.current is { IsDirty: false } && this.Issues.Count == 0;
+    /// <summary>Запуск берёт агентов с диска: пока в карточке агента из графа есть правки, показанное не совпадает с тем, что выполнится.</summary>
+    public string UnsavedText
+    {
+        get
+        {
+            var names = this.current?.Drawing.AgentNodes.Select(n => n.Agent).Distinct().Where(this.IsUnsaved).ToList();
+            return names switch
+            {
+                null or { Count: 0 } => string.Empty,
+                [var name] => $"Сохраните агента {name}",
+                _ => $"Сохраните агентов: {string.Join(", ", names)}",
+            };
+        }
+    }
+
+    public bool CanRun => this.current is { IsDirty: false } && this.Issues.Count == 0 && this.UnsavedText.Length == 0;
     public bool ShowEdge => this.SelectedEdge is not null;
     public bool ShowAgent => this.Editor is not null && !this.ShowEdge && this.Broken is null;
     public bool ShowGraph => this.Canvas is not null && !this.ShowEdge && this.Editor is null && this.Broken is null;
@@ -220,7 +246,10 @@ public sealed partial class AgentsViewModel : ObservableObject
         this.Refresh();
     }
 
-    /// <summary>Перечитать агентов и графы с диска. Несохранённые правки остаются.</summary>
+    /// <summary>
+    /// Перечитать агентов и графы с диска. Вызывается и после каждого ответа чата, поэтому ничего из того, чем занят
+    /// человек, не сбрасывает: строку задачи, выбор, карточку с правками; не изменившийся на диске граф не пересоздаётся.
+    /// </summary>
     public void Refresh()
     {
         if (this.runtime is null)
@@ -236,38 +265,63 @@ public sealed partial class AgentsViewModel : ObservableObject
         this.opened.RemoveAll(o => o.Directory != directory
             || (!o.IsDirty && !this.graphs.Any(g => g.FilePath == o.Saved!.FilePath
                 && g.Error is null && WorkflowGraphStore.Format(g) == WorkflowGraphStore.Format(o.Saved))));
-        var openKey = this.current?.Key;
-        var brokenKey = this.Broken?.Key;
-        this.Broken = null;
-        this.current = null;
-        this.Canvas = null;
         this.RebuildLists();
 
-        var selectedName = this.Editor?.Original.Name;
-        var node = this.SelectedNode;
-        this.Editor = null;
-        if (openKey is not null && this.Graphs.FirstOrDefault(g => g.Key == openKey) is { } item)
+        var broken = this.Broken;
+        if (this.current is { } open && !this.opened.Contains(open))
         {
-            this.OpenGraphItem(item);
+            // Файл открытого графа изменился или исчез: рисунок заменяется, выбор и строка задачи остаются.
+            var nodeId = this.SelectedNode?.Id;
+            var edge = this.SelectedEdge is { Start.Parent: AgentNode from, End.Parent: AgentNode to } ? (from.Id, to.Id) : default;
+            var asking = this.IsAskingTask;
+            var key = open.Key;
+            this.current = null;
+            this.Canvas = null;
+            this.SelectedNode = null;
+            this.SelectedEdge = null;
+            if (this.Graphs.FirstOrDefault(g => g.Key == key && !g.IsBroken) is { } same)
+            {
+                this.OpenGraphItem(same);
+                this.IsAskingTask = asking;
+                if (this.Canvas!.AgentNodes.FirstOrDefault(n => n.Id == nodeId) is { } node)
+                {
+                    this.Canvas.Select(node, null);
+                }
+                else if (this.Canvas.Links.FirstOrDefault(l => ((AgentNode)l.Start!.Parent!).Id == edge.Item1
+                    && ((AgentNode)l.End!.Parent!).Id == edge.Item2) is { } link)
+                {
+                    this.Canvas.Select(null, link);
+                }
+            }
         }
-        else if (this.Graphs.FirstOrDefault(g => !g.IsBroken) is { } first)
+
+        if (this.current is null && broken is null && this.Graphs.FirstOrDefault(g => !g.IsBroken) is { } first)
         {
             this.OpenGraphItem(first);
         }
 
-        if (node is not null && this.Canvas?.AgentNodes.Contains(node) == true)
+        if (this.Editor is { } editor)
         {
-            this.Canvas.Select(node, null);
-        }
-        else if (selectedName is not null && this.Agents.FirstOrDefault(a => a.Name == selectedName) is { } agent)
-        {
-            this.ShowAgentCard(agent.Name);
+            var agent = this.agents.FirstOrDefault(a => a.Name == editor.Original.Name);
+            if (agent is null)
+            {
+                this.Editor = null;
+            }
+            else if (agent.FilePath != editor.Original.FilePath // другой проект или корень
+                || (!editor.IsDirty && (agent.Error is not null || AgentStore.Format(agent) != AgentStore.Format(editor.Original))))
+            {
+                this.ShowAgentCard(agent.Name);
+            }
         }
 
         // Исправленный на диске файл перестаёт быть «ошибочным».
-        if (this.Agents.Concat(this.Graphs).FirstOrDefault(i => i.Key == brokenKey && i.IsBroken) is { } broken)
+        if (broken is not null)
         {
-            this.ShowBroken(broken);
+            this.Broken = null;
+            if (this.Agents.Concat(this.Graphs).FirstOrDefault(i => i.Key == broken.Key && i.IsBroken) is { } still)
+            {
+                this.ShowBroken(still);
+            }
         }
 
         this.Revalidate();
@@ -519,6 +573,7 @@ public sealed partial class AgentsViewModel : ObservableObject
             this.drafts.Remove(editor.Original.Name);
             this.ErrorText = string.Empty;
             this.ShowAgentCard(editor.Original.Name);
+            this.OnDraftChanged();
         }
     }
 
@@ -533,7 +588,8 @@ public sealed partial class AgentsViewModel : ObservableObject
 
         var used = this.graphs.Where(g => g.Nodes.Any(n => n.Agent == name)).Select(g => g.Name).ToList();
         this.deletingGraph = false;
-        this.DeleteConfirmationText = $"Удалить агента «{name}»? Файл AGENT.md будет удалён с диска."
+        var folder = Path.GetDirectoryName(this.agents.FirstOrDefault(a => a.Name == name)?.FilePath);
+        this.DeleteConfirmationText = $"Удалить агента «{name}»? Папка агента будет удалена безвозвратно: {folder}."
             + (used.Count > 0 ? $" Он стоит в графах: {string.Join(", ", used)} — после удаления в них будет ошибка «агента нет»." : string.Empty);
         this.IsConfirmingDelete = true;
     }
@@ -643,7 +699,7 @@ public sealed partial class AgentsViewModel : ObservableObject
             this.Graphs.Add(new DesignerListItem(draft.Key, draft.Drawing.Name ?? string.Empty));
         }
 
-        this.MarkGraphs();
+        this.MarkItems();
         this.OnPropertyChanged(nameof(this.IsEmpty));
         this.OnPropertyChanged(nameof(this.HasNoCanvas));
     }
@@ -684,7 +740,7 @@ public sealed partial class AgentsViewModel : ObservableObject
             }
         }
 
-        this.MarkGraphs();
+        this.MarkItems();
         this.Revalidate();
     }
 
@@ -744,6 +800,7 @@ public sealed partial class AgentsViewModel : ObservableObject
                 this.runtime.ListConfiguredMcpServers().Select(s => s.Name),
                 this.runtime.Mcp.Statuses,
                 this.runtime.Settings.ListAvailableModels().Select(m => $"{m.ProviderName}/{m.ModelId}"));
+            editor.Changed += this.OnDraftChanged;
             this.drafts[name] = editor;
         }
 
@@ -814,12 +871,33 @@ public sealed partial class AgentsViewModel : ObservableObject
             }
         }
 
-        this.MarkGraphs();
+        this.MarkItems();
         this.NotifyState();
     }
 
-    private void MarkGraphs()
+    /// <summary>Есть ли в карточке агента несохранённые правки (черновик переживает переход к другому узлу).</summary>
+    private bool IsUnsaved(string name) => this.drafts.TryGetValue(name, out var draft) && draft.IsDirty
+        && this.agents.Any(a => a.Name == name && a.FilePath == draft.Original.FilePath);
+
+    private void OnDraftChanged()
     {
+        this.MarkItems();
+        this.NotifyState();
+    }
+
+    private void MarkItems()
+    {
+        foreach (var item in this.Agents)
+        {
+            item.IsDirty = this.IsUnsaved(item.Name);
+            item.IsSelected = item.Name == this.Editor?.Original.Name || item.Key == this.Broken?.Key;
+        }
+
+        foreach (var node in this.current?.Drawing.AgentNodes ?? [])
+        {
+            node.Card.IsDirty = this.IsUnsaved(node.Agent);
+        }
+
         foreach (var item in this.Graphs)
         {
             item.IsSelected = item.Key == (this.Broken?.Key ?? this.current?.Key);
@@ -833,7 +911,7 @@ public sealed partial class AgentsViewModel : ObservableObject
         {
             nameof(this.IsDirty), nameof(this.HasIssues), nameof(this.IssuesText), nameof(this.CanRun), nameof(this.HasNoCanvas),
             nameof(this.ShowEdge), nameof(this.ShowAgent), nameof(this.ShowGraph), nameof(this.ShowNothing), nameof(this.ShowNodeDelete),
-            nameof(this.IsBrokenAgent),
+            nameof(this.IsBrokenAgent), nameof(this.UnsavedText),
         })
         {
             this.OnPropertyChanged(name);

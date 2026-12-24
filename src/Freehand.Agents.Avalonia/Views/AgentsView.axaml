@@ -68,10 +68,11 @@
     <DataTemplate DataType="vm:AgentCard">
       <Border Classes="card agent" Classes.invalid="{Binding HasIssue}">
         <StackPanel Spacing="4">
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
             <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="1" Text="● не сохранён" Classes="caption unsaved" IsVisible="{Binding IsDirty}" />
             <!-- Id узла называют тексты ошибок схемы. -->
-            <TextBlock Grid.Column="1" Text="{Binding Id}" Classes="caption" />
+            <TextBlock Grid.Column="2" Text="{Binding Id}" Classes="caption" />
           </Grid>
           <TextBlock Text="{Binding Description}" FontSize="{DynamicResource Swiss.FontSize.BodySm}" TextTrimming="CharacterEllipsis" />
           <TextBlock Text="{Binding Summary}" Classes="caption" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
@@ -130,6 +131,9 @@
       <Setter Property="Fill" Value="{DynamicResource Swiss.Primary100}" />
       <Setter Property="Stroke" Value="{DynamicResource Swiss.Primary500}" />
     </Style>
+    <Style Selector="TextBlock.unsaved">
+      <Setter Property="Foreground" Value="{DynamicResource Swiss.Primary500}" />
+    </Style>
     <Style Selector="TextBlock.danger">
       <Setter Property="Foreground" Value="{DynamicResource Swiss.Danger500}" />
     </Style>
@@ -177,7 +181,10 @@
                             CommandParameter="{Binding}" ToolTip.Tip="{Binding Error}">
                       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
                         <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="1" Text="⚠" Classes="danger" IsVisible="{Binding IsBroken}" />
+                        <Panel Grid.Column="1">
+                          <TextBlock Text="●" IsVisible="{Binding IsDirty}" ToolTip.Tip="Есть несохранённые правки" />
+                          <TextBlock Text="⚠" Classes="danger" IsVisible="{Binding IsBroken}" />
+                        </Panel>
                       </Grid>
                     </Button>
                     <Button Grid.Column="1" Classes="flat" Content="+" IsVisible="{Binding !IsBroken}"
@@ -231,12 +238,15 @@
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
               </ScrollViewer>
+              <TextBlock x:Name="UnsavedHint" Text="{Binding UnsavedText}" Classes="unsaved" TextWrapping="Wrap"
+                         IsVisible="{Binding UnsavedText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
               <StackPanel x:Name="TaskRow" Spacing="8" IsVisible="{Binding IsAskingTask}">
                 <TextBox x:Name="TaskBox" Text="{Binding TaskText, Mode=TwoWay}" PlaceholderText="Задача для графа"
                          AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="96" />
                 <WrapPanel HorizontalAlignment="Right" ItemSpacing="8" LineSpacing="8">
                   <Button Content="Отмена" Command="{Binding CancelRunCommand}" />
-                  <Button x:Name="StartRunButton" Classes="primary" Content="Запустить задачу" Command="{Binding StartRunCommand}" />
+                  <Button x:Name="StartRunButton" Classes="primary" Content="Запустить задачу" Command="{Binding StartRunCommand}"
+                          IsEnabled="{Binding CanRun}" />
                 </WrapPanel>
               </StackPanel>
               <DockPanel IsVisible="{Binding !IsAskingTask}">
@@ -298,7 +308,8 @@
                     <TextBlock Classes="label" Text="Что агенту доступно" />
                     <WrapPanel ItemSpacing="12" LineSpacing="4">
                       <CheckBox x:Name="PermRead" Content="Чтение файлов" IsChecked="{Binding CanRead}" />
-                      <CheckBox x:Name="PermWrite" Content="Запись файлов" IsChecked="{Binding CanWrite}" />
+                      <CheckBox x:Name="PermWrite" Content="Запись файлов" IsChecked="{Binding CanWrite}"
+                                ToolTip.Tip="Без „Чтения файлов“ правка существующих файлов недоступна — только создание и перезапись" />
                       <CheckBox x:Name="PermShell" Content="Оболочка (без ограничений)" IsChecked="{Binding CanShell}" />
                       <CheckBox x:Name="PermSandbox" Content="Код в песочнице" IsChecked="{Binding CanSandbox}" />
                       <CheckBox x:Name="PermSearch" Content="Поиск в сети" IsChecked="{Binding CanSearch}" />
@@ -320,7 +331,7 @@
                     </RadioButton>
 
                     <TextBlock Classes="label" Text="Папки (пусто — вся рабочая папка)" TextWrapping="Wrap" />
-                    <TextBlock Classes="caption" Text="Запись в .freehand закрыта, пока папка не названа здесь явно" TextWrapping="Wrap" />
+                    <TextBlock Classes="caption" Text="Запись в .freehand и папки скиллов закрыта, пока папка не названа здесь явно" TextWrapping="Wrap" />
                     <ItemsControl ItemsSource="{Binding Folders}">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="x:String">

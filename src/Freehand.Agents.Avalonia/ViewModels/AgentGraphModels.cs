@@ -15,6 +15,9 @@ public sealed partial class AgentCard : ObservableObject
     [ObservableProperty] public partial string Description { get; set; } = string.Empty;
     [ObservableProperty] public partial string Summary { get; set; } = string.Empty;
     [ObservableProperty] public partial bool HasIssue { get; set; }
+
+    /// <summary>У агента узла есть несохранённые правки: карточка показывает сохранённое.</summary>
+    [ObservableProperty] public partial bool IsDirty { get; set; }
 }
 
 /// <summary>Вывод узла: боковые — обычные связи, нижние — связи возврата с пределом повторов.</summary>
@@ -287,6 +290,9 @@ public sealed partial class AgentGraph : ObservableObject, IDrawingNode, IDrawin
     /// <summary>Что-то в графе изменилось: узлы, связи или их свойства.</summary>
     public event Action? Changed;
 
+    /// <summary>Файл, из которого загружен граф: тот же файл после перечитывания не сбрасывает сдвиг и масштаб холста.</summary>
+    public string? SourcePath { get; init; }
+
     public IEnumerable<AgentNode> AgentNodes => this.Nodes!.OfType<AgentNode>();
 
     /// <summary>Законченные связи (тянущаяся мышью ещё не имеет узла на конце), в порядке файла.</summary>
@@ -295,7 +301,7 @@ public sealed partial class AgentGraph : ObservableObject, IDrawingNode, IDrawin
 
     public static AgentGraph Load(WorkflowGraph source)
     {
-        var graph = new AgentGraph { Name = source.Name, IsProject = source.IsProject };
+        var graph = new AgentGraph { Name = source.Name, IsProject = source.IsProject, SourcePath = source.FilePath };
         var byId = new Dictionary<string, AgentNode>(StringComparer.Ordinal);
         foreach (var node in source.Nodes)
         {

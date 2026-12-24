@@ -18,7 +18,7 @@ public partial class AgentsView : UserControl
     private DesignerListItem? dragged;
     private Point pressedAt;
     private AgentsViewModel? watched;
-    private AgentGraph? placed;
+    private object? placed;
 
     /// <summary>Создаёт представление дизайнера агентов.</summary>
     public AgentsView()
@@ -133,12 +133,13 @@ public partial class AgentsView : UserControl
     {
         var canvas = this.watched?.Canvas;
         var size = this.Zoom.Bounds.Size;
-        if (canvas is null || canvas == this.placed || size.Width <= 0 || !canvas.AgentNodes.Any())
+        var key = (object?)canvas?.SourcePath ?? canvas;
+        if (canvas is null || Equals(key, this.placed) || size.Width <= 0 || !canvas.AgentNodes.Any())
         {
             return;
         }
 
-        this.placed = canvas;
+        this.placed = key;
         var nodes = canvas.AgentNodes.ToList();
         var (left, top) = (nodes.Min(n => n.X), nodes.Min(n => n.Y));
         var width = nodes.Max(n => n.X) + AgentNode.CardWidth - left;

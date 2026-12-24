@@ -163,6 +163,7 @@ public sealed class AgentsViewTests
         ui.Click(ui.Find<Button>("DeleteAgentButton"));
         Assert.True(Directory.Exists(directory));
         Assert.Contains("dev-loop", ui.Vm.Agents.DeleteConfirmationText);
+        Assert.Contains($"Папка агента будет удалена безвозвратно: {directory}", ui.Vm.Agents.DeleteConfirmationText);
         var confirm = ui.Find<Button>("ConfirmDeleteButton");
         var cancel = ui.Find<StackPanel>("DeleteConfirmation").GetVisualDescendants().OfType<Button>().First(b => Equals(b.Content, "Отмена"));
         Assert.True(ui.Center(cancel).X < ui.Center(confirm).X);
@@ -284,6 +285,132 @@ public sealed class AgentsViewTests
         ui.Press(ui.Find<Button>("StartRunButton"));
         Assert.Equal("dev-loop", request?.Graph.Name);
         ui.AssertRunDeclined();
+    });
+
+    [Fact]
+    public Task Run_DisabledWhenAgentOfGraphHasUnsavedEdits() => Run(Seed, ui =>
+    {
+        var run = ui.Find<Button>("RunButton");
+        ui.SelectAgent("coder");
+        ui.Find<CheckBox>("PermShell").IsChecked = false;
+        ui.Jobs();
+
+        Assert.False(run.IsEnabled);
+        Assert.False(ui.Vm.Agents.CanRun);
+        Assert.Equal("Сохраните агента coder", ui.Find<TextBlock>("UnsavedHint").Text);
+        Assert.True(ui.Find<TextBlock>("UnsavedHint").IsEffectivelyVisible);
+        // Команда без кнопки тоже не открывает строку задачи.
+        ui.Vm.Agents.RunCommand.Execute(null);
+        ui.Jobs();
+        Assert.False(ui.Vm.Agents.IsAskingTask);
+        ui.Capture("agents-unsaved-agent-light");
+
+        ui.Find<CheckBox>("PermShell").IsChecked = true;
+        ui.Jobs();
+        Assert.True(run.IsEnabled);
+
+        // Добавленная папка — тоже правка; «Сохранить агента» снимает запрет.
+        ui.Find<TextBox>("FolderBox").Text = "src";
+        ui.Click(ui.Find<Button>("AddFolderButton"));
+        Assert.False(run.IsEnabled);
+        ui.Vm.Agents.RevertAgentCommand.Execute(null);
+        ui.Jobs();
+        Assert.True(run.IsEnabled);
+        ui.Find<CheckBox>("PermSearch").IsChecked = true;
+        ui.Jobs();
+        ui.Click(ui.Find<Button>("SaveAgentButton"));
+        Assert.True(run.IsEnabled);
+    });
+
+    [Fact]
+    public Task StartRun_RefusesWhenAgentDraftDirty() => Run(Seed, ui =>
+    {
+        var requests = 0;
+        ui.Vm.Agents.GraphRunRequested += (_, _, _) => requests++;
+        ui.Click(ui.Find<Button>("RunButton"));
+        ui.Find<TextBox>("TaskBox").Text = "Задача";
+        ui.SelectAgent("coder");
+        ui.Find<RadioButton>("ApprovalAuto").IsChecked = true;
+        ui.Jobs();
+
+        Assert.False(ui.Find<Button>("StartRunButton").IsEnabled);
+        ui.Vm.Agents.StartRunCommand.Execute(null);
+        ui.Jobs();
+
+        Assert.Equal(0, requests);
+        Assert.Equal("Задача", ui.Vm.Agents.TaskText);
+    });
+
+    [Fact]
+    public Task UnsavedAgent_MarkedInList() => Run(Seed, ui =>
+    {
+        ui.SelectAgent("coder");
+        ui.Find<TextBox>("AgentDescriptionBox").Text = "Другое описание";
+        ui.Jobs();
+        var item = ui.Vm.Agents.Agents.Single(a => a.Name == "coder");
+        Assert.True(item.IsDirty);
+        Assert.False(ui.Vm.Agents.Agents.Single(a => a.Name == "reviewer").IsDirty);
+
+        // Отметка на узле остаётся и после перехода к другому агенту; сам узел показывает сохранённое.
+        ui.SelectAgent("reviewer");
+        var card = ui.Vm.Agents.Canvas!.AgentNodes.Single(n => n.Agent == "coder").Card;
+        Assert.True(card.IsDirty);
+        Assert.NotEqual("Другое описание", card.Description);
+        Assert.True(ui.Vm.Agents.Agents.Single(a => a.Name == "coder").IsDirty);
+        Assert.Contains(ui.Find<ItemsControl>("AgentList").GetVisualDescendants().OfType<TextBlock>(),
+            t => t.IsEffectivelyVisible && t.Text == "●");
+        ui.Capture("agents-unsaved-marks-light");
+    });
+
+    [Fact]
+    public Task AgentNotInGraph_UnsavedEdits_DoNotBlockRun() => Run(Seed, ui =>
+    {
+        ui.SelectAgent("tester");
+        ui.Find<CheckBox>("PermWrite").IsChecked = true;
+        ui.Jobs();
+
+        Assert.True(ui.Vm.Agents.Agents.Single(a => a.Name == "tester").IsDirty);
+        Assert.True(ui.Find<Button>("RunButton").IsEnabled);
+        Assert.Equal(string.Empty, ui.Vm.Agents.UnsavedText);
+    });
+
+    [Fact]
+    public Task Refresh_KeepsTaskRowAndSelection() => Run(Seed, ui =>
+    {
+        var zoom = ui.Find<NodeZoomBorder>("Zoom");
+        ui.ZoomOut();
+        ui.Click(ui.NodeControl("n2"));
+        ui.Click(ui.Find<Button>("RunButton"));
+        ui.Find<TextBox>("TaskBox").Text = "Почини сборку";
+        ui.Jobs();
+        var canvas = ui.Vm.Agents.Canvas;
+        var editor = ui.Vm.Agents.Editor;
+        var matrix = zoom.Matrix;
+
+        ui.Vm.Agents.Refresh();
+        ui.Jobs();
+
+        Assert.True(ui.Vm.Agents.IsAskingTask);
+        Assert.Equal("Почини сборку", ui.Find<TextBox>("TaskBox").Text);
+        Assert.Same(canvas, ui.Vm.Agents.Canvas);
+        Assert.Same(editor, ui.Vm.Agents.Editor);
+        Assert.Equal("n2", ui.Vm.Agents.Canvas!.SelectedNode?.Id);
+        Assert.Equal(matrix, zoom.Matrix);
+
+        // Файлы изменились на диске: содержимое новое, а строка задачи, выбор, правки карточки и сдвиг — на месте.
+        ui.Find<TextBox>("AgentPromptBox").Text = "Черновик";
+        var graph = ui.DiskGraph();
+        WorkflowGraphStore.Save(graph with { Nodes = [graph.Nodes[0] with { X = 80 }, graph.Nodes[1], graph.Nodes[2]] }, ui.Workdir, ui.Home);
+        ui.Vm.Agents.Refresh();
+        ui.Jobs();
+
+        Assert.NotSame(canvas, ui.Vm.Agents.Canvas);
+        Assert.Equal(80, ui.Vm.Agents.Canvas!.AgentNodes.First().X);
+        Assert.True(ui.Vm.Agents.IsAskingTask);
+        Assert.Equal("Почини сборку", ui.Vm.Agents.TaskText);
+        Assert.Equal("n2", ui.Vm.Agents.Canvas.SelectedNode?.Id);
+        Assert.Equal("Черновик", ui.Vm.Agents.Editor?.Prompt);
+        Assert.Equal(matrix, zoom.Matrix);
     });
 
     [Fact]
@@ -622,6 +749,7 @@ public sealed class AgentsViewTests
         public MainWindow Window => window;
         public MainWindowViewModel Vm => vm;
         public string Workdir => workdir;
+        public string Home => home;
         public AgentsView View => window.GetVisualDescendants().OfType<AgentsView>().Single();
 
         public void Jobs()
