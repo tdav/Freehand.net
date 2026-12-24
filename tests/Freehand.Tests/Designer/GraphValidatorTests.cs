@@ -213,6 +213,19 @@ public sealed class GraphValidatorTests
     }
 
     [Fact]
+    public void Validate_SandboxOneFolder()
+    {
+        var issue = Assert.Single(ValidateAgent(Agent("x", [AgentTools.Sandbox], folders: ["src", "docs"])));
+
+        Assert.Equal("sandbox-one-folder", issue.Code);
+        Assert.Equal("n1", issue.NodeId);
+
+        // Одна папка и несколько папок без песочницы допустимы.
+        Assert.Empty(ValidateAgent(Agent("x", [AgentTools.Sandbox], folders: ["src"])));
+        Assert.Empty(ValidateAgent(Agent("x", [AgentTools.FileRead], folders: ["src", "docs"])));
+    }
+
+    [Fact]
     public void Validate_SandboxNeedsWrite()
     {
         var agent = Agent("x", [AgentTools.FileRead, AgentTools.Sandbox]);

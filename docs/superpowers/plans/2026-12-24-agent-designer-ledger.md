@@ -297,7 +297,113 @@ while (next.Count > 0) {
 
 ## Волна 2б — агент узла и разрешения
 
-(пусто)
+Ветка `x-/designer-w2b-permissions-693290`. Код — `src/Freehand.Host/Designer/NodeAgentRunner.cs`,
+`src/Freehand.Agents/FolderLimitedFileStore.cs`; тесты — `tests/Freehand.Tests/Designer/NodeAgentRunnerTests.cs`,
+`FolderLimitedFileStoreTests.cs`.
+
+### Сигнатуры для волны 3 (пространство имён `Freehand.Agents.Host`)
+
+```csharp
+public delegate Task<bool> NodeApprovalHandler(string nodeId, string agent, string toolName, string argumentsPreview, CancellationToken ct);
+
+public NodeAgentRunner(
+    FreehandSettings settings,                 // Hyperlight, Harness.MaximumIterationsPerRequest, Coordinator.MaxInlineSkills
+    string workingDirectory,
+    SkillRegistry skills,                      // весь реестр; отбор по agent.Skills — внутри
+    IReadOnlyDictionary<string, IReadOnlyList<AIFunction>> mcpTools,   // имя сервера → инструменты подключённых серверов
+    Func<string?, ModelSelection> selectModel, // agent.Model; null — модель чата
+    Func<ModelSelection, IChatClient> clientFactory,   // БЕЗ обёртки координатора: WrapClient вызывает сам класс
+    AgentCoordinator coordinator,              // общий с приложением
+    NodeApprovalHandler approve,
+    FreehandHooks? hooks = null,               // передать хуки приложения, иначе при Enforce=true узлы их обойдут
+    int shellTimeoutSeconds = 120);
+
+public IReadOnlyList<string> ToolNamesFor(AgentDefinition agent);
+public Task<string> InvokeAsync(GraphNode node, AgentDefinition agent, string input, CancellationToken ct);
+```
+
+- **`mcpTools` собирать группировкой, не `ToDictionary` по имени:** в `McpManager.Statuses` встроенный провайдер и сервер из настроек
+  могут иметь одно имя (например, `serper`), а недоверенные серверы стоят там же неподключёнными. Брать `Connected`, имена инструментов —
+  из `status.ToolNames`, сами инструменты — из `Mcp.Tools`. Сравнение имён серверов задаёт словарь; в настройках оно без учёта регистра.
+- **`argumentsPreview` — полный JSON аргументов, не усечён.** Невидимые символы и смена направления письма в нём заменены кодами `\u202e`. Если интерфейс сокращает его, он обязан показать, что показано не всё:
+  иначе человек одобрит команду, хвоста которой не видел.
+- `approve` при параллельных узлах вызывается одновременно из нескольких запусков.
+- `ToolNamesFor` бросает `InvalidOperationException`, если выдана оболочка, а на компьютере нет ни bash, ни pwsh: диалог доверия должен это пережить.
+- `Dispose` пустой: своих ресурсов нет.
+
+### Расхождения с планом
+
+| Что | План | Сделано | Почему |
+|---|---|---|---|
+| Параметр «домашняя папка» | в конструкторе | нет | Ничему не нужен |
+| Инструменты | провайдеры внутри `FreehandHarnessAgent` | один явный список `AIFunction`, собранный в `NodeAgentRunner` | Видно весь набор сразу; перед запуском он сверяется с `ToolNamesFor`, расхождение — отказ запуска |
+| `file-write` | «плюс запись» к чтению | **без `file-read` чтения нет** | Спецификация: чтение не отмечено — инструментов нет. `FileAccessProvider` отключить чтение не умеет, лишнее отсекается. `replace` и `replace_lines` тоже требуют обоих прав: ответ «найдено / нет» позволяет подобрать содержимое файла посимвольно |
+| Автоодобрение | правило по именам | правил нет; «Выполнять сразу» — инструменты без требования одобрения | Правило сравнивает только имя: MCP-инструмент с именем `file_access_read` прошёл бы без вопроса (тест `Invoke_McpToolNamedLikeFileRead_IsStillAsked`) |
+| Текст отказа вне папок | промежуточный слой агента | обёртка самих файловых инструментов | Не зависит от хуков, меньше кода |
+| `search_skills` | не упомянут | выдаётся вместе с `load_skill`, по тому же урезанному реестру | На него ссылается текст каталога скиллов |
+| `FreehandHarnessAgent` | «новые необязательные свойства» | одно: `ExplicitOnly` | Без общих указаний harness, без совета сохранять скиллы и ставить программы, без правил автоодобрения |
+
+### Правила, которые нельзя вывести из сигнатур
+
+- **Сайты: песочница принимает только адреса со схемой.** На `learn.microsoft.com` из примера спецификации она не запускалась вовсе
+  (`invalid URL for network permission`). Домен без схемы превращается в `https://…`; `http://` надо писать явно. Не адрес (`*.microsoft.com`) —
+  `InvalidOperationException`. Проверено запуском: другой порт, другая схема, поддомен, `user@host`, путь вне заданного — отказ; перенаправления песочница не выполняет.
+- **«Сайты пусто — без ограничения» для песочницы неверно:** пустой список = сети нет совсем. Подпись поля стоит уточнить в интерфейсе.
+- **У JavaScript-песочницы `http_get` нет**: сеть из кода доступна только в Python.
+- **Песочница не запускается, если процесс — `dotnet.exe`** (`dotnet Freehand….dll`): Hyperlight кладёт рядом с программой
+  `hyperlight_surrogate_*.exe`, а в `Program Files\dotnet` писать нельзя (`Failed to create vm: Surrogate process creation failed`).
+  Запуск собственного `.exe` работает. Установка приложения в папку без права записи, видимо, даст то же — не проверено.
+- **Поиск в сети при «Спрашивать меня»** — один вопрос до запуска узла: поиск исполняет провайдер модели внутри ответа, отдельный запрос
+  перехватить нельзя. Отказ — узел работает без поиска.
+- Без вопроса при `ask`: чтение файлов, `load_skill`, `search_skills`. Остальное спрашивается.
+- Папка из `folders` вне рабочей папки или через ссылку — `InvalidOperationException` при запуске; для песочницы папка обязана существовать.
+  Валидатор схемы этого не видит (диск он не читает), поэтому на холсте ошибки не будет.
+- Неподключённый MCP-сервер и отсутствующий скилл — `InvalidOperationException` при запуске узла; `ToolNamesFor` имён для них не даёт.
+- Из `settings.Hyperlight` узлу достаются бэкенд, память, таймаут и `RequireApproval` (код песочницы тогда спрашивается даже при «Выполнять сразу»). `FileMounts`, `AllowedDomains` и MCP-инструменты приложения в песочницу узла не попадают.
+- Итог — последний ответ модели без промежуточных реплик (`HumanInputBridge.FinalText`); пустой ответ — `InvalidOperationException`.
+- Гость Python поднят до `0.10.0`; код в нём исполняется в тестах `Sandbox_*`. Без виртуализации эти тесты пропускаются с причиной, другой отказ песочницы — провал.
+
+### Открытые риски — решить до волны 3
+
+1. **Агент с `file-write` и пустым списком папок пишет и в `.freehand/`**: память проекта, скиллы, `AGENT.md`, графы. На текущий запуск
+   права не влияют (агенты переданы снимком), но тело проектного скилла читается с диска в момент `load_skill`, а `MEMORY.md` читает
+   основной агент. По спецификации это «вся рабочая папка», поэтому не запрещено. Предложение: отпечаток доверия считать перед каждым
+   запуском (поправка 7) и решить, запрещать ли узлам запись в `.freehand`, если она не названа в `folders` явно.
+2. **`Hyperlight:MountWorkingDirectory = false` узел не учитывает**: по спецификации песочница без списка папок получает рабочую папку.
+
+### Проверка
+
+- `dotnet build Freehand.slnx` — 0 предупреждений, 0 ошибок.
+- `dotnet test Freehand.slnx` — 528 тестов: 526 прошли, 0 упали, 2 пропущены (как и до волны); `HarnessRoleRunnerTests` и `HarnessHyperlightTests` не менялись.
+- Независимое ревью границ: обходов не нашло; по его находкам закрыты подбор содержимого через `replace` и невидимые символы в вопросе.
+- Мутации — 21 из 21 красные (в отдельной копии дерева, рабочее дерево не менялось):
+
+| Тест | Мутация | Итог |
+|---|---|---|
+| `ToolNamesFor_OnlyRequested` | файловый провайдер отдаёт всё при любом файловом праве | красный |
+| `ToolNamesFor_WriteWithoutRead_HasNoReadTools` | запись тянет чтение | красный |
+| `ToolNamesFor_Mcp_OnlyThatServer` | инструменты всех серверов | красный |
+| `ToolNamesFor_Skills_OnlyListed` | полный реестр скиллов | красный |
+| `Invoke_UnsatisfiablePermissions_Throws` | повторная проверка выключена | красный |
+| `Validate_SandboxOneFolder` | порог 2 вместо 1 | красный |
+| `Read_Outside_Refused` | сравнение без разделителя папки | красный |
+| `Read_DotDotEscape_Refused` | путь не нормализуется | красный |
+| `Read_ThroughLink_Refused` | ссылки не проверяются | красный |
+| `Invoke_Ask_CallsApprovalHandler` | обработчику передан id узла вместо имени агента | красный |
+| `Invoke_Ask_Denied_ToolNotExecuted` | ответ игнорируется | красный |
+| `Invoke_Ask_ShellSandboxMcp_AllAskedInOneBatch` | действия без требования одобрения | красный |
+| `Invoke_ToolNotGranted_NotExecuted` | оболочка подключена без права | красный |
+| `Invoke_ToolNotGranted_NotExecuted` | то же, но сверка набора включена | красный |
+| `Invoke_McpToolNamedLikeFileRead_IsStillAsked` | вернулось правило автоодобрения по имени | красный |
+| `Sandbox_SeesOnlyItsFolder_ReadOnly` | смонтирована вся рабочая папка | красный |
+| `Sandbox_ReachesOnlyListedSites` | домены приложения добавлены к сайтам | красный |
+| `Sandbox_BareDomain_Runs_BadSite_Throws` | домен без схемы передаётся как есть | красный |
+| `ToolNamesFor_WriteWithoutRead_HasNoReadTools` | правка на месте без права чтения | красный |
+| `Invoke_Auto_AppRequiresSandboxApproval_StillAsks` | RequireApproval не учитывается | красный |
+| `Invoke_Ask_PreviewShowsInvisibleCharacters` | невидимые символы как есть | красный |
+
+- Не проверено: сеть песочницы на настоящих сайтах по https (проверено на 127.0.0.1); Linux и macOS; живая модель; настоящий MCP-сервер;
+  исполняет ли провайдер модели `web_search`; короткие имена 8.3 запуском (сравнение строковое, несовпадение — отказ).
 
 ## Волна 2в — холст дизайнера
 
